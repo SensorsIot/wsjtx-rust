@@ -9,13 +9,13 @@ use crate::payload::{
     is_standard_callsign, number_of, Payload, CQ_LETTERS, GRIDS, LETTER_ALPHABET,
 };
 
-/// WSJT-X's napwid: how far from an offset the types of the other station are tried.
+/// WSJT-X's napwid: how far from an offset the types of the OtherStation are tried.
 const WINDOW_HZ: f64 = 50.0;
 
 /// Above this frequency a Hound expects nothing.
 const HOUND_HIGHEST_HZ: f64 = 950.0;
 
-/// The callsign that stands for the other station where none is known.
+/// The callsign that stands for the OtherStation where none is known.
 const STAND_IN_CALLSIGN: &str = "KA1ABC";
 
 /// The a-priori types of a step, in the order in which they are tried.
@@ -38,9 +38,9 @@ pub struct Expected {
     /// The message bits "MyCall DxCall" and a last word; none where the packer makes no standard
     /// message of it.
     message: Option<Payload>,
-    /// Whether its second callsign is the other station's.
+    /// Whether its second callsign is the OtherStation's.
     other_known: bool,
-    /// The 10-bit hash of the other station's callsign.
+    /// The 10-bit hash of the OtherStation's callsign.
     other_hash: Option<u32>,
 }
 
@@ -212,7 +212,7 @@ fn standard_message(
     (!same_text || unpacked.text == text).then_some(payload)
 }
 
-/// The number of the callsign field in which the stations of an activity call CQ.
+/// The number of the callsign field that holds the CQ under an activity.
 fn cq_number(activity: Activity) -> u32 {
     const PLAIN_CQ: u32 = 2;
     let modifier = match activity {

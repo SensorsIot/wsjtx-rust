@@ -1,7 +1,7 @@
 //! WsjtRustShack::OwnStation: its life, its operating strategy, its Auto switch, its activity in
 //! force and the state it keeps ('CL-063-03', 'CL-081-01', 'CL-024-06', 'CL-008-07', 'CL-045-01').
 //!
-//! The parts of the station stand behind its CodeSeams. Whether Auto is there follows
+//! The parts of the OwnStation stand behind its CodeSeams. Whether Auto is there follows
 //! StationValue::AutoOn (autoWhileOn): the entry point makes it and drops it.
 
 use wsjt_rust_radiocontroller::HaltCause;
@@ -17,21 +17,21 @@ use wsjt_rust_ui::{
 
 /// The CodeSeams of WsjtRustShack::OwnStation, filled by the entry point.
 pub struct StationSeams {
-    /// What the station reads of OwnStation::receive.
+    /// What the OwnStation reads of OwnStation::receive.
     pub receive: Box<dyn ReceiveSeam>,
-    /// What the station reads of OwnStation::transmit.
+    /// What the OwnStation reads of OwnStation::transmit.
     pub transmit: Box<dyn TransmitSeam>,
-    /// What the station reads of and orders OwnStation::qso.
+    /// What the OwnStation reads of and orders OwnStation::qso.
     pub qso: Box<dyn StationQsoSeam>,
-    /// Ranking::ignoreList; before ranking is there, the one of the station's record.
+    /// Ranking::ignoreList; before ranking is there, the one of the OwnStation's record.
     pub ignore_list: Box<dyn Fn() -> Vec<String>>,
     /// OwnStation::settingsPort.
     pub settings: Box<dyn StationSettingsSeam>,
-    /// The readers of what the station owns.
+    /// The readers of what the OwnStation owns.
     pub readers: Box<dyn StationReadersSeam>,
 }
 
-/// WsjtRustReceive::Receive, as its station reads it.
+/// WsjtRustReceive::Receive, as its OwnStation reads it.
 pub trait ReceiveSeam {
     fn slice_live(&self) -> bool;
     fn receive_ready(&self) -> bool;
@@ -39,20 +39,20 @@ pub trait ReceiveSeam {
     fn rx_offset_hz(&self) -> i64;
 }
 
-/// WsjtRustTransmit::Transmit, as its station reads it: the values the radio thread last published
-/// (TransmitValues).
+/// WsjtRustTransmit::Transmit, as its OwnStation reads it: the values the radio thread last
+/// published (TransmitValues).
 pub trait TransmitSeam {
-    /// Transmit::onAir; false while the values are of before an emergency halt the station took.
+    /// Transmit::onAir; false while the values are of before an emergency halt the OwnStation took.
     fn on_air(&self) -> bool;
-    /// Transmit::tuneOn; false while the values are of before an emergency halt the station took,
-    /// so that a Tune this halt ends does not take the station to transmit again.
+    /// Transmit::tuneOn; false while the values are of before an emergency halt the OwnStation
+    /// took, so that a Tune this halt ends does not take the OwnStation to transmit again.
     fn tune_on(&self) -> bool;
     /// Transmit::txOffset, in Hz.
     fn tx_offset_hz(&self) -> f64;
 }
 
-/// WsjtRustQSO::QSO, as its station uses it. It is there from the station's start on, also while no
-/// QSO is in progress.
+/// WsjtRustQSO::QSO, as its OwnStation uses it. It is there from the OwnStation's start on, also
+/// while no QSO is in progress.
 pub trait StationQsoSeam {
     fn qso_active(&self) -> bool;
     fn halt_qso(&mut self);
@@ -61,7 +61,7 @@ pub trait StationQsoSeam {
 /// WsjtRustSettings::SettingsPort over stationSettings.
 pub trait StationSettingsSeam {
     /// SettingsPort::operatingStrategies, of the same published settings as Auto reads at this
-    /// moment: the station's selected strategy takes its keys from them.
+    /// moment: the OwnStation's selected strategy takes its keys from them.
     fn operating_strategies(&self) -> Vec<OperatingStrategy>;
     /// SettingsPort::selectedContest, the contest selected for the shack.
     fn selected_contest(&self) -> Option<Contest>;
@@ -69,22 +69,22 @@ pub trait StationSettingsSeam {
     fn station_record(&self, letter: StationLetter) -> Option<StationRecord>;
     fn retain_tx_power(&self) -> bool;
     fn retain_propagation_mode(&self) -> bool;
-    /// The UpdateEntry of the station's record, a part's own request.
+    /// The UpdateEntry of the OwnStation's record, a part's own request.
     fn update_station_record(&mut self, record: StationRecord);
 }
 
-/// The readers of the attributes the station owns: its parts, its StationUI, its slice twin, the
+/// The readers of the attributes the OwnStation owns: its parts, its StationUI, its slice twin, the
 /// settings, the shack log and the shack.
 pub trait StationReadersSeam {
-    /// The value has changed; it is read from the station after the call.
+    /// The value has changed; it is read from the OwnStation after the call.
     fn changed(&mut self, value: StationValue);
     /// transmitAllowed, for transmit and receive, each with its value and in order. Each false is a
-    /// halt to transmit ('CL-009-16'). The station gives one at every emergency halt, when its slice
-    /// is gone, which a change of the RadioSettings brings too, and at ShutDownStation, also when
-    /// it was false already ('CL-008-20').
+    /// halt to transmit ('CL-009-16'). The OwnStation gives one at every emergency halt, when its
+    /// slice is gone, which a change of the RadioSettings brings too, and at ShutDownStation, also
+    /// when it was false already ('CL-008-20').
     fn transmit_allowed(&mut self, transmit_allowed: bool);
     /// OwnStation::journalPort, StationJournalPort::stationHalted: each halt, before what it does.
-    /// The port's actDone comes from the thread of the station, which gives the acts to their
+    /// The port's actDone comes from the thread of the OwnStation, which gives the acts to their
     /// owners.
     fn station_halted(&mut self, station_halted: StationHalted);
 }
@@ -102,15 +102,15 @@ pub struct ActDone {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ActOutcome {
     Taken,
-    /// Also of a message that the station has not ('CL-003-08').
+    /// Also of a message that the OwnStation has not ('CL-003-08').
     Refused,
     /// Auto is on ('CL-039-35').
     HeldBack,
-    /// Dropped at an emergency halt ('CL-008-20'), or in the station's shutdown.
+    /// Dropped at an emergency halt ('CL-008-20'), or in the OwnStation's shutdown.
     DroppedAtHalt,
 }
 
-/// The station has halted its QSO and its transmit.
+/// The OwnStation has halted its QSO and its transmit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct StationHalted {
     pub station_halt: StationHalt,
@@ -125,8 +125,8 @@ pub enum StationHalt {
     Shutdown,
 }
 
-/// The attributes the station owns, but transmitAllowed, which StationReadersSeam::transmit_allowed
-/// gives.
+/// The attributes the OwnStation owns, but transmitAllowed, which
+/// StationReadersSeam::transmit_allowed gives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StationValue {
     OperatingMode,
@@ -157,7 +157,7 @@ pub enum StationLife {
     Shutdown,
 }
 
-/// The offset a station starts with when it has no record.
+/// The offset an OwnStation starts with when it has no record.
 pub(crate) const FIRST_OFFSET_HZ: i64 = 1500;
 
 pub struct OwnStation {
@@ -177,7 +177,7 @@ pub struct OwnStation {
     sent: StationRecord,
 }
 
-/// What the station owns but its life.
+/// What the OwnStation owns but its life.
 struct Own {
     operating_mode: OperatingMode,
     band: Option<String>,
@@ -246,7 +246,7 @@ impl OwnStation {
         };
         let contest_activity = contest_activity(&seams);
         let told = told(&own, contest_activity, false, false, StationLife::Startup);
-        let mut station = Self {
+        let mut own_station = Self {
             letter,
             life: StationLife::Startup,
             sent: first_record(letter, &strategies),
@@ -257,9 +257,9 @@ impl OwnStation {
             told,
             seams,
         };
-        station.sent = station.record();
-        station.told = station.values();
-        station
+        own_station.sent = own_station.record();
+        own_station.told = own_station.values();
+        own_station
     }
 
     /// Takes the changes of receive, transmit, ranking and the QSO that move its life and its
@@ -311,7 +311,7 @@ impl OwnStation {
     /// SlicePort::band, as the slice twin gives it.
     pub fn band_changed(&mut self, band: Option<String>) {
         if band.is_some() {
-            // The first band of a station that keeps none is the one the slice twin takes up at
+            // The first band of an OwnStation that keeps none is the one the slice twin takes up at
             // the start (CL-045-01): no change, so the record waits for the next one.
             if self.record_band.is_none() {
                 self.sent.band.clone_from(&band);
@@ -324,7 +324,7 @@ impl OwnStation {
 
     // WSJT-X applyBandChange disarms a repeated response without a general QSO lock
     // on band or mode changes. Both choices here must leave a live QSO on the band
-    // and protocol its other station expects. The slice twin checks the band.
+    // and protocol its OtherStation expects. The slice twin checks the band.
     pub fn set_operating_mode(
         &mut self,
         set_operating_mode: SetOperatingMode,
@@ -346,10 +346,10 @@ impl OwnStation {
         &mut self,
         set_operating_strategy: SetOperatingStrategy,
     ) -> Result<(), StrategySelectionRefused> {
-        self.take_selection(|station| {
-            let strategies = station.seams.settings.operating_strategies();
+        self.take_selection(|own_station| {
+            let strategies = own_station.seams.settings.operating_strategies();
             if let Some(strategy) = strategy_named(&strategies, &set_operating_strategy.name) {
-                station.own.selected_strategy = strategy;
+                own_station.own.selected_strategy = strategy;
             }
         })
     }
@@ -358,9 +358,9 @@ impl OwnStation {
         &mut self,
         set_special_activity: SetSpecialActivity,
     ) -> Result<(), StrategySelectionRefused> {
-        self.take_selection(|station| {
-            station.own.special_activity = set_special_activity.special_activity;
-            station.own.qso_exchange = set_special_activity.qso_exchange;
+        self.take_selection(|own_station| {
+            own_station.own.special_activity = set_special_activity.special_activity;
+            own_station.own.qso_exchange = set_special_activity.qso_exchange;
         })
     }
 
@@ -368,9 +368,9 @@ impl OwnStation {
         &mut self,
         set_log_fields: SetLogFields,
     ) -> Result<(), StrategySelectionRefused> {
-        self.take_selection(|station| {
-            station.own.tx_power = set_log_fields.tx_power;
-            station.own.propagation_mode = set_log_fields.propagation_mode;
+        self.take_selection(|own_station| {
+            own_station.own.tx_power = set_log_fields.tx_power;
+            own_station.own.propagation_mode = set_log_fields.propagation_mode;
         })
     }
 
@@ -702,7 +702,7 @@ fn default_strategy(strategies: &[OperatingStrategy]) -> OperatingStrategy {
         .unwrap_or_else(|| builtin_operating_strategies().remove(0))
 }
 
-/// What a station starts with where the settings keep no record of its letter ('CL-045-01').
+/// What an OwnStation starts with where the settings keep no record of its letter ('CL-045-01').
 fn first_record(letter: StationLetter, strategies: &[OperatingStrategy]) -> StationRecord {
     StationRecord {
         station_letter: letter_name(letter).to_owned(),
@@ -727,7 +727,7 @@ fn contest_activity(seams: &StationSeams) -> Option<Activity> {
 }
 
 /// activityGiven.
-// WSJT-X offers Fox and Q65 pileup as special activities. The station can answer a Fox
+// WSJT-X offers Fox and Q65 pileup as special activities. The OwnStation can answer a Fox
 // as a Hound in FT8, but has no Fox transmitter or Q65 mode. Its readers must agree on
 // one activity they can actually decode and send.
 fn activity_in_force(own: &Own, contest_activity: Option<Activity>) -> Activity {

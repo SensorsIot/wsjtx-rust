@@ -17,7 +17,7 @@ fn contents(list: &RankedList) -> Vec<String> {
         .collect()
 }
 
-// The QSO and the operator must see the same stations in the right period.
+// The QSO and the operator must see the same OtherStations in the right period.
 // Proves: TC-000-001
 #[test]
 fn stations_heard_in_two_periods_reach_the_qso_and_the_ranked_list_of_their_period() {

@@ -1,5 +1,5 @@
-//! TC-055-012 'A grid locator sent earlier places the station for the mark and changes nothing in
-//! ranking', verifying CL-055-02.
+//! TC-055-012 'A grid locator sent earlier places the OtherStation for the mark and changes nothing
+//! in ranking', verifying CL-055-02.
 
 mod common;
 
@@ -8,7 +8,7 @@ use wsjt_rust_ranking::band_picture::DecodedMessage;
 use wsjt_rust_ranking::settings::{QSOValueCriterion, RankingKeys};
 use wsjt_rust_ranking::{RankedList, RankedMessage, StationAttribute};
 
-/// A message by which this station ends a QSO with another one.
+/// A message by which this OtherStation ends a QSO with another one.
 fn ends_qso(from: &str, word: &str) -> DecodedMessage {
     std_fields(call("DL5XX"), call(from), exch_roger(word))
 }
@@ -29,9 +29,9 @@ fn by_grid_and_distance() -> Setup {
     }
 }
 
-/// What ranking gives for a period in which most stations send no grid locator, after an earlier one
-/// in which they called CQ with a grid locator or, else, without one. Between the two the operator
-/// changes the band, which begins a new source.
+/// What ranking gives for a period in which most OtherStations send no grid locator, after an
+/// earlier one in which they called CQ with a grid locator or, else, without one. Between the two
+/// the operator changes the band, which begins a new source.
 fn later_period(with_locators: bool) -> (RankedList, Vec<RankedMessage>) {
     let mut bench = Bench::start(by_grid_and_distance());
     let sent = |locator| with_locators.then_some(locator);
@@ -43,7 +43,7 @@ fn later_period(with_locators: bool) -> (RankedList, Vec<RankedMessage>) {
     ]);
     // K1ABC sends another one: the last one counts.
     bench.period(vec![cq("K1ABC", sent("FN42"))]);
-    bench.station(StationAttribute::Band, |s| s.band = Some("40m".into()));
+    bench.own_station(StationAttribute::Band, |s| s.band = Some("40m".into()));
     bench.new_source();
     bench.out.borrow_mut().band_activity_messages.clear();
     let list = bench.period(vec![
@@ -78,7 +78,8 @@ fn all_else(messages: &[RankedMessage]) -> Vec<RankedMessage> {
     messages.iter().map(without).collect()
 }
 
-// A remembered square must locate the station on the page without steering Auto to another call.
+// A remembered square must locate the OtherStation on the page without steering Auto to another
+// call.
 // Proves: TC-055-012
 #[test]
 fn a_locator_sent_earlier_gives_the_square_alone_and_leaves_facts_rank_and_order() {
@@ -99,7 +100,7 @@ fn a_locator_sent_earlier_gives_the_square_alone_and_leaves_facts_rank_and_order
             squares(messages),
             expected,
             "{given}: the square of the message, else the last one the same callsign sent; RR73 is none, \
-             and K1ABC/P is another station than K1ABC"
+             and K1ABC/P is another OtherStation than K1ABC"
         );
     }
 
@@ -123,7 +124,7 @@ fn a_locator_sent_earlier_gives_the_square_alone_and_leaves_facts_rank_and_order
         all_else(&list.ranked_messages),
         all_else(&list_without.ranked_messages),
         "a locator sent earlier must leave the facts, the ranks and the order as they are without it, or \
-         Auto calls another station"
+         Auto calls another OtherStation"
     );
     assert_eq!(
         all_else(&alone),

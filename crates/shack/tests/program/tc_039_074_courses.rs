@@ -31,7 +31,7 @@ fn lists(program: &TestProgram, skipped: usize) -> Vec<RankedList> {
 /// A row of a list: its message, its class and the reason the page gives.
 pub type Row = (String, Option<RankingClass>, Option<String>);
 
-/// The other stations send these in one period; the rows of its first list, from the top.
+/// The OtherStations send these in one period; the rows of its first list, from the top.
 #[track_caller]
 pub fn ranking_of(course: &Course, signals: &[Signal]) -> Vec<Row> {
     let before = lists(&course.program, 0).len();
@@ -52,9 +52,9 @@ pub fn ranking_of(course: &Course, signals: &[Signal]) -> Vec<Row> {
         .collect()
 }
 
-/// The shack moves from band to band and keeps its strategy. Else Auto calls stations of the band just
-/// left, which cannot hear it, or stands still on a band for no reason the operator sees; and a station
-/// he wants no QSO with gets one on the next band.
+/// The shack moves from band to band and keeps its strategy. Else Auto calls OtherStations of the
+/// band just left, which cannot hear it, or stands still on a band for no reason the operator sees;
+/// and an OtherStation he wants no QSO with gets one on the next band.
 // Proves: TC-039-074
 #[test]
 fn another_band_begins_empty_and_the_same_stations_are_ranked_and_called_there_as_on_the_first() {
@@ -122,8 +122,8 @@ fn another_band_begins_empty_and_the_same_stations_are_ranked_and_called_there_a
     course.ends();
 }
 
-/// Auto calls this station, who has called the shack; then the operator switches Auto off and halts
-/// the QSO, which leaves him free to change the band.
+/// Auto calls this OtherStation, who has called the shack; then the operator switches Auto off and
+/// halts the QSO, which leaves him free to change the band.
 #[track_caller]
 fn auto_answers(course: &mut Course, caller: &Other) {
     let report = course.report_for(&caller.calls().text);

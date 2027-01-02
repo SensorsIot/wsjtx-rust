@@ -11,7 +11,7 @@ const DROPPED_ENDINGS: [&str; 13] = [
     "A", "M", "P", "Q", "R", "QRP", "FD", "FF", "AM", "MM", "LH", "LT", "LGT",
 ];
 
-/// The DXCCEntities whose stations have a US state, as the CountryFile names them.
+/// The DXCCEntities whose OtherStations have a US state, as the CountryFile names them.
 pub(crate) const US_STATE_ENTITIES: [&str; 3] = ["United States", "Alaska", "Hawaii"];
 
 /// The US states and the District of Columbia, as a CQ names them.

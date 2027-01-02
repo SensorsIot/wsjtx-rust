@@ -209,7 +209,7 @@ fn directory_and_another_value_are_kept_whole_in_one_step() {
     );
 }
 
-// A busy station must still let the operator choose the next start's settings directory.
+// A busy OwnStation must still let the operator choose the next start's settings directory.
 // Proves: TC-022-001
 #[test]
 fn directory_change_is_taken_whatever_runs() {
@@ -222,7 +222,7 @@ fn directory_change_is_taken_whatever_runs() {
     ))]));
 }
 
-/// What runs at a station and refuses a change of the RadioSettings, in the order of WhatRuns.
+/// What runs at an OwnStation and refuses a change of the RadioSettings, in the order of WhatRuns.
 const WHAT_RUNS: [WhatRuns; 4] = [
     WhatRuns::Auto,
     WhatRuns::Qso,
@@ -230,20 +230,20 @@ const WHAT_RUNS: [WhatRuns; 4] = [
     WhatRuns::Tune,
 ];
 
-/// This runs at these stations.
-fn runs_at(bench: &mut Bench, what: WhatRuns, stations: Vec<bool>) {
+/// This runs at these OwnStations.
+fn runs_at(bench: &mut Bench, what: WhatRuns, own_stations: Vec<bool>) {
     match what {
         WhatRuns::Auto => bench.shack(ShackAttribute::AutoOnAtStations, |s| {
-            s.auto_on_at_stations = stations
+            s.auto_on_at_stations = own_stations
         }),
         WhatRuns::Qso => bench.shack(ShackAttribute::QsoActiveAtStations, |s| {
-            s.qso_active_at_stations = stations
+            s.qso_active_at_stations = own_stations
         }),
         WhatRuns::Transmission => bench.shack(ShackAttribute::OnAirAtStations, |s| {
-            s.on_air_at_stations = stations
+            s.on_air_at_stations = own_stations
         }),
         WhatRuns::Tune => bench.shack(ShackAttribute::TuneOnAtStations, |s| {
-            s.tune_on_at_stations = stations
+            s.tune_on_at_stations = own_stations
         }),
         WhatRuns::Selection => unreachable!("a selection refuses no SaveShack"),
     }
@@ -266,15 +266,15 @@ fn radio_settings() -> Vec<SettingChange> {
     ]
 }
 
-// A radio edit at any station must not disrupt an active transmission, Tune, QSO or Auto.
+// A radio edit at any OwnStation must not disrupt an active transmission, Tune, QSO or Auto.
 // Proves: TC-022-001
 #[test]
 fn radio_setting_is_refused_also_with_its_value_while_anything_runs_at_any_station() {
     for what in WHAT_RUNS {
         let mut bench = Bench::new();
         let before = bench.values();
-        for stations in [vec![true, false], vec![false, true]] {
-            runs_at(&mut bench, what, stations);
+        for own_stations in [vec![true, false], vec![false, true]] {
+            runs_at(&mut bench, what, own_stations);
             for change in radio_settings() {
                 let r = refused(&bench.save(vec![change.clone()]));
                 assert_eq!(
@@ -285,7 +285,7 @@ fn radio_setting_is_refused_also_with_its_value_while_anything_runs_at_any_stati
                 assert_eq!(bench.values(), before, "{change:?}");
             }
         }
-        // Nothing runs at any station.
+        // Nothing runs at any OwnStation.
         runs_at(&mut bench, what, vec![false, false]);
         for change in radio_settings() {
             assert_row(
@@ -342,7 +342,8 @@ fn auto_and_qso(bench: &mut Bench, auto: Vec<bool>, qso: Vec<bool>) {
     });
 }
 
-// A callsign change must not switch the identity of a station working a contact or running Auto.
+// A callsign change must not switch the identity of an OwnStation working a contact or running
+// Auto.
 // Proves: TC-022-001
 #[test]
 fn callsign_is_refused_while_auto_is_on_or_a_qso_is_active_at_any_station() {
@@ -364,7 +365,7 @@ fn callsign_is_refused_while_auto_is_on_or_a_qso_is_active_at_any_station() {
     }
 }
 
-// The operator must be able to change callsign once the last active station is clear.
+// The operator must be able to change callsign once the last active OwnStation is clear.
 // Proves: TC-022-001
 #[test]
 fn callsign_is_taken_once_auto_is_off_and_no_qso_is_active() {
@@ -374,7 +375,7 @@ fn callsign_is_taken_once_auto_is_off_and_no_qso_is_active() {
     assert_taken(&bench.save(vec![SettingChange::Callsign("HB9BLA".into())]));
 }
 
-// A busy station must not prevent unrelated settings from being saved.
+// A busy OwnStation must not prevent unrelated settings from being saved.
 // Proves: TC-022-001
 #[test]
 fn values_but_the_callsign_and_the_radio_settings_are_taken_whatever_runs() {
@@ -452,7 +453,7 @@ fn s(text: &str) -> String {
     text.to_string()
 }
 
-// Invalid station identity or comment text must not reach a contact record.
+// An invalid callsign, grid locator or comment must not reach a contact record.
 // Proves: TC-022-001
 #[test]
 fn callsign_grid_operator_and_comment_take_their_rule_at_each_edge() {
@@ -537,7 +538,7 @@ fn callsign_grid_operator_and_comment_take_their_rule_at_each_edge() {
     check_rows(&mut bench, rows);
 }
 
-// Invalid radio or station choices must not displace a working configuration.
+// Invalid choices for the radio or an OwnStation must not displace a working configuration.
 // Proves: TC-022-001
 #[test]
 fn radio_and_station_values_take_their_rule_at_each_edge() {
@@ -654,7 +655,7 @@ fn radio_controllers_radio_choice_takes_its_rule_at_each_edge() {
     }
 }
 
-// Invalid or repeated CQ words must not alter which calls the station answers.
+// Invalid or repeated CQ words must not alter which calls the OwnStation answers.
 // Proves: TC-022-001
 #[test]
 fn cq_words_take_their_rule_at_each_edge() {
@@ -708,7 +709,7 @@ fn udp_target_names_each_message_once() {
     assert_eq!(bench.values().udp_targets, vec![both]);
 }
 
-// A radio with eight slices must not create stations beyond the shack's six.
+// A radio with eight slices must not create OwnStations beyond the shack's six.
 // Proves: TC-022-001
 #[test]
 fn slice_count_names_at_most_six_of_a_radio_of_more() {
@@ -933,7 +934,7 @@ fn station_locations(of: &[(&str, &str)]) -> SettingChange {
     SettingChange::LotwStationLocations(of.iter().map(location).collect())
 }
 
-// A malformed location must not send a callsign's contacts to the wrong LoTW station.
+// A malformed location must not send a callsign's contacts to the wrong station location at LoTW.
 // Proves: TC-022-001
 #[test]
 fn station_locations_take_their_rules_at_each_edge() {

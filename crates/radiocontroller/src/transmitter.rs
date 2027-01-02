@@ -20,12 +20,12 @@ pub(crate) struct Transmitter {
     pub(crate) approval: Option<Approval>,
     approvals: u64,
     pub(crate) check: Option<Check>,
-    /// The station last approved for a message, until its transmitterNeed is absent.
+    /// The OwnStation last approved for a message, until its transmitterNeed is absent.
     last_message: Option<StationLetter>,
     needs: [Option<TransmitterNeed>; 6],
-    /// The stations that wait, in the order of their first refusal.
+    /// The OwnStations that wait, in the order of their first refusal.
     waiting: Vec<StationLetter>,
-    /// The stations a halt holds back until their own halt.
+    /// The OwnStations a halt holds back until their own halt.
     pub(crate) halted: [bool; 6],
 
     /// From when a key command goes out until a release is confirmed.
@@ -122,7 +122,7 @@ pub(crate) fn shift_hz(split: SplitOperation, tx_offset_hz: f64) -> i64 {
 }
 
 impl Core {
-    /// radioNotReady: why the radio cannot transmit for any station.
+    /// radioNotReady: why the radio cannot transmit for any OwnStation.
     pub(crate) fn radio_not_ready(&self) -> Vec<RadioNotReady> {
         let transmitter = &self.transmitter;
         let linked = self.linked() && !self.closing();
@@ -159,21 +159,21 @@ impl Core {
         .collect()
     }
 
-    /// The radio can go on transmitting for the station: a missing input AudioEndpoint alone takes
-    /// no approval back ('CL-009-09').
+    /// The radio can go on transmitting for the OwnStation: a missing input AudioEndpoint alone
+    /// takes no approval back ('CL-009-09').
     fn stays_ready_for(&self, letter: StationLetter) -> bool {
         let slice = self.slice_of(letter);
         let reasons = self.radio_not_ready();
         // WSJT-X goes on transmitting without its audio input. Here no new message begins.
         // Missing receive audio makes a new reply blind. It says nothing about the
-        // signal already going out, which the other station still needs to finish hearing.
+        // signal already going out, which the OtherStation still needs to finish hearing.
         let input_alone = reasons
             .iter()
             .all(|r| *r == RadioNotReady::AudioInputMissing);
         input_alone && slice.attached && slice.fault.is_none()
     }
 
-    /// The radio can begin to transmit a message for the station.
+    /// The radio can begin to transmit a message for the OwnStation.
     fn ready_for(&self, letter: StationLetter) -> bool {
         self.stays_ready_for(letter) && self.radio_not_ready().is_empty()
     }
@@ -316,12 +316,12 @@ impl Core {
         }
     }
 
-    /// A halt of the transmitter ('CL-008-09'). `reason` goes to the station that has it.
+    /// A halt of the transmitter ('CL-008-09'). `reason` goes to the OwnStation that has it.
     pub(crate) fn halt(&mut self, reason: TransmitterRefusal) {
         self.take_approval_back(reason);
         self.check_fails(reason);
         for letter in LETTERS {
-            if self.slice_of(letter).station.is_some() {
+            if self.slice_of(letter).own_station.is_some() {
                 self.transmitter.halted[index(letter)] = true;
             }
         }
@@ -549,7 +549,8 @@ impl Core {
         });
     }
 
-    /// The slice twin of the station reports it: a break of the transmission that sounds, or of none.
+    /// The slice twin of the OwnStation reports it: a break of the transmission that sounds, or of
+    /// none.
     pub(crate) fn input_break(&mut self, letter: StationLetter, input_break: InputBreak) {
         let InputBreak = input_break;
         if self.output.message_sounds(letter) {
@@ -585,13 +586,13 @@ impl Core {
         self.fault_begins(Fault::KeyNotConfirmed);
     }
 
-    /// txPowers: of the bands of the working frequencies, of those the stations are on, and of those
-    /// with an entered OutputPower.
+    /// txPowers: of the bands of the working frequencies, of those the OwnStations are on, and of
+    /// those with an entered OutputPower.
     fn tx_powers(&self) -> Vec<BandPower> {
         let working = self.settings.working_frequencies.iter();
         let working = working.map(|f| f.band.as_str());
-        let stations = self.slices.iter().filter_map(|s| s.band());
-        self.levels.tx_powers(working.chain(stations))
+        let own_stations = self.slices.iter().filter_map(|s| s.band());
+        self.levels.tx_powers(working.chain(own_stations))
     }
 
     pub(crate) fn transmitter_twin(&self) -> TransmitterTwinValues {

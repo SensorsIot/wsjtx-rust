@@ -2,8 +2,8 @@
 //!
 //! The radio is the IC-7300 simulator. These tests run only in the suite hamlib-simulator, one
 //! after the other, while the tester holds the reservation of the simulator. Needed:
-//! 1. a com0com pair whose end named in `WSJT_RUST_TEST_SIMULATOR_PORT` is free: no station and no
-//!    other program has it open;
+//! 1. a com0com pair whose end named in `WSJT_RUST_TEST_SIMULATOR_PORT` is free: no wsjt-rust and
+//!    no other program has it open;
 //! 2. the IC-7300 simulator, set to 115200 baud and CI-V address 94. Its transport on the pair's other end is started (`transport_start`) when the test
 //!    says so: a deployed simulator can lose its transport when the tests' end is closed, so it is
 //!    asked for again at each opening;
@@ -86,7 +86,7 @@ fn a_poll_reads_the_dial_the_radio_has() {
     civ::set_dial_hz(DIAL_HZ);
 }
 
-// A selected band must reach the physical dial so the station hears the intended signals.
+// A selected band must reach the physical dial so the OwnStation hears the intended signals.
 // Proves: TC-009-019
 #[test]
 #[ignore = "needs the IC-7300 simulator or the real IC-7300; see common::real"]
@@ -359,7 +359,7 @@ fn until_a_key_gives(transmitting: bool) {
 // Needed beside the above: when the test says so, the dial of the simulator is turned to
 // 14.076500 MHz at the simulator, not over CAT.
 
-// A dial turned at the rig must be detected on the next poll so the station can restore its
+// A dial turned at the rig must be detected on the next poll so the OwnStation can restore its
 // frequency.
 // Proves: TC-009-019
 #[test]
@@ -441,7 +441,8 @@ fn is_reading(exchange: &HamlibExchange) -> bool {
 }
 
 /// Until two readings of the dial with nothing set between them: the radio has every value of the
-/// station. A set command without an answer would end the link at its first failure ('CL-008-06').
+/// OwnStation. A set command without an answer would end the link at its first failure
+/// ('CL-008-06').
 #[track_caller]
 fn until_only_read(w: &mut World, log: &Log) {
     let mark = log.mark();

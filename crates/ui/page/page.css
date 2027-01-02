@@ -182,7 +182,7 @@ textarea:disabled {
 }
 
 /* Each takes the height it needs, by which page.mjs finds the size. */
-:root[data-fitted] :is(.shack-place, .panels, .panel, .station-place, .window-place, .station, .lists) {
+:root[data-fitted] :is(.shack-place, .panels, .panel, .station-place, .window-place, .own-station, .lists) {
   flex: none;
 }
 
@@ -364,7 +364,7 @@ body.detached {
 
 /* --- The StationUI --------------------------------------------------------------------------- */
 
-.station {
+.own-station {
   position: relative;
   flex: 1 0 auto;
   display: flex;
@@ -374,9 +374,9 @@ body.detached {
 }
 
 /* The problems stay as they are, since they tell that the link is lost. */
-.station[data-stale] .part:not(.controls),
-.station[data-stale] .controls > :not(.selectors),
-.station[data-stale] .selectors > :not(.problems),
+.own-station[data-stale] .part:not(.controls),
+.own-station[data-stale] .controls > :not(.selectors),
+.own-station[data-stale] .selectors > :not(.problems),
 .shack[data-stale] .bar {
   opacity: 0.55;
   filter: grayscale(0.6);
@@ -549,7 +549,7 @@ body.detached {
   text-align: right;
 }
 
-/* The mark of who heard the own station has the colour of the row's text. The two differ in shape, a
+/* The mark of who heard the OwnStation has the colour of the row's text. The two differ in shape, a
    ring and a disc, both made of a border, which stays where the browser forces its own colours. */
 .list .row:not(.head) .cell.heard_mark {
   display: flex;
@@ -1014,7 +1014,7 @@ canvas.rows {
   justify-content: flex-end;
 }
 
-.station > .overlay {
+.own-station > .overlay {
   position: absolute;
 }
 
@@ -1314,7 +1314,7 @@ body[data-layout="stacked"] {
 }
 
 body[data-layout="stacked"] .shack,
-body[data-layout="stacked"] .station,
+body[data-layout="stacked"] .own-station,
 body[data-layout="stacked"] .part,
 body[data-layout="stacked"] .waterfall > *,
 body[data-layout="stacked"] .panels,
@@ -1323,7 +1323,7 @@ body[data-layout="stacked"] .panel {
   max-width: 100%;
 }
 
-body[data-layout="stacked"] .station {
+body[data-layout="stacked"] .own-station {
   padding: 4px 4px 6px;
 }
 

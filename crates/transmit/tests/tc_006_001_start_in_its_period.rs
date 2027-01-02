@@ -38,7 +38,7 @@ fn an_ft4_message_before_its_period_starts_by_the_figures_of_ft4() {
     starts_on_time(Ft4);
 }
 
-// A late reply must skip missed samples so it ends before the other station answers.
+// A late reply must skip missed samples so it ends before the OtherStation answers.
 // Proves: TC-006-001
 #[test]
 fn a_message_due_inside_the_window_is_asked_for_at_once_and_leaves_out_what_has_passed() {
@@ -89,7 +89,7 @@ fn an_ft4_message_due_1_ms_before_the_waveform_s_end_starts_with_what_is_left() 
     assert_eq!(last, Some(Call::Waveform { skip_samples }));
 }
 
-// The station must listen through the other station's turn so their signals do not overlap.
+// The OwnStation must listen through the OtherStation's turn so their signals do not overlap.
 // Proves: TC-006-001
 #[test]
 fn a_message_due_in_a_period_of_the_other_parity_waits_for_the_own_one() {
@@ -103,7 +103,7 @@ fn a_message_due_when_the_window_closes_waits_for_the_next_own_period() {
     waits_for_the_next_own_period(Ft8, window_end_ms(Ft8));
 }
 
-// A reply just inside the cutoff must still get this turn so the other station need not wait.
+// A reply just inside the cutoff must still get this turn so the OtherStation need not wait.
 // Proves: TC-006-001
 #[test]
 fn a_message_due_1_ms_before_the_window_closes_is_asked_for_at_once() {
@@ -153,7 +153,7 @@ fn approved_too_late(mode: OperatingMode, at: i64) {
     assert_eq!(b.take_course(), [request(OFFSET)]);
 }
 
-// Approval after the final FT4 sample must free the transmitter for another station.
+// Approval after the final FT4 sample must free the transmitter for another OwnStation.
 // Proves: TC-006-001
 #[test]
 fn an_ft4_approval_at_the_waveform_s_end_gives_the_transmitter_back() {
@@ -232,7 +232,7 @@ fn the_part_of_the_period_gone_by_is_in_whole_percent_rounded_down() {
     }
 }
 
-// An unsynchronized station must stay silent to avoid calling across another station's turn.
+// An unsynchronized OwnStation must stay silent to avoid calling across an OtherStation's turn.
 // Proves: TC-006-001
 #[test]
 fn nothing_starts_while_the_shack_time_is_unsynchronized() {

@@ -21,8 +21,8 @@ use crate::operator_link::{
 pub struct ShackSeams {
     /// Shack::radioHaltPort and what the shack reads of and orders Shack::radioController.
     pub radio_controller: Box<dyn RadioControllerSeam>,
-    /// Shack::emergencyHaltPort and what the shack reads of and orders Shack::stations.
-    pub stations: Box<dyn StationsSeam>,
+    /// Shack::emergencyHaltPort and what the shack reads of and orders Shack::ownStations.
+    pub own_stations: Box<dyn StationsSeam>,
     /// What the shack reads of Shack::settings.
     pub settings: Box<dyn SettingsSeam>,
     /// What the shack reads of and orders Shack::shackLog.
@@ -49,31 +49,31 @@ pub struct PcSeams {
 /// WsjtRustRadioController::RadioHaltPort and RadioController, as the shack uses them.
 pub trait RadioControllerSeam {
     /// RadioHaltPort::haltTransmitter. It overtakes everything that waits for the radio thread. At
-    /// the operator's halt the shack gives it first, before the stations their EmergencyHalt
+    /// the operator's halt the shack gives it first, before the OwnStations their EmergencyHalt
     /// ('CL-008-20').
     fn halt_transmitter(&mut self);
     fn shack_ends(&mut self);
-    /// RadioController::slicesOffered: as many stations the shack has, at most six
+    /// RadioController::slicesOffered: as many OwnStations the shack has, at most six
     /// (stationsAsSlices).
     fn slices_offered(&self) -> i64;
     fn link_closed(&self) -> bool;
 }
 
-/// Shack::stations, all of them.
+/// Shack::ownStations, all of them.
 pub trait StationsSeam {
-    /// The station of the letter starts, in startup, with Auto off and with what its StationRecord
-    /// keeps: at the shack's start, and when slicesOffered rises ('CL-005-09').
+    /// The OwnStation of the letter starts, in startup, with Auto off and with what its
+    /// StationRecord keeps: at the shack's start, and when slicesOffered rises ('CL-005-09').
     fn add_station(&mut self, letter: StationLetter);
-    /// The station of the letter ends, when slicesOffered falls below its place; its StationRecord
-    /// stays ('CL-005-09').
+    /// The OwnStation of the letter ends, when slicesOffered falls below its place; its
+    /// StationRecord stays ('CL-005-09').
     fn end_station(&mut self, letter: StationLetter);
-    /// EmergencyHaltPort::haltGiven, to every station.
+    /// EmergencyHaltPort::haltGiven, to every OwnStation.
     fn emergency_halt(&mut self, halt_cause: HaltCause);
-    /// ShutDownStation, to every station.
+    /// ShutDownStation, to every OwnStation.
     fn shut_down_station(&mut self);
-    /// Whether every station is in shutdown. What a station hands over last has then reached the
-    /// shack log and the settings, so that the shack log's ShackEnds and the reading of `saving`
-    /// come after it ('CL-005-09').
+    /// Whether every OwnStation is in shutdown. What an OwnStation hands over last has then reached
+    /// the shack log and the settings, so that the shack log's ShackEnds and the reading of
+    /// `saving` come after it ('CL-005-09').
     fn all_in_shutdown(&self) -> bool;
 }
 
@@ -159,7 +159,7 @@ pub enum ShackValue {
     ShackInService(bool),
 }
 
-/// The letters of the stations, in the order of the slices.
+/// The letters of the OwnStations, in the order of the slices.
 pub(crate) const STATION_LETTERS: [StationLetter; 6] = [
     StationLetter::A,
     StationLetter::B,
@@ -177,8 +177,8 @@ pub struct Shack {
     started: PassedTimeMs,
     holds_pc: bool,
     ends_with_error: bool,
-    /// How many stations it has: those of the first letters.
-    stations: usize,
+    /// How many OwnStations it has: those of the first letters.
+    own_stations: usize,
     /// The passed time of its order to the radio controller to end.
     ends_since: PassedTimeMs,
     /// callsignAtStart, once the settings are read.
@@ -207,7 +207,7 @@ impl Shack {
             started,
             holds_pc: false,
             ends_with_error: false,
-            stations: 0,
+            own_stations: 0,
             ends_since: PassedTimeMs(0),
             callsign_at_start: None,
             starts_again: false,
@@ -286,7 +286,7 @@ impl Shack {
             self.starts_again = true;
             self.close();
         }
-        if self.life == ShackLife::Ending && self.seams.stations.all_in_shutdown() {
+        if self.life == ShackLife::Ending && self.seams.own_stations.all_in_shutdown() {
             self.seams.shack_log.shack_ends();
             self.life = ShackLife::Finishing;
         }
@@ -354,26 +354,28 @@ impl Shack {
 
     /// HaltRequestPort::emergencyHaltRequest, from the ShackUI or a StationUI.
     // WSJT-X requestTxStop stops Tune and Auto Tx but keeps the DX call and messages.
-    // All stations share this transmitter, so even a QSO waiting for its turn must end.
+    // All OwnStations share this transmitter, so even a QSO waiting for its turn must end.
     pub fn emergency_halt_request(&mut self) {
         if self.has_stations() {
             self.seams.radio_controller.halt_transmitter();
-            self.seams.stations.emergency_halt(HaltCause::OperatorAsked);
+            self.seams
+                .own_stations
+                .emergency_halt(HaltCause::OperatorAsked);
         }
     }
 
     // WSJT-X reconciles the reported dial in handle_transceiver_update. Our twins try to
     // restore the requested settings first. A difference they cannot clear must reach every
-    // station so that none sends on a dial or in a mode it did not choose.
+    // OwnStation so that none sends on a dial or in a mode it did not choose.
     pub fn halt_cause_seen(&mut self, halt_cause: HaltCause) {
         if self.has_stations() {
-            self.seams.stations.emergency_halt(halt_cause);
+            self.seams.own_stations.emergency_halt(halt_cause);
         }
     }
 
     /// ShackLifePort::shackCloseAnswer: the closing is confirmed.
     // WSJT-X closeEvent starts shutdown when the main window closes. A BrowserPage can
-    // disappear during another station's QSO, so only a confirmed UI close comes here.
+    // disappear during another OwnStation's QSO, so only a confirmed UI close comes here.
     pub fn shack_close_answer(&mut self, _shack_close_answer: ShackCloseAnswer) {
         self.confirmed_closing();
     }
@@ -396,7 +398,7 @@ impl Shack {
         self.start_refusal
     }
 
-    /// Whether its stations follow the slices and are halted: until its end begins.
+    /// Whether its OwnStations follow the slices and are halted: until its end begins.
     fn has_stations(&self) -> bool {
         matches!(
             self.life,
@@ -451,25 +453,25 @@ impl Shack {
     }
 
     /// stationsAsSlices, until the end begins: a start ended at once, before the first run,
-    /// starts no station ('CL-005-09').
+    /// starts no OwnStation ('CL-005-09').
     // WSJT-X opens one rig for a program instance. Here one controller serves all the
-    // slices. Keep a station by letter while its slice is missing so that an interruption
+    // slices. Keep an OwnStation by letter while its slice is missing so that an interruption
     // cannot reset its choices or attach them to another band.
     fn follow_slices(&mut self) {
         let offered = usize::try_from(self.seams.radio_controller.slices_offered())
             .unwrap_or(0)
             .min(STATION_LETTERS.len());
-        while self.stations < offered {
+        while self.own_stations < offered {
             self.seams
-                .stations
-                .add_station(STATION_LETTERS[self.stations]);
-            self.stations += 1;
+                .own_stations
+                .add_station(STATION_LETTERS[self.own_stations]);
+            self.own_stations += 1;
         }
-        while self.stations > offered {
-            self.stations -= 1;
+        while self.own_stations > offered {
+            self.own_stations -= 1;
             self.seams
-                .stations
-                .end_station(STATION_LETTERS[self.stations]);
+                .own_stations
+                .end_station(STATION_LETTERS[self.own_stations]);
         }
     }
 
@@ -491,7 +493,7 @@ impl Shack {
     fn close(&mut self) {
         self.life = ShackLife::Ending;
         self.changed.push(ShackValue::ShackClosing(true));
-        self.seams.stations.shut_down_station();
+        self.seams.own_stations.shut_down_station();
         self.seams.radio_controller.halt_transmitter();
         self.seams.radio_controller.shack_ends();
         self.ends_since = self.seams.passed_time.read();

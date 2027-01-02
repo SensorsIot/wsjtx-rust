@@ -1,6 +1,7 @@
-//! TC-010-021 'The frame, its tabs, its Emergency halt, and the shared problems without a station'
-//! (CL-010-30, CL-010-31, CL-037-03). A detached StationUI's window is the browser TestFake's: a frame of this origin, `[data-test-window]`,
-//! whose size stands for the window's; an act in it is a press of its element.
+//! TC-010-021 'The frame, its tabs, its Emergency halt, and the shared problems without an
+//! OwnStation' (CL-010-30, CL-010-31, CL-037-03). A detached StationUI's window is the browser
+//! TestFake's: a frame of this origin, `[data-test-window]`, whose size stands for the window's; an
+//! act in it is a press of its element.
 
 use crate::prelude::fit::{assert_no_part_covers_another, give_many_rows, texts_of, Window};
 use crate::prelude::*;
@@ -10,7 +11,7 @@ use wsjt_rust_settings::{SettingChange, StationUIPlace};
 use wsjt_rust_shacktime::ShackTimeCondition;
 use wsjt_rust_ui::{ShackAct, TransmitCondition};
 
-/// The tab of a station.
+/// The tab of an OwnStation.
 fn tab(letter: &str) -> String {
     shack_at(&format!("{}[data-station=\"{letter}\"]", control("tab")))
 }
@@ -20,7 +21,7 @@ fn tab_control(name: &str, letter: &str) -> String {
     format!("{}[data-station=\"{letter}\"]", control(name))
 }
 
-/// The StationUI of a station on the page itself.
+/// The StationUI of an OwnStation on the page itself.
 fn station_ui(letter: &str) -> String {
     format!("[data-ui=\"station\"][data-station=\"{letter}\"]")
 }
@@ -36,14 +37,14 @@ fn tabs(page: &mut Page) -> Vec<String> {
     }
 }
 
-/// The shack with these letters active and the station values of each.
+/// The shack with these letters active and the values of the OwnStation of each.
 fn shack_of(letters: &[StationLetter], shack: Vec<ShackValue>) -> Opening {
     let names = letters.iter().map(|l| letter(*l).to_owned()).collect();
     let mut opening = Opening::new(
         with_shack(shack, ShackValue::AttachedLetters(names)),
         station_base(A),
     );
-    opening.stations = [StationLetter::A, StationLetter::B]
+    opening.own_stations = [StationLetter::A, StationLetter::B]
         .into_iter()
         .map(|l| (l, station_base(l), Vec::new()))
         .collect();
@@ -58,7 +59,7 @@ fn saved(page: &mut Page) -> Vec<SettingChange> {
     }
 }
 
-// With one station the operator needs both its tab and an immediate halt.
+// With one OwnStation the operator needs both its tab and an immediate halt.
 // Proves: TC-010-021
 #[test]
 fn tab_a_alone_and_the_emergency_halt_on_the_bar() {
@@ -84,11 +85,11 @@ fn tab_a_alone_and_the_emergency_halt_on_the_bar() {
     page.click(&shack_at(&act("emergency_halt_request")));
     let post = page.one_post();
     assert_eq!(post.name, "emergency_halt_request");
-    assert_eq!(post.station, None);
+    assert_eq!(post.own_station, None);
     assert!(!page.exists("[data-overlay]"), "nothing asks");
 }
 
-// The operator must still find station A when it is inactive.
+// The operator must still find OwnStation A when it is inactive.
 // Proves: TC-010-021
 #[test]
 fn tab_a_stands_while_station_a_is_not_active() {
@@ -100,7 +101,7 @@ fn tab_a_stands_while_station_a_is_not_active() {
     );
 }
 
-// The operator must be able to identify stations by letter and recover the chosen one.
+// The operator must be able to identify OwnStations by letter and recover the chosen one.
 // Proves: TC-010-021
 #[test]
 fn several_tabs_in_letter_order_the_kept_one_chosen_and_a_choice_saved() {
@@ -117,7 +118,7 @@ fn several_tabs_in_letter_order_the_kept_one_chosen_and_a_choice_saved() {
     assert!(page.visible(&station_ui("A")));
 }
 
-// A slow station startup must not lose the operator's saved choice.
+// A slow OwnStation startup must not lose the operator's saved choice.
 // Proves: TC-010-021
 #[test]
 fn a_kept_tab_not_yet_active_is_chosen_once_its_station_is() {
@@ -133,7 +134,7 @@ fn a_kept_tab_not_yet_active_is_chosen_once_its_station_is() {
     page.assert_no_post();
 }
 
-/// A place of station A.
+/// A place of OwnStation A.
 pub fn place_a(detached: bool, window_place: Option<&str>) -> StationUIPlace {
     StationUIPlace {
         station_letter: "A".into(),
@@ -142,7 +143,7 @@ pub fn place_a(detached: bool, window_place: Option<&str>) -> StationUIPlace {
     }
 }
 
-/// The page with station A detached by its control, its window open and the SaveShack given.
+/// The page with OwnStation A detached by its control, its window open and the SaveShack given.
 fn detached() -> Page {
     let mut page = open_base();
     page.click(&shack_at(&tab_control("detach", "A")));
@@ -165,7 +166,7 @@ pub fn in_window(selector: &str) -> String {
     )
 }
 
-// Detaching must keep the intended station and save where the operator put it.
+// Detaching must keep the intended OwnStation and save where the operator put it.
 // Proves: TC-010-021
 #[test]
 fn detach_shows_the_station_ui_in_its_own_window_and_saves_its_place() {
@@ -191,7 +192,7 @@ fn detach_shows_the_station_ui_in_its_own_window_and_saves_its_place() {
     assert!(page.exists(&tab("A")), "the tab stays");
 }
 
-// When the browser blocks a station window the operator needs to know how to open it.
+// When the browser blocks an OwnStation window the operator needs to know how to open it.
 // Proves: TC-010-021
 #[test]
 fn a_window_the_browser_refuses_asks_to_allow_the_pop_ups_of_the_server() {
@@ -213,9 +214,10 @@ fn refuse_windows(page: &mut Page, refuse: bool) {
     page.eval(&format!("__wsjtRust.refuseWindows = {refuse}"));
 }
 
-/// The result line of a station's StationUI on the page, empty where it shows nothing.
-fn result_of(page: &mut Page, station: StationLetter) -> String {
-    page.text(&at(station, &line("result"))).unwrap_or_default()
+/// The result line of an OwnStation's StationUI on the page, empty where it shows nothing.
+fn result_of(page: &mut Page, own_station: StationLetter) -> String {
+    page.text(&at(own_station, &line("result")))
+        .unwrap_or_default()
 }
 
 /// How many lines of the text the page shows speak of the pop-ups.
@@ -226,7 +228,7 @@ fn lines_about_pop_ups(page: &mut Page) -> usize {
     }
 }
 
-// A blocked window must leave its explanation with the affected station until the next request.
+// A blocked window must leave its explanation with the affected OwnStation until the next request.
 // Proves: TC-010-021
 #[test]
 fn the_text_on_refused_pop_ups_stands_in_the_line_of_its_station_ui_until_its_next_request() {
@@ -249,7 +251,7 @@ fn the_text_on_refused_pop_ups_stands_in_the_line_of_its_station_ui_until_its_ne
     }
 }
 
-// An older band result must not obscure the reason a station window failed to open.
+// An older band result must not obscure the reason an OwnStation window failed to open.
 // Proves: TC-010-021
 #[test]
 fn the_text_on_refused_pop_ups_takes_priority_over_a_band_refusal_and_its_changes_until_the_next_request(
@@ -258,7 +260,7 @@ fn the_text_on_refused_pop_ups_takes_priority_over_a_band_refusal_and_its_change
     let words = in_words(&mut page, "band_refusal", "qso_active");
     page.choose(&a(&act("choose_band")), ENTRY_40M);
     let refused = |refusal| vec![StationValue::BandRefusal(Some(refusal))];
-    page.station(A, refused(BandRefusal::QsoActive));
+    page.own_station(A, refused(BandRefusal::QsoActive));
     page.settle();
     assert_eq!(result_of(&mut page, A), words, "the refusal shows first");
     refuse_windows(&mut page, true);
@@ -266,7 +268,7 @@ fn the_text_on_refused_pop_ups_takes_priority_over_a_band_refusal_and_its_change
     let asks = result_of(&mut page, A);
     assert!(asks.contains(POP_UPS), "{asks}");
     assert!(!asks.contains(&words), "in place of the refusal: {asks}");
-    page.station(A, refused(BandRefusal::OutsideRadio));
+    page.own_station(A, refused(BandRefusal::OutsideRadio));
     page.settle();
     assert_eq!(
         result_of(&mut page, A),
@@ -277,7 +279,7 @@ fn the_text_on_refused_pop_ups_takes_priority_over_a_band_refusal_and_its_change
     assert_eq!(result_of(&mut page, A), "", "gone at the next request");
 }
 
-// Once a station window opens the operator must not see a stale warning about it.
+// Once an OwnStation window opens the operator must not see a stale warning about it.
 // Proves: TC-010-021
 #[test]
 fn the_text_on_refused_pop_ups_ends_when_the_window_opens() {
@@ -313,7 +315,7 @@ pub fn detached_and_kept() -> Page {
     page
 }
 
-/// The SaveShack names station A as a tab again.
+/// The SaveShack names OwnStation A as a tab again.
 #[track_caller]
 fn assert_back_to_tab(changes: Vec<SettingChange>) {
     match changes.as_slice() {
@@ -327,7 +329,7 @@ fn assert_back_to_tab(changes: Vec<SettingChange>) {
     }
 }
 
-// Returning to the tabs must give the operator access to the detached station there.
+// Returning to the tabs must give the operator access to the detached OwnStation there.
 // Proves: TC-010-021
 #[test]
 fn back_to_the_tabs_in_the_window_shows_it_as_a_tab_again() {
@@ -349,7 +351,7 @@ fn back_to_the_tabs_in_the_window_shows_it_as_a_tab_again() {
     );
 }
 
-// Closing a station window must leave the station accessible in the main page.
+// Closing an OwnStation window must leave the OwnStation accessible in the main page.
 // Proves: TC-010-021
 #[test]
 fn closing_its_window_shows_it_as_a_tab_again() {
@@ -441,7 +443,7 @@ fn assert_window_title(page: &mut Page, label: &str, when: &str) {
     assert_eq!(text_of(page, script), title, "{when}");
 }
 
-// The operator must be able to identify a detached station and its server during link loss.
+// The operator must be able to identify a detached OwnStation and its server during link loss.
 // Proves: TC-007-002
 #[test]
 fn the_title_of_a_detached_window_is_its_label_and_the_origin_with_and_without_the_link() {
@@ -449,7 +451,7 @@ fn the_title_of_a_detached_window_is_its_label_and_the_origin_with_and_without_t
     assert_window_title(&mut page, "A · 20m · Tx on", "as it opens");
     assert_page_title(&mut page, true, "beside its detached window");
 
-    page.station(
+    page.own_station(
         A,
         vec![
             StationValue::Band(Some("40m".into())),
@@ -467,7 +469,7 @@ fn the_title_of_a_detached_window_is_its_label_and_the_origin_with_and_without_t
     assert_page_title(&mut page, false, "without the link");
 }
 
-// A window opened offline must still identify the station and its server.
+// A window opened offline must still identify the OwnStation and its server.
 // Proves: TC-007-002
 #[test]
 fn the_title_of_a_window_opened_without_the_link_is_that_of_one_with_it() {
@@ -476,7 +478,7 @@ fn the_title_of_a_window_opened_without_the_link_is_that_of_one_with_it() {
         StationValue::TransmitCondition(TransmitCondition::Halted),
         StationValue::EmergencyHaltCause(Some(HaltCause::OperatorAsked)),
     ];
-    page.station(A, halted);
+    page.own_station(A, halted);
     page.eval("__wsjtRust.lose()");
     page.settle();
     page.click(&shack_at(&tab_control("open_window", "A")));
@@ -485,7 +487,7 @@ fn the_title_of_a_window_opened_without_the_link_is_that_of_one_with_it() {
     assert_window_title(&mut page, "A · 20m · Tx off · halted", "as it opens");
 }
 
-/// The page that opens with station A detached at a kept place.
+/// The page that opens with OwnStation A detached at a kept place.
 fn kept_detached() -> Page {
     let shack = with_shack(
         shack_base(),
@@ -497,7 +499,7 @@ fn kept_detached() -> Page {
     open_shack(shack)
 }
 
-// A detached station without a window here must remain usable from this page.
+// A detached OwnStation without a window here must remain usable from this page.
 // Proves: TC-010-021
 #[test]
 fn a_detached_station_ui_without_its_window_here_shows_under_its_tab() {
@@ -511,7 +513,7 @@ fn a_detached_station_ui_without_its_window_here_shows_under_its_tab() {
     page.assert_no_post();
 }
 
-// The operator must be able to reopen a station at its saved place and return it to a tab.
+// The operator must be able to reopen an OwnStation at its saved place and return it to a tab.
 // Proves: TC-010-021
 #[test]
 fn open_its_window_opens_it_at_the_kept_place_and_a_tab_again_closes_it() {
@@ -535,7 +537,7 @@ fn open_its_window_opens_it_at_the_kept_place_and_a_tab_again_closes_it() {
     );
 }
 
-// An inactive station must disappear without losing its saved window place.
+// An inactive OwnStation must disappear without losing its saved window place.
 // Proves: TC-010-021
 #[test]
 fn the_station_ui_of_a_station_not_active_is_not_shown_and_its_place_stays() {
@@ -560,8 +562,8 @@ fn told_by_the_page(page: &mut Page) -> Vec<String> {
     own.into_iter().map(|problem| problem.name).collect()
 }
 
-// On a page without a station a problem of the shack or a lost connection must still be told, or it
-// looks as if nothing were wrong. Beside a station it would only stand there twice.
+// On a page without an OwnStation a problem of the shack or a lost connection must still be told,
+// or it looks as if nothing were wrong. Beside an OwnStation it would only stand there twice.
 // Proves: TC-010-021
 #[test]
 fn only_a_page_that_shows_no_station_tells_the_problems_of_the_shack_and_the_lost_link_itself() {
@@ -570,11 +572,11 @@ fn only_a_page_that_shows_no_station_tells_the_problems_of_the_shack_and_the_los
             ShackTimeCondition::Unsynchronized,
         )]
     };
-    for which in ["station A in its own window", "no station active"] {
-        let mut page = if which == "no station active" {
+    for which in ["OwnStation A in its own window", "no OwnStation active"] {
+        let mut page = if which == "no OwnStation active" {
             let nobody = ShackValue::AttachedLetters(Vec::new());
             let mut opening = Opening::new(with_shack(shack_base(), nobody), Vec::new());
-            opening.stations.clear();
+            opening.own_stations.clear();
             Page::open(opening)
         } else {
             detached_and_kept()
@@ -595,12 +597,12 @@ fn only_a_page_that_shows_no_station_tells_the_problems_of_the_shack_and_the_los
     page.shack(clock_wrong());
     assert!(
         told_by_the_page(&mut page).is_empty(),
-        "the station shown tells the problem of the shack"
+        "the OwnStation shown tells the problem of the shack"
     );
     page.eval("__wsjtRust.lose()");
     assert!(
         told_by_the_page(&mut page).is_empty(),
-        "the station shown tells the lost connection"
+        "the OwnStation shown tells the lost connection"
     );
 }
 
@@ -675,7 +677,7 @@ fn assert_second_halt_once_the_bar_is_away(page: &mut Page) {
     page.click_at(halts[0].0, halts[0].1, "left", 0);
     let post = page.one_post();
     assert_eq!(post.name, "emergency_halt_request");
-    assert_eq!(post.station, None);
+    assert_eq!(post.own_station, None);
     assert!(!page.exists("[data-overlay]"), "nothing asks");
 }
 
@@ -724,7 +726,7 @@ fn assert_one_at_the_top_gives_the_request(page: &mut Page, when: &str) {
     page.tap_at(halts[0].0, halts[0].1);
     let post = page.one_post();
     assert_eq!(post.name, "emergency_halt_request", "{when}");
-    assert_eq!(post.station, None, "{when}");
+    assert_eq!(post.own_station, None, "{when}");
     assert!(
         !page.exists("[data-question]:not([data-overlay=\"row_choices\"])"),
         "{when}: nothing asks"
@@ -920,7 +922,7 @@ fn assert_the_halt_acts_beside_the_choices_of_the_lowest_row(window: Window) {
     assert!(
         covering.is_empty(),
         "{window:?}: the choices of a row lie over the Emergency halt, so a click on it would \
-         ignore a station and the transmission would go on: {covering:?}"
+         ignore an OtherStation and the transmission would go on: {covering:?}"
     );
     let middle = window.run(
         &mut page,
@@ -953,7 +955,7 @@ fn in_its_own_window_the_first_click_on_emergency_halt_acts_while_the_choices_of
     assert_the_halt_acts_beside_the_choices_of_the_lowest_row(Window::Detached);
 }
 
-// A menu in a station tab must not absorb the first emergency press.
+// A menu in an OwnStation tab must not absorb the first emergency press.
 // Proves: TC-010-021
 #[test]
 fn in_a_tab_the_first_click_on_emergency_halt_acts_while_the_choices_of_a_row_are_open() {

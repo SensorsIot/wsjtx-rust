@@ -65,8 +65,8 @@ impl Step {
         }
     }
 
-    /// The state of the first message of a start with a station, by what its received message says
-    /// to the shack's callsign; None: it is not to it.
+    /// The state of the first message of a start with an OtherStation, by what its received message
+    /// says to the shack's callsign; None: it is not to it.
     pub fn of_start(activity: Activity, said: Option<&Said>, has_his_report: bool) -> Self {
         let class = said.map(|said| said.class(activity));
         if activity == Activity::Hound {
@@ -87,7 +87,7 @@ impl Step {
     /// Where a counted message takes the QSO when no Hound runs; the same step: it stays.
     pub fn after(self, class: Class, has_his_report: bool) -> Self {
         // WSJT-X lets the operator choose each message with Auto Seq off. Here the operator
-        // chooses the station. There is no message selector, so each reply follows the decode.
+        // chooses the OtherStation. There is no message selector, so each reply follows the decode.
         match (class, self) {
             (_, Self::Calling) | (Class::Other, _) => self,
             _ => Self::answering(class, has_his_report).unwrap_or(self),
@@ -95,7 +95,7 @@ impl Step {
     }
 }
 
-/// The counted messages of one period of the other station, taken together ('CL-010-02').
+/// The counted messages of one period of the OtherStation, taken together ('CL-010-02').
 #[derive(Debug, Clone, Copy)]
 struct CountedPeriod {
     period_start_ms: i64,
@@ -105,7 +105,7 @@ struct CountedPeriod {
     furthest: Option<Step>,
 }
 
-/// What the messages of one period of the other station say of his other QSO ('CL-010-28').
+/// What the messages of one period of the OtherStation say of his other QSO ('CL-010-28').
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct BusyPeriod {
     period_start_ms: i64,
@@ -118,7 +118,7 @@ struct BusyPeriod {
 /// The busy periods kept until their PeriodDecoded; one whose PeriodDecoded does not come goes.
 const BUSY_PERIODS_KEPT: usize = 4;
 
-/// The other station.
+/// The OtherStation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OtherStation {
     pub callsign: String,
@@ -129,7 +129,7 @@ pub struct OtherStation {
 }
 
 impl OtherStation {
-    /// The station that sends a message.
+    /// The OtherStation that sends a message.
     pub fn of(callsign: &str, message: &DecodedMessage, reading: &Reading) -> Self {
         Self {
             callsign: callsign.to_string(),
@@ -158,7 +158,7 @@ pub struct Active {
     pub own: Own,
     /// None while it calls CQ.
     pub other: Option<OtherStation>,
-    /// What is counted for the QSO with a station; None while it calls CQ.
+    /// What is counted for the QSO with an OtherStation; None while it calls CQ.
     pub counts: Option<Counts>,
     /// The transmissions of the CQ that have started ('CL-010-41').
     pub cq_calls_made: i64,
@@ -169,8 +169,8 @@ pub struct Active {
     older_texts: Vec<Text>,
     /// One of the Hound's limits has halted its sending ('CL-111-10').
     pub hound_limit_reached: bool,
-    /// The period of its newest transmission to its station, until the list of a later period is
-    /// taken or he brings progress in one.
+    /// The period of its newest transmission to its OtherStation, until the list of a later period
+    /// is taken or he brings progress in one.
     unjudged_ms: Option<i64>,
     /// After that transmission, the Hound's Tx3, the Fox's RR73 can complete the QSO without another
     /// of the shack.
@@ -205,7 +205,7 @@ pub struct Active {
     first_tx3_ms: Option<i64>,
     /// When the Hound's calling limit began.
     pub calling_from_ms: i64,
-    /// When the other station's last SignalReport was counted.
+    /// When the OtherStation's last SignalReport was counted.
     pub reported_ms: Option<i64>,
     /// After a Fox's SignalReport: its repeat has moved the Tx offset off the Fox's frequency.
     pub off_fox: Option<bool>,
@@ -255,7 +255,7 @@ impl Active {
         }
     }
 
-    /// Goes on as an earlier QSO with its other station that ended unlogged ('CL-010-34'), before it
+    /// Goes on as an earlier QSO with its OtherStation that ended unlogged ('CL-010-34'), before it
     /// has counted a message: what it has sent itself follows that of the earlier one, and the
     /// message that lets it go on is taken after it.
     pub fn go_on_as(&mut self, earlier: Self) {
@@ -335,7 +335,7 @@ impl Active {
         self.text_or_withheld().map(|text| text.to_send.as_str())
     }
 
-    /// A transmission to its station has started that did not complete the QSO.
+    /// A transmission to its OtherStation has started that did not complete the QSO.
     pub fn await_his_period(&mut self, sent: Number, period_start_ms: i64, activity: Activity) {
         self.unjudged_ms = Some(period_start_ms);
         // The Hound's Tx1 is left out: a Fox gives his report before his RR73.
@@ -418,7 +418,7 @@ impl Active {
         }
     }
 
-    /// Takes a message of the other station to the shack's callsign into what the QSO has counted;
+    /// Takes a message of the OtherStation to the shack's callsign into what the QSO has counted;
     /// one an earlier QSO that goes on has counted enters nothing again.
     pub fn take(&mut self, message: &DecodedMessage, said: &Said, activity: Activity, now_ms: i64) {
         self.hears_from_him();
@@ -473,7 +473,7 @@ impl Active {
         }
     }
 
-    /// Takes the frequency of a message of the other station, and what it says of his other QSO
+    /// Takes the frequency of a message of the OtherStation, and what it says of his other QSO
     /// into its period ('CL-010-28'), which its PeriodDecoded settles.
     pub fn follow_busy(&mut self, message: &DecodedMessage, reading: &Reading) {
         let said_to_shack = reading.said_to(&self.own.callsign).is_some();
@@ -498,7 +498,7 @@ impl Active {
         }
     }
 
-    /// A free text in a period of the other station's parity ends his other QSO when it is his.
+    /// A free text in a period of the OtherStation's parity ends his other QSO when it is his.
     pub fn follow_free_text(&mut self, message: &DecodedMessage) {
         let is_his = self.other.as_ref().is_some_and(|other| {
             (message.frequency_hz - other.signal_hz as f64).abs()

@@ -354,7 +354,7 @@ choice!(AudioEndpointFailure {
     AudioUnavailable
 });
 
-// A station's values.
+// An OwnStation's values.
 choice!(OffReason {
     OffByEmergencyHalt,
     OffByOperator
@@ -525,7 +525,7 @@ choice!(AudioCondition {
     NoAudioEndpoint,
 });
 
-// The items of a station.
+// The items of an OwnStation.
 /// The decoded message and its fields, of which the band picture and ranking each have their own
 /// types.
 macro_rules! decoded_message {

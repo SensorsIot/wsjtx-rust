@@ -4,18 +4,18 @@
 use crate::message::{CallsignField, CallsignFieldKind, PayloadFields};
 use crate::neighbours::Activity;
 
-/// What a decoded message tells of stations.
+/// What a decoded message tells of OtherStations.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Told<'a> {
-    /// A station is decoded.
+    /// An OtherStation is decoded.
     pub decoded: bool,
-    /// The callsign of the station heard.
+    /// The callsign of the OtherStation heard.
     pub heard: Option<&'a str>,
 }
 
-/// What a decoded message tells of stations a shack hears.
+/// What a decoded message tells of OtherStations a shack hears.
 pub fn told_by<'a>(fields: Option<&'a PayloadFields>, own_callsign: &str) -> Told<'a> {
-    // The from, and the field that names a station heard.
+    // The from, and the field that names an OtherStation heard.
     let (from, names) = match fields {
         Some(PayloadFields::Standard(fields)) => {
             (Some(&fields.from_callsign), Some(&fields.from_callsign))
@@ -67,7 +67,7 @@ fn without_brackets(text: &str) -> String {
 pub struct Routing<'a> {
     /// The shack's callsign in capitals; empty without one.
     pub own_callsign: &'a str,
-    /// The callsign of the QSO's other station in capitals; empty without one.
+    /// The callsign of the QSO's OtherStation in capitals; empty without one.
     pub other_callsign: &'a str,
     /// The Rx offset.
     pub rx_offset_hz: i64,

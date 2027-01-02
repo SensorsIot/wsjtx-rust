@@ -1,10 +1,10 @@
 //! WsjtRustAuto::Auto.
 //!
-//! Auto runs on its station's thread, beside the QSO. It is made on that thread and never leaves
+//! Auto runs on its OwnStation's thread, beside the QSO. It is made on that thread and never leaves
 //! it, so none of its CodeSeams need be `Send`.
 //!
-//! - QsoSeam, ReceiveSeam and StationSeam stay on the station's thread.
-//! - TransmitSeam hands its SetTxOffset, which is `Send`, to the station's Transmit on the radio
+//! - QsoSeam, ReceiveSeam and StationSeam stay on the OwnStation's thread.
+//! - TransmitSeam hands its SetTxOffset, which is `Send`, to the OwnStation's Transmit on the radio
 //!   thread, before what the QSO gives Transmit for the start that follows. Its filler puts it in
 //!   that thread's queue and does not wait.
 //! - JournalSeam hands its items to the thread that writes the journal, and does not wait.

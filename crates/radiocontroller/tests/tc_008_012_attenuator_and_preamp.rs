@@ -15,13 +15,13 @@ const FOLLOWS_MS: i64 = 5000;
 const ASKED_AT_MOST: usize = 3;
 const QUESTIONS: [X; 2] = [X::ReadAttenuator, X::ReadPreamp];
 
-/// The attenuator in dB and the number of the preamp the station has.
+/// The attenuator in dB and the number of the preamp the OwnStation has.
 fn values(w: &World) -> (Option<i64>, Option<i64>) {
     let slice = w.slice(A);
     (slice.actual_attenuator_db, slice.actual_preamp)
 }
 
-/// The operator switches both at the radio, and the station follows in time.
+/// The operator switches both at the radio, and the OwnStation follows in time.
 #[track_caller]
 fn followed(w: &mut World, attenuator_db: i64, preamp: i64) {
     w.radio.set(|r| {
@@ -35,7 +35,8 @@ fn followed(w: &mut World, attenuator_db: i64, preamp: i64) {
 }
 
 // The operator must see within five seconds what is switched at the radio, or a forgotten attenuator
-// goes on hiding weak stations; and no question about it may disturb the control of the transmitter.
+// goes on hiding weak OtherStations; and no question about it may disturb the control of the
+// transmitter.
 // Proves: TC-008-012
 #[test]
 fn the_values_follow_the_radio_while_it_receives_and_nothing_is_asked_while_it_is_keyed() {

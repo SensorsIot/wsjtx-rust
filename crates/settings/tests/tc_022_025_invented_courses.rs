@@ -1,7 +1,7 @@
 //! TC-022-025 "Invented courses of the settings keep what was entered last".
 //!
-//! The operator, a station's page and the radio controller change settings in any order, while
-//! stations work, files cannot be written and the program ends and starts again; after every
+//! The operator, an OwnStation's page and the radio controller change settings in any order, while
+//! OwnStations work, files cannot be written and the program ends and starts again; after every
 //! step the rules must hold. A course goes from a start of the program to what the next start finds.
 //! It is made from its number, so every run plays the same ones. One that breaks a rule is cut down,
 //! with those before it over the same files, until nothing more can be left out.
@@ -258,7 +258,7 @@ settings! {
 
 const REVISIONS: [&str; 2] = ["revision", "strategies_revision"];
 
-/// A waterfall adjustment, which a station's page may make too ('CL-005-07').
+/// A waterfall adjustment, which an OwnStation's page may make too ('CL-005-07').
 fn is_waterfall_adjustment(change: &SettingChange) -> bool {
     use DisplaySettingChange::{GainDb, SignalHeightPx, Speed, WaterfallCallsigns, ZeroDb};
     matches!(
@@ -291,7 +291,7 @@ fn used_by(change: &SettingChange) -> [bool; 4] {
     }
 }
 
-/// What can run at a station.
+/// What can run at an OwnStation.
 const RUNS: [(WhatRuns, &str); 4] = [
     (WhatRuns::Auto, "Auto"),
     (WhatRuns::Qso, "a QSO"),
@@ -413,7 +413,7 @@ fn kinds_of_the_radio_controller() -> &'static (Vec<Kind>, Vec<Kind>) {
     })
 }
 
-/// What a running station uses, then everything else a SaveShack of the operator can name but
+/// What a running OwnStation uses, then everything else a SaveShack of the operator can name but
 /// settingsDirectory.
 fn kinds_of_the_operator() -> &'static (Vec<Kind>, Vec<Kind>) {
     static KINDS: OnceLock<(Vec<Kind>, Vec<Kind>)> = OnceLock::new();
@@ -617,7 +617,7 @@ fn other_kinds() -> Vec<Kind> {
         shown_or_not(D::AlertNotification),
         shown_or_not(D::TxMessagesToRxFrequency),
         shown_or_not(D::ShowFoxCodes),
-        // The waterfall adjustments, which a station's page makes too.
+        // The waterfall adjustments, which an OwnStation's page makes too.
         kind(|db| C::DisplaySetting(D::ZeroDb(db)), [-30, 0, 30], [31]),
         kind(|db| C::DisplaySetting(D::GainDb(db)), [10, 50, 80], [9]),
         kind(
@@ -784,7 +784,7 @@ impl Who {
     fn text(self) -> String {
         match self {
             Who::Operator => "the operator".into(),
-            Who::Page(letter) => format!("the page of station {letter:?}"),
+            Who::Page(letter) => format!("the page of OwnStation {letter:?}"),
             Who::RadioController => "the radio controller".into(),
         }
     }
@@ -854,7 +854,7 @@ enum Step {
     Gives { who: Who, what: What, old: bool },
     /// The open keeping ends; on real files each that is open and each that follows it.
     KeepingEnds,
-    /// This of RUNS begins or ends at the station.
+    /// This of RUNS begins or ends at the OwnStation.
     Runs(usize, bool),
     /// Whether the files can be written.
     Files(bool),
@@ -1152,7 +1152,7 @@ mod shown {
     pub const THREE: &str = "a third change given before the first was answered";
     pub const TAKEN_BY: [&str; 3] = [
         "the operator's change taken",
-        "a station page's change taken",
+        "a change of an OwnStation's page taken",
         "the radio controller's change taken",
     ];
     pub const LEVEL_BETWEEN: &str =
@@ -1855,7 +1855,7 @@ impl Play {
     fn runs(&mut self, which: usize, on: bool) -> Holds {
         let (what, name) = RUNS[which];
         let verb = if on { "begins" } else { "ends" };
-        self.says(format!("{name} {verb} at station A"));
+        self.says(format!("{name} {verb} at OwnStation A"));
         self.runs[which] = on;
         for open in &mut self.open {
             open.ran[which] |= on;
@@ -2188,9 +2188,9 @@ fn play_all(rows: Range<u64>, folder: &TestFolder) -> All {
     all.into_inner().expect("no thread stops within the lock")
 }
 
-// The operator changes settings while the program saves others, the station works or a file is held.
-// Whatever comes together, he must find what he entered last, also after the next start, and hear of
-// each change that was not taken: else he works with a setting he had replaced.
+// The operator changes settings while the program saves others, the OwnStation works or a file is
+// held. Whatever comes together, he must find what he entered last, also after the next start, and
+// hear of each change that was not taken: else he works with a setting he had replaced.
 // Proves: TC-022-025
 #[test]
 fn whatever_is_changed_meanwhile_the_settings_keep_what_was_entered_last() {

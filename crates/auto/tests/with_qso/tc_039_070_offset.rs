@@ -22,9 +22,10 @@ fn room_at(tx_offsets_hz: &[i64]) -> FreeSlotStatus {
     }
 }
 
-// Auto must not move blindly onto another station: where it does not know a free place, it stays, also
-// when the station called does not answer and a move is due after every call. A place that is free in
-// the other periods, in which he does not transmit, tells nothing and moves nothing.
+// Auto must not move blindly onto another OtherStation: where it does not know a free place, it
+// stays, also when the OtherStation called does not answer and a move is due after every call. A
+// place that is free in the other periods, in which he does not transmit, tells nothing and moves
+// nothing.
 // Proves: TC-039-070
 #[test]
 fn without_a_free_slot_to_move_into_auto_stays_also_when_a_move_is_due_and_moves_once_there_is_one()

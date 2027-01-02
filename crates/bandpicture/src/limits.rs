@@ -9,7 +9,7 @@ pub mod psk_spot_limits {
     /// A longer window risks acting on old propagation. A shorter one loses evidence
     /// from receivers that report only occasionally.
     pub const HEARD_WINDOW_SECONDS: i64 = 600;
-    /// Bounds the number of receivers held for a busy station at the cost of losing
+    /// Bounds the number of receivers held for a busy OtherStation at the cost of losing
     /// the oldest evidence when every receiver still has a recent spot.
     pub const HEARD_MAX: usize = 256;
     /// maxFieldLength, in characters.
@@ -45,7 +45,7 @@ pub mod reception_report {
 pub mod reception_report_limits {
     /// WSJT-X's PSKReporter.cpp adds one second to its minimum reporting interval.
     pub const SEND_SECONDS: i64 = 121;
-    /// As in WSJT-X, let a station reappear on the map without reporting every decode.
+    /// As in WSJT-X, let an OtherStation reappear on the map without reporting every decode.
     pub const REPEAT_SECONDS: i64 = 300;
     /// WSJT-X's addRemoteStation exempts reports above this frequency from the repeat limit.
     pub const LIMIT_ABOVE_HZ: i64 = 49_000_000;

@@ -19,6 +19,7 @@ use crate::neighbours::{
     Activity, AudioBlock, BandTiming, ClockCorrectionMs, ClockCorrectionRequest, OperatingMode,
     PeriodParity, TimingEvidence,
 };
+use crate::other_stations::{is_for_rx_frequency, told_by, Routing};
 use crate::period::{decoder_runs, Period, Source};
 use crate::port::{
     DetailedSpectrumRow, FT8DecoderRun, FreeSlotStatus, HashedCallsignTable, LevelMark, NewSource,
@@ -32,7 +33,6 @@ use crate::seams::{
     StationSeam, WaterfallSeam,
 };
 use crate::shack_clock::{opposite, parity, period_ms, period_start_ms, SampleTime};
-use crate::stations::{is_for_rx_frequency, told_by, Routing};
 use crate::timing::{PeriodEnd, Timing};
 use crate::transmitted::TransmitPeriods;
 
@@ -45,8 +45,8 @@ pub struct ReceiveSeams {
     pub shack_time: Box<dyn ShackTimeSeam>,
     /// Receive::settingsPort.
     pub settings: Box<dyn SettingsSeam>,
-    /// The attributes of Receive the station binds.
-    pub station: Box<dyn StationSeam>,
+    /// The attributes of Receive the OwnStation binds.
+    pub own_station: Box<dyn StationSeam>,
     /// Receive::qsoReceivePort, its in attribute.
     pub qso: Box<dyn QsoSeam>,
     /// Receive::decodingPort, and Receive::decoderRunInWork as the band picture reads it.
@@ -59,11 +59,11 @@ pub struct ReceiveSeams {
     pub decoder_pace: Arc<dyn DecoderPaceSeam>,
 }
 
-/// WsjtRustReceive::Receive. Each station has one of its own.
+/// WsjtRustReceive::Receive. Each OwnStation has one of its own.
 ///
 /// The entry point calls its operations one after the other, and none of them waits for the
 /// decoder, which works on a thread of its own. It calls `run` again and again, at most
-/// RUN_INTERVAL_MS apart, also while the station is not active. Any operation may come first
+/// RUN_INTERVAL_MS apart, also while the OwnStation is not active. Any operation may come first
 /// after a longer time, as after a sleep of the PC, and after a move of the PC clock.
 ///
 /// Receive takes up what its decoder has given, messages and ends, in `run` and in `audio_block`
@@ -112,7 +112,7 @@ pub struct Receive {
     built_period_ms: Option<i64>,
     qso_active: bool,
     timing: Timing,
-    /// When the station was last allowed to transmit or on the air.
+    /// When the OwnStation was last allowed to transmit or on the air.
     allowed_at: Option<PassedTimeMs>,
 }
 
@@ -150,10 +150,10 @@ impl Receive {
     pub const RUN_INTERVAL_MS: u64 = 100;
 
     /// WsjtRustReceive::Receive at the shack's start. `stored_rx_offset_hz` is the rxOffset of the
-    /// station's StationRecord, none without one ('CL-006-10', 'CL-045-01').
+    /// OwnStation's StationRecord, none without one ('CL-006-10', 'CL-045-01').
     pub fn new(seams: ReceiveSeams, stored_rx_offset_hz: Option<i64>) -> Self {
         const FIRST_RX_OFFSET_HZ: i64 = 1500;
-        let mode = seams.station.operating_mode();
+        let mode = seams.own_station.operating_mode();
         let mut receive = Self {
             decoder: Decoder::new(Arc::clone(&seams.decoder_pace)),
             rx_offset_hz: stored_rx_offset_hz
@@ -241,12 +241,12 @@ impl Receive {
         }
     }
 
-    /// A change of an attribute of Receive the station binds.
+    /// A change of an attribute of Receive the OwnStation binds.
     pub fn station_changed(&mut self, changed: StationAttribute) {
         let now = self.moment();
         match changed {
             StationAttribute::OperatingMode => {
-                let mode = self.seams.station.operating_mode();
+                let mode = self.seams.own_station.operating_mode();
                 if mode == self.mode {
                     return;
                 }
@@ -266,7 +266,7 @@ impl Receive {
             StationAttribute::TransmitAllowed | StationAttribute::OnAir => {
                 // The moment it changes it was allowed or on the air until then, or is from now.
                 self.allowed_at = Some(now.passed);
-                if self.seams.station.on_air() {
+                if self.seams.own_station.on_air() {
                     self.level.halt();
                 }
             }
@@ -296,7 +296,7 @@ impl Receive {
 
     /// Receive::receiveWaterfallPort.setRxOffset.
     pub fn set_rx_offset_by_waterfall(&mut self, set_rx_offset: SetRxOffset) {
-        if !self.seams.station.auto_on() {
+        if !self.seams.own_station.auto_on() {
             self.set_rx_offset(set_rx_offset);
         }
     }
@@ -341,7 +341,7 @@ impl Receive {
 
     fn level_shown(&self) -> &Level {
         const NONE: &Level = &Level::NONE;
-        if self.ready && !self.seams.station.on_air() {
+        if self.ready && !self.seams.own_station.on_air() {
             &self.level
         } else {
             NONE
@@ -376,17 +376,17 @@ impl Receive {
         Moment { passed, shack }
     }
 
-    /// Notes whether the station is allowed to transmit or on the air.
+    /// Notes whether the OwnStation is allowed to transmit or on the air.
     fn allowed(&mut self, now: Moment) {
-        let station = &self.seams.station;
-        if station.transmit_allowed() || station.on_air() {
+        let own_station = &self.seams.own_station;
+        if own_station.transmit_allowed() || own_station.on_air() {
             self.allowed_at = Some(now.passed);
         }
     }
 
     /// Marks the period of a new lastTransmissionStartMs as a transmit period.
     fn note_transmission_start(&mut self) {
-        let start_ms = self.seams.station.last_transmission_start_ms();
+        let start_ms = self.seams.own_station.last_transmission_start_ms();
         if start_ms != self.transmission_start_ms {
             self.transmission_start_ms = start_ms;
             if let Some(start_ms) = start_ms {
@@ -415,7 +415,7 @@ impl Receive {
     /// Whether the context of a DecoderRun is another now ('CL-007-01').
     fn context_changed(&self, run: &RunInWork) -> bool {
         self.dial.is_other_than(run.dial_hz)
-            || self.seams.station.activity_in_force() != run.activity
+            || self.seams.own_station.activity_in_force() != run.activity
     }
 
     /// A message of the DecoderRun in work comes.
@@ -453,7 +453,7 @@ impl Receive {
                 .unwrap_or_default()
                 .to_ascii_uppercase(),
             rx_offset_hz: self.rx_offset_hz,
-            activity: self.seams.station.activity_in_force(),
+            activity: self.seams.own_station.activity_in_force(),
         };
         let for_rx_frequency = is_for_rx_frequency(&message.text, message.frequency_hz, &routing);
         let told = told_by(message.fields.as_ref(), &own_callsign);
@@ -600,11 +600,11 @@ impl Receive {
 
     fn take_block(&mut self, block: &AudioBlock, now: Moment) {
         let mode = self.mode;
-        let on_air = self.seams.station.on_air();
+        let on_air = self.seams.own_station.on_air();
         self.note_transmission_start();
         let correction = now.shack.clock_correction;
         // WSJT-X starts its buffer at the first sample. Here a late start or a gap
-        // must not move the signal's DT relative to the stations setting our clock.
+        // must not move the signal's DT relative to the OtherStations setting our clock.
         let first = SampleTime::new(block.first_sample_time_ms, correction);
         let set_back = self
             .latest_period_ms
@@ -808,17 +808,17 @@ impl Receive {
         self.allowed(now);
         let context = self.seams.qso.a_priori_context();
         let settings = &self.seams.settings;
-        let station = &self.seams.station;
+        let own_station = &self.seams.own_station;
         Knowledge {
             own_callsign: settings.callsign(),
             other_callsign: context.other_callsign.unwrap_or_default(),
             other_grid: context.other_grid.unwrap_or_default(),
             step: context.step,
             rx_offset_hz: self.rx_offset_hz as f64,
-            tx_offset_hz: station.tx_offset_hz(),
+            tx_offset_hz: own_station.tx_offset_hz(),
             enable_ap: settings.enable_ap(),
             depth: settings.decode_depth(),
-            activity: station.activity_in_force(),
+            activity: own_station.activity_in_force(),
             cq_only: self
                 .allowed_at
                 .is_none_or(|at| now.passed.0 - at.0 > AFTER_S * 1000),
@@ -852,7 +852,7 @@ impl Receive {
         let complete =
             period.last_run_made && !period.end_withdrawn && !period.gap && !period.context_changed;
         let length = period_ms(mode);
-        let window_ms = length * self.seams.station.latest_start_pct() / 100;
+        let window_ms = length * self.seams.own_station.latest_start_pct() / 100;
         let after_window = now.now_ms() > start_ms + length + window_ms;
         let decoded_late = !transmit && (period.cut_short || after_window);
         let given = source
@@ -913,10 +913,10 @@ impl Receive {
         }
     }
 
-    /// The parity of the periods the station receives in ('CL-065-01').
+    /// The parity of the periods the OwnStation receives in ('CL-065-01').
     fn receives_in(&self, now: Moment) -> PeriodParity {
         if self.qso_active {
-            opposite(self.seams.station.own_parity())
+            opposite(self.seams.own_station.own_parity())
         } else {
             parity(period_start_ms(now.now_ms(), self.mode), self.mode)
         }

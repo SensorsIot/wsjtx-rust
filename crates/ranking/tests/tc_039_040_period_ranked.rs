@@ -46,7 +46,7 @@ fn period_decoded_gives_one_ranked_list_of_its_messages() {
     assert_eq!(r.dxpedition_addressee, None);
 }
 
-// A message from either neighbouring period could put the wrong station at the top.
+// A message from either neighbouring period could put the wrong OtherStation at the top.
 // Proves: TC-039-040
 #[test]
 fn list_holds_the_span_from_first_number_up_to_not_including_next_number() {
@@ -73,7 +73,7 @@ fn list_holds_the_span_from_first_number_up_to_not_including_next_number() {
     assert!(contents.contains(&last.content));
 }
 
-// A QSO logged elsewhere in the shack must take a worked station out of contention before Auto
+// A QSO logged elsewhere in the shack must take a worked OtherStation out of contention before Auto
 // calls again.
 // Proves: TC-039-040
 #[test]
@@ -101,7 +101,7 @@ fn worked_set_change_ranks_the_latest_period_again() {
     );
 }
 
-// The operator needs the contest tally alongside the stations ranked for that contest.
+// The operator needs the contest tally alongside the OtherStations ranked for that contest.
 // Proves: TC-039-040
 #[test]
 fn under_a_contest_the_list_ranks_by_the_contest_and_carries_its_tally() {
@@ -115,8 +115,8 @@ fn under_a_contest_the_list_ranks_by_the_contest_and_carries_its_tally() {
     assert!(r.contest_result.is_some());
 }
 
-/// The station that calls the shack stands on top with a rank, also off the bands; the others of
-/// the list.
+/// The OtherStation that calls the shack stands on top with a rank, also off the bands; the others
+/// of the list.
 #[track_caller]
 fn others_below_the_caller<'a>(
     list: &'a RankedList,
@@ -129,8 +129,8 @@ fn others_below_the_caller<'a>(
     others
 }
 
-// A station outside the contest bands must not draw Auto into a QSO that cannot count, but one that
-// calls the shack there is still answered.
+// An OtherStation outside the contest bands must not draw Auto into a QSO that cannot count, but
+// one that calls the shack there is still answered.
 // Proves: TC-039-040
 #[test]
 fn off_the_contests_bands_the_list_is_off_band_and_ranks_none() {
@@ -139,7 +139,7 @@ fn off_the_contests_bands_the_list_is_off_band_and_ranks_none() {
     let list = bench.period(vec![cq("JA1XYZ", Some("PM95")), caller.clone()]);
     assert!(list.off_band);
     let [r] = others_below_the_caller(&list, &caller) else {
-        panic!("one station beside the caller: {list:#?}");
+        panic!("one OtherStation beside the caller: {list:#?}");
     };
     assert_eq!(r.ranking_class, Some(RankingClass::NotSuitable));
     assert_eq!(r.why.as_deref(), Some(WhyText::BAND_NOT_IN_CONTEST));
@@ -170,7 +170,7 @@ fn strategy_without_bands_is_never_off_band_also_with_unknown_band() {
     assert!(!list.off_band);
 }
 
-// A portable station with a nonstandard callsign must still have a chance of being called.
+// A portable OtherStation with a nonstandard callsign must still have a chance of being called.
 // Proves: TC-039-040
 #[test]
 fn nonstandard_callsign_cq_is_ranked() {
@@ -184,7 +184,7 @@ fn nonstandard_callsign_cq_is_ranked() {
     );
 }
 
-// The operator needs both DXpedition replies without inviting an ordinary station to call the
+// The operator needs both DXpedition replies without inviting an ordinary OtherStation to call the
 // Fox.
 // Proves: TC-039-040
 #[test]
@@ -240,7 +240,7 @@ fn dxpedition_message_to_the_shack_as_second_callsign_puts_that_ranked_message_f
     );
 }
 
-// A resolved hash must identify a station calling us so its reply gets priority.
+// A resolved hash must identify an OtherStation calling us so its reply gets priority.
 // Proves: TC-039-040
 #[test]
 fn filled_hashed_callsign_names_the_other_station() {
@@ -248,11 +248,11 @@ fn filled_hashed_callsign_names_the_other_station() {
     let m = std_fields(call(SHACK_CALL), hash_filled("JA1XYZ"), exch_report(-10));
     let list = bench.period(vec![m]);
     let r = &list.ranked_messages[0];
-    assert_eq!(r.rank, Some(0), "a station that calls the station");
+    assert_eq!(r.rank, Some(0), "an OtherStation that calls the OwnStation");
     assert_eq!(r.result_kind, Some(RankingResultKind::CallsOwnCallsign));
 }
 
-// Auto cannot safely call a station whose hash remains unresolved.
+// Auto cannot safely call an OtherStation whose hash remains unresolved.
 // Proves: TC-039-040
 #[test]
 fn unresolved_hashed_callsign_names_no_station_and_has_no_rank() {
@@ -267,7 +267,7 @@ fn unresolved_hashed_callsign_names_no_station_and_has_no_rank() {
     assert_eq!(r.why.as_deref(), Some(NO_OTHER_STATION), "{r:#?}");
 }
 
-// Text, telemetry and WSPR must stay visible without giving Auto a station to call.
+// Text, telemetry and WSPR must stay visible without giving Auto an OtherStation to call.
 // Proves: TC-039-040
 #[test]
 fn message_of_no_station_has_a_ranked_message_without_rank_whatever_its_family() {
@@ -301,7 +301,7 @@ fn ranked_then_dropped(drop: fn(&mut Bench)) -> (RankedList, RankedList) {
     (list, bench.last_list())
 }
 
-// A log update after a change of source must not bring back stations from the old source.
+// A log update after a change of source must not bring back OtherStations from the old source.
 // Proves: TC-039-040
 #[test]
 fn after_a_new_source_the_list_given_again_names_the_period_and_holds_nothing() {
@@ -310,7 +310,7 @@ fn after_a_new_source_the_list_given_again_names_the_period_and_holds_nothing() 
     assert!(again.ranked_messages.is_empty(), "{again:#?}");
 }
 
-// When reception stops, a log update must not offer Auto a station from the lost source.
+// When reception stops, a log update must not offer Auto an OtherStation from the lost source.
 // Proves: TC-039-040
 #[test]
 fn after_receive_becomes_not_ready_the_list_given_again_names_the_period_and_holds_nothing() {
@@ -319,9 +319,9 @@ fn after_receive_becomes_not_ready_the_list_given_again_names_the_period_and_hol
     assert!(again.ranked_messages.is_empty(), "{again:#?}");
 }
 
-/// The band of the station changes; None: it becomes unknown.
+/// The band of the OwnStation changes; None: it becomes unknown.
 fn change_band(bench: &mut Bench, band: Option<&str>) {
-    bench.station(StationAttribute::Band, |s| s.band = band.map(String::from));
+    bench.own_station(StationAttribute::Band, |s| s.band = band.map(String::from));
 }
 
 /// What the messages of a list say, in the order of their numbers.
@@ -332,8 +332,9 @@ fn contents(list: &RankedList) -> Vec<&str> {
     messages.iter().map(|m| m.content.as_str()).collect()
 }
 
-// Auto would call a station of the band just left, which cannot hear it, if a log update brought the
-// stations of that band back. Whether the band was unknown in between must make no difference.
+// Auto would call an OtherStation of the band just left, which cannot hear it, if a log update
+// brought the OtherStations of that band back. Whether the band was unknown in between must make no
+// difference.
 // Proves: TC-039-040
 #[test]
 fn after_a_change_of_band_the_list_given_again_names_the_period_and_holds_nothing() {
@@ -351,8 +352,8 @@ fn after_a_change_of_band_the_list_given_again_names_the_period_and_holds_nothin
     }
 }
 
-// When the operator changes the band within a period, a station heard before must not stand in the
-// list of the new band.
+// When the operator changes the band within a period, an OtherStation heard before must not stand
+// in the list of the new band.
 // Proves: TC-039-040
 #[test]
 fn message_given_before_a_change_of_band_has_no_ranked_message() {
@@ -363,7 +364,8 @@ fn message_given_before_a_change_of_band_has_no_ranked_message() {
     assert_eq!(contents(&bench.end_period()), ["CQ JA1XYZ PM95"]);
 }
 
-// A radio that does not tell its band for a moment must cost the operator none of the stations heard.
+// A radio that does not tell its band for a moment must cost the operator none of the OtherStations
+// heard.
 // Proves: TC-039-040
 #[test]
 fn band_unknown_for_a_time_that_comes_back_the_same_loses_no_message() {
@@ -384,7 +386,7 @@ fn band_unknown_for_a_time_that_comes_back_the_same_loses_no_message() {
     assert_eq!(contents(&list), ["CQ DL1ABC JO51", "CQ JA1XYZ PM95"]);
 }
 
-// Reusing a message number on another source must not put a new station into the old period.
+// Reusing a message number on another source must not put a new OtherStation into the old period.
 // Proves: TC-039-040
 #[test]
 fn after_a_new_source_a_message_numbered_inside_the_old_span_is_not_in_the_list_given_again() {
@@ -409,7 +411,7 @@ fn after_a_new_source_a_message_numbered_inside_the_old_span_is_not_in_the_list_
     assert!(again.ranked_messages.is_empty(), "{again:#?}");
 }
 
-// Only the current source can offer a station to call when message numbers overlap.
+// Only the current source can offer an OtherStation to call when message numbers overlap.
 // Proves: TC-039-040
 #[test]
 fn message_given_before_the_latest_new_source_has_no_ranked_message() {
@@ -428,7 +430,7 @@ fn message_given_before_the_latest_new_source_has_no_ranked_message() {
     assert_eq!(list.ranked_messages[0].decoded_message, of_new_source);
 }
 
-// A message received before readiness must not compete with a station heard after reception
+// A message received before readiness must not compete with an OtherStation heard after reception
 // starts.
 // Proves: TC-039-040
 #[test]
@@ -468,8 +470,9 @@ fn given_again(bench: &Bench, first: &RankedList, count: usize, why: &str) -> Ra
     again
 }
 
-// The operator must see the stations by the criteria he has just set or selected, and Auto must get
-// the same list, without waiting for another period; also where the station holds an older copy.
+// The operator must see the OtherStations by the criteria he has just set or selected, and Auto
+// must get the same list, without waiting for another period; also where the OwnStation holds an
+// older copy.
 // Proves: TC-039-040
 #[test]
 fn changed_keys_of_the_strategy_or_another_strategy_rank_the_latest_period_again_at_once() {
@@ -485,7 +488,7 @@ fn changed_keys_of_the_strategy_or_another_strategy_rank_the_latest_period_again
     let first = period_of_three(&mut bench);
     assert_eq!(cqs(&first), [DL, JA, K], "without a criterion, as decoded");
 
-    // The settings change the selected strategy's keys; the station's copy of the selection
+    // The settings change the selected strategy's keys; the OwnStation's copy of the selection
     // stays as it was: the keys are those the settings hold.
     let edit = |bench: &mut Bench, f: fn(&mut RankingKeys)| {
         bench.settings(SettingsAttribute::OperatingStrategies, |s| {
@@ -508,7 +511,7 @@ fn changed_keys_of_the_strategy_or_another_strategy_rank_the_latest_period_again
     assert_eq!(weak.why.as_deref(), Some(WhyText::BELOW_MIN_SNR));
     assert!(weak.grey, "the one too weak is grey");
 
-    bench.station(StationAttribute::SelectedStrategy, |s| {
+    bench.own_station(StationAttribute::SelectedStrategy, |s| {
         s.selected_strategy = other
     });
     let again = given_again(&bench, &first, 5, "another strategy selected");
@@ -516,8 +519,8 @@ fn changed_keys_of_the_strategy_or_another_strategy_rank_the_latest_period_again
     assert!(!ranked(&again, JA).grey, "strong enough for this strategy");
 }
 
-// A contest edit must sort the stations of the selected contest at once, even when a different one
-// heads the settings list.
+// A contest edit must sort the OtherStations of the selected contest at once, even when a different
+// one heads the settings list.
 // Proves: TC-039-040
 #[test]
 fn changed_keys_of_the_selected_contest_rank_the_latest_period_again_at_once() {

@@ -1,4 +1,4 @@
-//! The CodeSeams of Auto: its ports and the attributes the station binds.
+//! The CodeSeams of Auto: its ports and the attributes the OwnStation binds.
 //!
 //! The filler of a seam calls no operation of Auto while Auto calls it. Which seam reaches another
 //! thread says the crate's doc.
@@ -76,7 +76,7 @@ pub trait TransmitSeam {
     fn set_tx_offset(&mut self, set_tx_offset: SetTxOffset);
 }
 
-/// The attributes of Auto the station binds (WsjtRustShack, the station's binds of auto).
+/// The attributes of Auto the OwnStation binds (WsjtRustShack, the OwnStation's binds of auto).
 pub trait StationSeam {
     /// Auto::selectedStrategy, with the keys SettingsSeam::operating_strategies gives it at the same
     /// moment.

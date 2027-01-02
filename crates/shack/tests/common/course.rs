@@ -1,6 +1,6 @@
-//! A course on the assembled program: station A over CAT, from what starts it to what is left at its
-//! end. The test tells what it expects, step by step; at every step of the clock the `Course` checks
-//! all that has happened so far:
+//! A course on the assembled program: OwnStation A over CAT, from what starts it to what is left at
+//! its end. The test tells what it expects, step by step; at every step of the clock the `Course`
+//! checks all that has happened so far:
 //!
 //! - The transmitter is keyed only for a tone: keyed shortly before it and released shortly after it
 //!   ('CL-008-09', 'CL-009-06'), and each tone lasts to the end of its message ('CL-009-02').
@@ -16,7 +16,7 @@
 //!
 //! A deviation fails the test at the step it comes in; a course that does not reach `ends` fails too.
 //!
-//! The other stations transmit in the even periods and the shack in the odd ones, its own parity at
+//! The OtherStations transmit in the even periods and the shack in the odd ones, its own parity at
 //! the shack's start ('CL-010-11'), until the test has them change (`others_transmit_in`).
 
 use wsjt_rust_qso::{StartCQ, StartRefusal};
@@ -38,11 +38,11 @@ use super::program::{
 };
 use super::signal::{self, signal, Signal};
 
-/// Where the other station is heard, unless the test says otherwise.
+/// Where the OtherStation is heard, unless the test says otherwise.
 pub const OTHER_HZ: f64 = 1200.0;
 pub const OTHER_SNR_DB: f64 = -5.0;
 
-/// Another station of a course, always at its own place on the band.
+/// Another OtherStation of a course, always at its own place on the band.
 #[derive(Debug, Clone, Copy)]
 pub struct Other {
     pub callsign: &'static str,
@@ -82,8 +82,8 @@ impl Other {
 }
 
 /// How long after the last sample the release may come: the sound leaves the radio, which takes
-/// 200 ms; then the station gives the transmitter back, a reading in work ends, and the release goes
-/// out, each at most a step, with one for its end.
+/// 200 ms; then the OwnStation gives the transmitter back, a reading in work ends, and the release
+/// goes out, each at most a step, with one for its end.
 const RELEASED_WITHIN_MS: f64 = 200.0 + 4.0 * STEP_MS as f64;
 /// At once: in the step of the halt or the fault or in the next.
 const CUT_WITHIN_MS: i64 = 2 * STEP_MS;
@@ -121,9 +121,9 @@ pub struct Course {
     /// The callsign the shack has, whose log the course checks.
     callsign: String,
     mode: OperatingMode,
-    /// The periods in which the other stations transmit, 0 even and 1 odd.
+    /// The periods in which the OtherStations transmit, 0 even and 1 odd.
     others_parity: i64,
-    /// How far the other stations' time of day is ahead of the PC clock.
+    /// How far the OtherStations' time of day is ahead of the PC clock.
     ahead_ms: i64,
     /// Each time the operator had the Tune on.
     tunes: Vec<Span>,
@@ -133,7 +133,7 @@ pub struct Course {
     silences: Vec<Span>,
     /// The messages told, in order.
     told: Vec<String>,
-    /// The other stations of the QSOs told logged, in order.
+    /// The OtherStations of the QSOs told logged, in order.
     logged: Vec<String>,
     /// The records of the shack log before the course.
     records_before: usize,
@@ -149,7 +149,7 @@ impl Course {
         Self::of(TestProgram::start_active(start), mode)
     }
 
-    /// The course of a program that runs with station A active.
+    /// The course of a program that runs with OwnStation A active.
     #[track_caller]
     pub fn of(program: TestProgram, mode: OperatingMode) -> Course {
         if program.operating_mode(A) != Some(mode) {
@@ -184,7 +184,7 @@ impl Course {
         self.program.clock.now()
     }
 
-    /// The time of day of the other stations.
+    /// The time of day of the OtherStations.
     fn on_the_band(&self) -> i64 {
         self.now() + self.ahead_ms
     }
@@ -193,7 +193,7 @@ impl Course {
         period_ms(self.mode)
     }
 
-    /// The start of the next period of this parity, 0 even and 1 odd, by the other stations' time.
+    /// The start of the next period of this parity, 0 even and 1 odd, by the OtherStations' time.
     fn next_period(&self, parity: i64) -> i64 {
         let next = self.on_the_band().div_euclid(self.period()) + 1;
         (next + (next + parity).rem_euclid(2)) * self.period()
@@ -224,20 +224,21 @@ impl Course {
         }
     }
 
-    // --- The other stations.
+    // --- The OtherStations.
 
-    /// The other stations transmit in the periods of this parity from now on, 0 even and 1 odd, and
+    /// The OtherStations transmit in the periods of this parity from now on, 0 even and 1 odd, and
     /// what the shack sends to them goes out in the other ones.
     pub fn others_transmit_in(&mut self, parity: i64) {
         self.others_parity = parity;
     }
 
-    /// The parity of the periods in which the shack transmits to the other stations.
+    /// The parity of the periods in which the shack transmits to the OtherStations.
     pub fn own_parity(&self) -> i64 {
         1 - self.others_parity
     }
 
-    /// Another station sends this in its next period, and the clock goes on until it is decoded.
+    /// Another OtherStation sends this in its next period, and the clock goes on until it is
+    /// decoded.
     #[track_caller]
     pub fn hears(&self, content: &str) {
         self.hears_all(&[signal(content, OTHER_HZ).snr(OTHER_SNR_DB)]);
@@ -275,7 +276,7 @@ impl Course {
         self.program.pace.release_run_end();
     }
 
-    /// The next period of the other stations, with these signals in it, is decoded only this long
+    /// The next period of the OtherStations, with these signals in it, is decoded only this long
     /// after the own period behind it has begun. Returns the start of that own period, with the
     /// decoding let go at this moment.
     #[track_caller]
@@ -292,7 +293,7 @@ impl Course {
         own_period
     }
 
-    /// The other station calls CQ in its next period, and the clock goes on until the CQ is ranked:
+    /// The OtherStation calls CQ in its next period, and the clock goes on until the CQ is ranked:
     /// with the list that ranks it Band Activity shows its period and no older one.
     #[track_caller]
     pub fn hears_ranked(&self, other: &Other) {
@@ -303,13 +304,13 @@ impl Course {
         });
     }
 
-    /// The PC clock is this far behind the other stations from now on.
+    /// The PC clock is this far behind the OtherStations from now on.
     pub fn pc_clock_is_behind(&mut self, ms: i64) {
         self.ahead_ms = ms;
         self.program.band.is_ahead(ms);
     }
 
-    /// Other stations send these in every period, until `holds`; then all of them stop at once.
+    /// OtherStations send these in every period, until `holds`; then all of them stop at once.
     #[track_caller]
     pub fn on_the_band_until(
         &self,
@@ -760,7 +761,7 @@ impl Course {
         self.check_log(true);
     }
 
-    /// The QSO with this station is logged by what comes next, once.
+    /// The QSO with this OtherStation is logged by what comes next, once.
     pub fn logs(&mut self, other: &str) {
         self.logged.push(other.into());
     }
@@ -789,7 +790,7 @@ impl Course {
         }
     }
 
-    /// How far the shack time, once coarsely corrected, may be off the other stations' time
+    /// How far the shack time, once coarsely corrected, may be off the OtherStations' time
     /// ('CL-043-04').
     fn off_by(&self) -> i64 {
         match self.ahead_ms {

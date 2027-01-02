@@ -1,8 +1,8 @@
 //! The CodeSeams of Transmit: the out items of its ports, the shack time and the passed time.
 //!
-//! Transmit runs on the radio thread and its station on another (the crate's doc). So no seam reads
-//! a value of the station: each change comes to Transmit with its value, in the order of the
-//! changes. The filler of a seam calls no operation of Transmit while Transmit calls it, and it
+//! Transmit runs on the radio thread and its OwnStation on another (the crate's doc). So no seam
+//! reads a value of the OwnStation: each change comes to Transmit with its value, in the order of
+//! the changes. The filler of a seam calls no operation of Transmit while Transmit calls it, and it
 //! does not wait: an item is handed on after the call.
 
 use wsjt_rust_qso::{Message, TransmissionStarted};
@@ -44,7 +44,7 @@ pub trait ReceiveSeam {
     fn packed_text(&mut self, packed_text: PackedText);
 }
 
-/// Transmit::transmitterSlicePort and transmissionAudioPort, the station's own ends of the
+/// Transmit::transmitterSlicePort and transmissionAudioPort, the OwnStation's own ends of the
 /// connections. The calls come in the order in which the things happen.
 pub trait TransmitterTwinSeam {
     /// A change of TransmitterSlicePort::transmitterNeed, with the new value; every change comes,

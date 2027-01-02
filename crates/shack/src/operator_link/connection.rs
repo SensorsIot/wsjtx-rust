@@ -151,9 +151,12 @@ impl Route {
             let name = ShackActName::from_link(name)?;
             return Some(Route::Act(ActName::Shack(name)));
         }
-        let (station, name) = path.strip_prefix("/stations/")?.split_once('/')?;
-        let name = StationActName::from_link(name).filter(|_| !station.is_empty())?;
-        Some(Route::Act(ActName::Station(station.to_owned(), name)))
+        let (own_station, name) = path.strip_prefix("/stations/")?.split_once('/')?;
+        let name = StationActName::from_link(name).filter(|_| !own_station.is_empty())?;
+        Some(Route::Act(ActName::OwnStation(
+            own_station.to_owned(),
+            name,
+        )))
     }
 
     /// Its methods, as Allow names them.
@@ -325,8 +328,8 @@ fn act(head: &Head, http: &mut HttpWire, name: ActName, link: &Link) -> Outcome 
         return invalid();
     }
     let name = match name {
-        ActName::Station(key, name) => match decoded(&key) {
-            Some(station) => ActName::Station(station, name),
+        ActName::OwnStation(key, name) => match decoded(&key) {
+            Some(own_station) => ActName::OwnStation(own_station, name),
             None => return invalid(),
         },
         name => name,

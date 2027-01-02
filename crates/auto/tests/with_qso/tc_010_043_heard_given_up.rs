@@ -1,11 +1,11 @@
-//! TC-010-043 'A station that hears the shack given up after leaveCalls UnansweredCalls',
+//! TC-010-043 'An OtherStation that hears the shack given up after leaveCalls UnansweredCalls',
 //! verifying CL-010-45 of the QSO.
 
 use wsjt_rust_qso::{LeaveReason, Leaving};
 
 use crate::bench::*;
 
-// Even a station that hears us must not tie up the transmitter by failing to answer.
+// Even an OtherStation that hears us must not tie up the transmitter by failing to answer.
 // Proves: TC-010-043
 #[test]
 fn a_silent_station_that_hears_the_shack_is_given_up_at_the_call_that_reaches_leave_calls() {

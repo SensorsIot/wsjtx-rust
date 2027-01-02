@@ -2,7 +2,7 @@
 
 use crate::neighbours::Activity;
 
-/// The letter of a station, A to F: the key of its StationRecord and the station a request
+/// The letter of an OwnStation, A to F: the key of its StationRecord and the OwnStation a request
 /// over its own connection comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StationLetter {
@@ -68,7 +68,7 @@ pub struct OperatingModeProperties {
     pub mode_field: &'static str,
     /// The ADIF field SUBMODE of the record of a QSO; None for a mode without one.
     pub submode_field: Option<&'static str>,
-    /// Whether a station can be a Hound.
+    /// Whether an OwnStation can be a Hound.
     pub has_hound: bool,
     /// Whether in the RTTY Roundup the thanks for a QSO go out together with the next message.
     pub thanks_with_next_message: bool,
@@ -248,7 +248,7 @@ pub struct StationRecord {
     pub tx_offset_hz: Option<i64>,
     pub tx_power: Option<String>,
     pub propagation_mode: Option<String>,
-    /// Any texts, as the station gives them; ranking owns what an entry is.
+    /// Any texts, as the OwnStation gives them; ranking owns what an entry is.
     pub ignore_list: Vec<String>,
 }
 

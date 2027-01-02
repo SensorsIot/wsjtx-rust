@@ -26,12 +26,12 @@ const DETAILED_ROW: &str = StationItemName::DetailedSpectrumRow.as_str();
 /// A change in the form the socket gives it.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Shown {
-    /// A value, of the ShackUI where there is no station.
+    /// A value, of the ShackUI where there is no OwnStation.
     Value(Option<StationLetter>, &'static str, Json),
     /// A value of the ShackUI given with a tab of Settings.
     OfTab(SettingsSection, &'static str, Json),
     Item(StationLetter, &'static str, Features),
-    Station(StationLetter, bool),
+    OwnStation(StationLetter, bool),
 }
 
 impl Shown {
@@ -47,13 +47,15 @@ impl Shown {
                     None => Shown::Value(None, name.as_str(), value.json()),
                 }
             }
-            UiChange::StationValue(station, value) => {
-                Shown::Value(Some(*station), value.name().as_str(), value.json())
+            UiChange::StationValue(own_station, value) => {
+                Shown::Value(Some(*own_station), value.name().as_str(), value.json())
             }
-            UiChange::StationItem(station, item) => {
-                Shown::Item(*station, item.item.name().as_str(), item.json())
+            UiChange::StationItem(own_station, item) => {
+                Shown::Item(*own_station, item.item.name().as_str(), item.json())
             }
-            UiChange::Station(station, is_there) => Shown::Station(*station, *is_there),
+            UiChange::OwnStation(own_station, is_there) => {
+                Shown::OwnStation(*own_station, *is_there)
+            }
         };
         std::iter::once(shown).chain(made)
     }
@@ -80,7 +82,7 @@ pub(crate) struct PageFeed {
     ping_waits: bool,
     ticked_at: i64,
     replies: VecDeque<ServerMessage>,
-    /// The items, and where a station has ended, in their order.
+    /// The items, and where an OwnStation has ended, in their order.
     items: VecDeque<ServerMessage>,
     current_time_ms: Option<i64>,
     shack: Gathered,
@@ -90,8 +92,8 @@ pub(crate) struct PageFeed {
     open_tab: Option<SettingsSection>,
     /// The names the link made last: a change of their list that leaves them does not go.
     made_names: Vec<(&'static str, Json)>,
-    stations: Vec<StationFeed>,
-    /// Which station's rows go first, so that no station's rows hold up another's.
+    own_stations: Vec<StationFeed>,
+    /// Which OwnStation's rows go first, so that no OwnStation's rows hold up another's.
     rows_from: usize,
     /// The shack has ended: that it closes waits for no pace.
     shack_ended: bool,
@@ -161,7 +163,8 @@ fn is_closing((name, value): &(&'static str, Json)) -> bool {
 
 /// Whether the message tells that the shack closes.
 fn tells_closing(message: &ServerMessage) -> bool {
-    matches!(message, ServerMessage::Values { station: None, values } if values.iter().any(is_closing))
+    matches!(message, ServerMessage::Values { own_station: None, values }
+        if values.iter().any(is_closing))
 }
 
 /// Whether the time since the last one, if any, has passed.
@@ -186,7 +189,7 @@ impl PageFeed {
             of_tabs: Vec::new(),
             open_tab: None,
             made_names: Vec::new(),
-            stations: Vec::new(),
+            own_stations: Vec::new(),
             rows_from: 0,
             shack_ended: false,
             tells_closing: false,
@@ -196,29 +199,29 @@ impl PageFeed {
         for shown in shown {
             match shown {
                 Shown::OfTab(section, name, value) => feed.keep_of_tab(section, name, value),
-                Shown::Value(station, name, value) => {
-                    feed.keep_for_tick(station, name, &value);
+                Shown::Value(own_station, name, value) => {
+                    feed.keep_for_tick(own_station, name, &value);
                     feed.are_same_names(name, &value);
-                    if let Some(letter) = station {
-                        feed.station(letter);
+                    if let Some(letter) = own_station {
+                        feed.own_station(letter);
                     }
-                    match values.iter_mut().find(|(of, _)| *of == station) {
+                    match values.iter_mut().find(|(of, _)| *of == own_station) {
                         Some((_, values)) => values.push((name, value)),
-                        None => values.push((station, vec![(name, value)])),
+                        None => values.push((own_station, vec![(name, value)])),
                     }
                 }
-                Shown::Item(station, name, item) => {
-                    feed.station(station);
+                Shown::Item(own_station, name, item) => {
+                    feed.own_station(own_station);
                     // Every socket starts without a row.
                     if name != THIN_ROW && name != DETAILED_ROW {
                         items.push(ServerMessage::Item {
-                            station,
+                            own_station,
                             name,
                             item,
                         });
                     }
                 }
-                Shown::Station(letter, is_there) => feed.change_station(letter, is_there),
+                Shown::OwnStation(letter, is_there) => feed.change_station(letter, is_there),
             }
         }
         feed.opening.push_back(ServerMessage::StationStatus {
@@ -229,7 +232,10 @@ impl PageFeed {
             values
                 .into_iter()
                 .filter(|(_, values)| !values.is_empty())
-                .map(|(station, values)| ServerMessage::Values { station, values }),
+                .map(|(own_station, values)| ServerMessage::Values {
+                    own_station,
+                    values,
+                }),
         );
         feed.opening.extend(items);
         feed.opening.push_back(ServerMessage::Whole);
@@ -239,19 +245,19 @@ impl PageFeed {
     /// Whether the change is a row this socket does not get, which need not be written as JSON.
     pub(crate) fn passes_over(&self, change: &Arc<UiChange>) -> bool {
         match &**change {
-            UiChange::StationItem(station, item) => {
+            UiChange::StationItem(own_station, item) => {
                 let name = item.item.name().as_str();
-                (name == THIN_ROW || name == DETAILED_ROW) && !self.takes_row(*station, name)
+                (name == THIN_ROW || name == DETAILED_ROW) && !self.takes_row(*own_station, name)
             }
             _ => false,
         }
     }
 
-    fn takes_row(&self, station: StationLetter, name: &str) -> bool {
+    fn takes_row(&self, own_station: StationLetter, name: &str) -> bool {
         let detail = self
-            .stations
+            .own_stations
             .iter()
-            .find(|feed| feed.letter == station)
+            .find(|feed| feed.letter == own_station)
             .map_or(SpectrumDetail::Off, |feed| feed.detail);
         match detail {
             SpectrumDetail::Off => false,
@@ -269,55 +275,62 @@ impl PageFeed {
                 }
                 self.keep_of_tab(section, name, value);
             }
-            Shown::Value(station, name, value) => {
-                if self.keep_for_tick(station, name, &value) || self.are_same_names(name, &value) {
+            Shown::Value(own_station, name, value) => {
+                if self.keep_for_tick(own_station, name, &value)
+                    || self.are_same_names(name, &value)
+                {
                     return;
                 }
-                match station {
+                match own_station {
                     None => self.shack.change(name, value),
-                    Some(letter) => self.station(letter).values.change(name, value),
+                    Some(letter) => self.own_station(letter).values.change(name, value),
                 }
             }
-            Shown::Item(station, name, item) if name == THIN_ROW || name == DETAILED_ROW => {
-                if self.takes_row(station, name) {
+            Shown::Item(own_station, name, item) if name == THIN_ROW || name == DETAILED_ROW => {
+                if self.takes_row(own_station, name) {
                     let most = if name == THIN_ROW {
                         1
                     } else {
                         DETAIL_RECENT_ROWS
                     };
-                    let rows = &mut self.station(station).rows;
+                    let rows = &mut self.own_station(own_station).rows;
                     rows.push_back(item);
                     if rows.len() > most {
                         rows.pop_front();
                     }
                 }
             }
-            Shown::Item(station, name, item) => self.items.push_back(ServerMessage::Item {
-                station,
+            Shown::Item(own_station, name, item) => self.items.push_back(ServerMessage::Item {
+                own_station,
                 name,
                 item,
             }),
-            Shown::Station(letter, is_there) => self.change_station(letter, is_there),
+            Shown::OwnStation(letter, is_there) => self.change_station(letter, is_there),
         }
     }
 
     /// At DETAIL_RECENT_ROWS, one more detailed row would drop the oldest.
     pub(crate) fn detail_rows_full(&self) -> bool {
-        self.stations.iter().any(|feed| {
+        self.own_stations.iter().any(|feed| {
             feed.detail == SpectrumDetail::Detail && feed.rows.len() >= DETAIL_RECENT_ROWS
         })
     }
 
-    /// Sets how much of a station's waterfall goes, and answers it.
-    pub(crate) fn subscribe(&mut self, id: u64, station: StationLetter, spectrum: SpectrumDetail) {
-        let feed = self.station(station);
+    /// Sets how much of an OwnStation's waterfall goes, and answers it.
+    pub(crate) fn subscribe(
+        &mut self,
+        id: u64,
+        own_station: StationLetter,
+        spectrum: SpectrumDetail,
+    ) {
+        let feed = self.own_station(own_station);
         if feed.detail != spectrum {
             feed.detail = spectrum;
             feed.rows.clear();
         }
         self.reply(ServerMessage::SpectrumSubscription {
             id,
-            station,
+            own_station,
             spectrum,
         });
     }
@@ -385,7 +398,7 @@ impl PageFeed {
         if self.shack_ended {
             if let Some(closing) = self.shack.take_closing(now) {
                 return Some(Next::Message(ServerMessage::Values {
-                    station: None,
+                    own_station: None,
                     values: vec![closing],
                 }));
             }
@@ -410,21 +423,21 @@ impl PageFeed {
     fn values(&mut self, now: i64) -> Option<ServerMessage> {
         if let Some(values) = self.shack.due(now, false) {
             return Some(ServerMessage::Values {
-                station: None,
+                own_station: None,
                 values,
             });
         }
-        self.stations.iter_mut().find_map(|feed| {
+        self.own_stations.iter_mut().find_map(|feed| {
             let thin = feed.detail != SpectrumDetail::Detail;
             let values = feed.values.due(now, thin)?;
             Some(ServerMessage::Values {
-                station: Some(feed.letter),
+                own_station: Some(feed.letter),
                 values,
             })
         })
     }
 
-    /// The tick of every station that has it due, on one grid from the opening on, so that those
+    /// The tick of every OwnStation that has it due, on one grid from the opening on, so that those
     /// due together go in one message.
     fn tick(&mut self, now: i64, current_time: impl FnOnce() -> i64) -> Option<ServerMessage> {
         let opened = self.opened?;
@@ -436,11 +449,11 @@ impl PageFeed {
         }
         self.ticked_at = now;
         let is_due = |feed: &&StationFeed| thin_due || feed.detail == SpectrumDetail::Detail;
-        let stations = self.stations.iter().filter(is_due);
-        if !thin_due && stations.clone().next().is_none() {
+        let own_stations = self.own_stations.iter().filter(is_due);
+        if !thin_due && own_stations.clone().next().is_none() {
             return None;
         }
-        let period_gone_pct = stations
+        let period_gone_pct = own_stations
             .filter_map(|feed| Some((feed.letter, feed.period_gone_pct?)))
             .collect();
         Some(ServerMessage::StationTick {
@@ -450,10 +463,10 @@ impl PageFeed {
     }
 
     fn row(&mut self, now: i64) -> Option<ServerMessage> {
-        let count = self.stations.len();
+        let count = self.own_stations.len();
         (0..count).find_map(|step| {
             let at = (self.rows_from + step) % count;
-            let feed = &mut self.stations[at];
+            let feed = &mut self.own_stations[at];
             let thin = feed.detail == SpectrumDetail::Thin;
             if thin && !passed(feed.thin_row_at, now, THIN_ROW_MS) {
                 return None;
@@ -464,7 +477,7 @@ impl PageFeed {
             }
             self.rows_from = at + 1;
             Some(ServerMessage::Item {
-                station: feed.letter,
+                own_station: feed.letter,
                 name: if thin { THIN_ROW } else { DETAILED_ROW },
                 item,
             })
@@ -494,7 +507,7 @@ impl PageFeed {
     /// Keeps the two values that change all the time; they go in `station.tick` alone.
     fn keep_for_tick(
         &mut self,
-        station: Option<StationLetter>,
+        own_station: Option<StationLetter>,
         name: &'static str,
         value: &Json,
     ) -> bool {
@@ -502,9 +515,11 @@ impl PageFeed {
             Json::Number(number) => number.parse().ok(),
             _ => None,
         };
-        match station {
+        match own_station {
             None if name == CURRENT_TIME => self.current_time_ms = number,
-            Some(letter) if name == PERIOD_GONE => self.station(letter).period_gone_pct = number,
+            Some(letter) if name == PERIOD_GONE => {
+                self.own_station(letter).period_gone_pct = number
+            }
             _ => return false,
         }
         true
@@ -512,14 +527,13 @@ impl PageFeed {
 
     fn change_station(&mut self, letter: StationLetter, is_there: bool) {
         if is_there {
-            self.station(letter);
+            self.own_station(letter);
         } else {
-            // What waits of a station that has ended would show it again.
-            self.stations.retain(|feed| feed.letter != letter);
+            // What waits of an OwnStation that has ended would show it again.
+            self.own_stations.retain(|feed| feed.letter != letter);
             self.items.retain(|message| match message {
-                ServerMessage::Item { station, .. } | ServerMessage::StationEnded(station) => {
-                    *station != letter
-                }
+                ServerMessage::Item { own_station, .. }
+                | ServerMessage::StationEnded(own_station) => *own_station != letter,
                 _ => true,
             });
             // Its letter can be another's before the page learns of it by a value.
@@ -527,11 +541,15 @@ impl PageFeed {
         }
     }
 
-    fn station(&mut self, letter: StationLetter) -> &mut StationFeed {
-        let at = match self.stations.iter().position(|feed| feed.letter == letter) {
+    fn own_station(&mut self, letter: StationLetter) -> &mut StationFeed {
+        let at = match self
+            .own_stations
+            .iter()
+            .position(|feed| feed.letter == letter)
+        {
             Some(at) => at,
             None => {
-                self.stations.push(StationFeed {
+                self.own_stations.push(StationFeed {
                     letter,
                     detail: SpectrumDetail::Off,
                     values: Gathered::default(),
@@ -539,9 +557,9 @@ impl PageFeed {
                     rows: VecDeque::new(),
                     thin_row_at: None,
                 });
-                self.stations.len() - 1
+                self.own_stations.len() - 1
             }
         };
-        &mut self.stations[at]
+        &mut self.own_stations[at]
     }
 }

@@ -20,7 +20,7 @@
 //   after { call, ms }      calls call after ms on the timers of the page's window
 //   hold_size { pointerId }   keeps the size of everything until this pointer is released
 // What holds a UI tells it downwards (tell):
-//   item { name, item }     an item of its station, as it came
+//   item { name, item }     an item of its OwnStation, as it came
 //   updated { isUpdated }   the program is of another build than the page
 //   status { version, build }   the program's version and build
 //   window { letter, isOpen }   whether this page has the window of a StationUI open
@@ -442,7 +442,7 @@ export function pressHaltBehind(event) {
  * @param {HTMLElement} layer
  * @param {object} with_
  * @param {string} with_.name its data-overlay
- * @param {string} [with_.station]
+ * @param {string} [with_.ownStation]
  * @param {string} [with_.title] the heading of one with a close control; none for a question
  * @param {boolean} [with_.question] it asks the operator something
  * @param {() => boolean} [with_.stays] whether it stays open for now, whatever asks it to close
@@ -467,7 +467,7 @@ export function openOverlay(layer, with_, content) {
       role: "dialog",
       "aria-label": with_.title ?? with_.name.replaceAll("_", " "),
       "data-overlay": with_.name,
-      "data-station": with_.station,
+      "data-station": with_.ownStation,
       "data-question": with_.question,
     },
     panel,

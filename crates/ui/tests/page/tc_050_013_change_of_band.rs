@@ -15,34 +15,35 @@ fn start_of(period: u32) -> i64 {
     T0 + PERIOD_MS * i64::from(period)
 }
 
-/// The station, and the page that is open all the time.
+/// The OwnStation, and the page that is open all the time.
 struct Course {
-    station: StationUI,
+    own_station: StationUI,
     given: ForThePage,
     page: Page,
 }
 
 impl Course {
-    /// The station begins on this band, so many ms after T0.
+    /// The OwnStation begins on this band, so many ms after T0.
     fn begin(band: &str, after_ms: i64) -> Self {
         let values = base_with(StationValue::Band(Some(band.into())));
         let given = ForThePage::default();
-        let mut station = given.station(values.clone());
-        station.rx_frequency_band(Some(band), CurrentTimeMs(T0 + after_ms));
+        let mut own_station = given.own_station(values.clone());
+        own_station.rx_frequency_band(Some(band), CurrentTimeMs(T0 + after_ms));
         Course {
-            station,
+            own_station,
             given,
             page: Page::open(Opening::new(shack_base(), values)),
         }
     }
 
-    /// The band of the station changes within the period of this number; `with_it` comes in the same
-    /// moment, before the value of the band, as in the program.
+    /// The band of the OwnStation changes within the period of this number; `with_it` comes in the
+    /// same moment, before the value of the band, as in the program.
     fn band(&mut self, band: Option<&str>, period: u32, with_it: impl FnOnce(&mut Self)) {
         let now = CurrentTimeMs(start_of(period) + PERIOD_MS / 3);
-        self.station.rx_frequency_band(band, now);
+        self.own_station.rx_frequency_band(band, now);
         with_it(self);
-        self.station.value(StationValue::Band(band.map(Into::into)));
+        self.own_station
+            .value(StationValue::Band(band.map(Into::into)));
     }
 
     /// The message of the period of this number is decoded: receive gives it for Rx Frequency, then
@@ -62,17 +63,17 @@ impl Course {
             message_number: period,
             for_rx_frequency: true,
         };
-        self.station
+        self.own_station
             .item(StationItem::DecodedMessage(Box::new(message)));
         let mut facts = ranked(period, content, start);
         facts.decoded_message.for_rx_frequency = true;
-        self.station
+        self.own_station
             .item(StationItem::RankedMessage(Box::new(facts)));
     }
 
-    /// The station sends this in the period of this number.
+    /// The OwnStation sends this in the period of this number.
     fn sends(&mut self, period: u32, content: &str) {
-        self.station.item(StationItem::SentMessage(Message {
+        self.own_station.item(StationItem::SentMessage(Message {
             content: content.into(),
             frequency_hz: 1500.0,
             period_start_ms: start_of(period),
@@ -90,7 +91,7 @@ impl Course {
     /// So does a page opened now.
     #[track_caller]
     fn assert_shown_by_a_new_page(&self, messages: &[&str], why: &str) {
-        let mut new = opened_now(shack_base(), &self.station);
+        let mut new = opened_now(shack_base(), &self.own_station);
         assert_eq!(rx_frequency(&mut new), messages, "a page opened now: {why}");
     }
 }
@@ -103,13 +104,13 @@ fn rx_frequency(page: &mut Page) -> Vec<String> {
     )))
 }
 
-// A row of the former band looks like a station heard on this one, and the operator calls into nothing;
-// a row lost without a change of band takes away the exchange he is reading.
+// A row of the former band looks like an OtherStation heard on this one, and the operator calls
+// into nothing; a row lost without a change of band takes away the exchange he is reading.
 // Proves: TC-050-013
 #[test]
 fn rx_frequency_shows_the_messages_of_the_new_band_alone_and_keeps_them_while_the_band_stays() {
     let stays = "without another band the operator keeps the exchange he is reading";
-    let empty = "nothing of the former band looks like a station heard on the new one";
+    let empty = "nothing of the former band looks like an OtherStation heard on the new one";
     let new_band = "what is sent and received on the new band stands there, and nothing else";
 
     // The first band after the start comes within period 0 and is no change.
@@ -131,7 +132,7 @@ fn rx_frequency_shows_the_messages_of_the_new_band_alone_and_keeps_them_while_th
         "a message decoded across the absence of the band is one of this band",
     );
     course
-        .station
+        .own_station
         .value(StationValue::OperatingMode(OperatingMode::Ft4));
     course.assert_shown(&on_40m, stays);
 
@@ -147,7 +148,7 @@ fn rx_frequency_shows_the_messages_of_the_new_band_alone_and_keeps_them_while_th
     course.hears(6, "CQ G4XYZ IO91");
     course.assert_shown(
         &[],
-        "a message of the period that began on 40 m looks like a station heard on 20 m",
+        "a message of the period that began on 40 m looks like an OtherStation heard on 20 m",
     );
     course.sends(6, "CQ HB9BLA JN47");
     course.hears(7, "HB9BLA JA1AAA PM95");

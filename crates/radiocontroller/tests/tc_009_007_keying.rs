@@ -17,12 +17,12 @@ const SETTLE_MS: i64 = keying_limits::SWITCH_SETTLE_MS;
 const MAX_MS: i64 = keying_limits::SWITCH_MAX_MS;
 const SWITCHES: [X; 3] = [X::Key, X::ReadTransmitting, X::Release];
 
-/// The test gives the items of the station's transmit itself.
+/// The test gives the items of the OwnStation's transmit itself.
 fn direct() -> World {
     World::linked(Setup::cat().direct())
 }
 
-/// The station asks for a message, and the radio is keyed.
+/// The OwnStation asks for a message, and the radio is keyed.
 #[track_caller]
 fn keyed_for_a_message(w: &mut World) {
     w.request(A, ForMessage);
@@ -66,7 +66,7 @@ fn not_confirmed(w: &World) -> bool {
     w.not_ready().contains(&RadioNotReady::KeyNotConfirmed)
 }
 
-// The station needs confirmation of both PTT changes to know when the radio can send and
+// The OwnStation needs confirmation of both PTT changes to know when the radio can send and
 // receive.
 // Proves: TC-009-007
 #[test]
@@ -102,7 +102,7 @@ fn a_key_and_a_release_are_each_a_command_and_then_its_reading() {
 }
 
 // Giving back an idle radio must avoid a needless PTT operation that can delay the next
-// station.
+// OwnStation.
 // Proves: TC-009-007
 #[test]
 fn a_release_of_a_radio_confirmed_released_sends_nothing() {
@@ -130,7 +130,7 @@ fn a_key_whose_command_has_not_gone_out_is_dropped_by_the_release() {
     no_fault(&w, mark);
 }
 
-// Another station must never cut off the message that holds the transmitter.
+// Another OwnStation must never cut off the message that holds the transmitter.
 // Proves: TC-009-007
 #[test]
 fn a_release_of_another_station_leaves_the_radio_keyed() {
@@ -420,8 +420,8 @@ fn a_key_waits_for_the_end_of_a_first_poll_whose_reading_gets_no_answer() {
 }
 
 /// The next link of a radio whose release before the last close was not taken: it still transmits,
-/// and the first reading of the new link gets no answer. The station has made its own halt since.
-/// Gives the end of that first reading.
+/// and the first reading of the new link gets no answer. The OwnStation has made its own halt
+/// since. Gives the end of that first reading.
 #[track_caller]
 fn first_reading_fails_with_a_release_owed(does: Does, release: Option<Does>) -> (World, usize) {
     let mut w = direct();
@@ -594,7 +594,7 @@ fn a_halt_while_the_call_of_a_setting_back_runs_on_releases_before_the_new_readi
     }
 }
 
-// A station must acknowledge its halt before another request can put it back on air.
+// An OwnStation must acknowledge its halt before another request can put it back on air.
 // Proves: TC-009-007
 #[test]
 fn after_a_halt_a_station_is_held_back_until_its_own_halt() {
@@ -666,7 +666,7 @@ fn a_radio_found_transmitting_is_released_and_never_keyed_for_it() {
     no_fault(&w, mark);
 }
 
-// Reconnection must release a radio left on air before the station can send another message.
+// Reconnection must release a radio left on air before the OwnStation can send another message.
 // Proves: TC-009-007
 #[test]
 fn the_next_link_releases_a_radio_left_keyed() {

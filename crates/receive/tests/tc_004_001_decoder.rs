@@ -26,7 +26,7 @@ fn reached(b: &Bench, run: Option<FT8DecoderRun>, point: DecoderPoint) -> usize 
         .count()
 }
 
-/// Eight stations, one of them in the half of another's signal, and one calling on two
+/// Eight OtherStations, one of them in the half of another's signal, and one calling on two
 /// frequencies.
 fn busy_band(mode: OperatingMode) -> Vec<Signal> {
     let mut signals = cqs(8);
@@ -56,7 +56,7 @@ fn assert_each_once(mode: OperatingMode, set: impl FnOnce(&mut World)) -> Bench 
     b
 }
 
-// Duplicate FT8 decodes would make a station appear twice in one period.
+// Duplicate FT8 decodes would make an OtherStation appear twice in one period.
 // Proves: TC-004-001
 #[test]
 fn ft8_period_gives_each_message_once_over_its_decoder_runs() {
@@ -296,7 +296,7 @@ fn restart_ends_the_run_at_once_and_the_decoder_starts_afresh() {
     }
 }
 
-// A worker stuck after audio loss must not keep the station from decoding again.
+// A worker stuck after audio loss must not keep the OwnStation from decoding again.
 // Proves: TC-004-001
 #[test]
 fn restart_ends_a_withdrawn_run_that_does_not_reach_a_halt_point() {
@@ -435,7 +435,7 @@ fn messages_come_in_the_order_in_which_wsjtx_writes_them() {
     assert!(other_order.is_empty(), "given, written: {other_order:#?}");
 }
 
-// An extra decode can make the station answer a caller that was never there.
+// An extra decode can make the OwnStation answer a caller that was never there.
 // Proves: TC-004-001
 #[test]
 fn recorded_periods_give_no_message_wsjtx_does_not_decode() {

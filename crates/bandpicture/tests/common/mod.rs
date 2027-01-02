@@ -69,7 +69,7 @@ impl SettingsSeam for FakeSettings {
     }
 }
 
-/// What the station tells the band picture as the operator tunes and Receive decodes.
+/// What the OwnStation tells the band picture as the operator tunes and Receive decodes.
 #[derive(Default)]
 struct StationState {
     slice_live: bool,
@@ -217,7 +217,7 @@ impl NameResolutionSeam for Names {
 // ---------------------------------------------------------------------------------------------
 // The bench: a band picture with its TestFakes.
 
-/// The shack and the station at the shack's start.
+/// The shack and the OwnStation at the shack's start.
 pub struct Setup {
     /// The shack time at the shack's start.
     pub start_ms: i64,
@@ -237,17 +237,17 @@ impl Default for Setup {
 pub struct Bench {
     pub bp: BandPicture,
     settings: FakeSettings,
-    station: Rc<RefCell<StationState>>,
+    own_station: Rc<RefCell<StationState>>,
     clock: Rc<Cell<ShackTimeReading>>,
     ready: Rc<Cell<bool>>,
 }
 
 impl Bench {
-    /// The shack's start with an active station, and with CodeSeams `fill` fills otherwise, such
+    /// The shack's start with an active OwnStation, and with CodeSeams `fill` fills otherwise, such
     /// as with the product's own filler.
     pub fn filled(setup: Setup, fill: impl FnOnce(&mut BandPictureSeams, &Arc<Names>)) -> Self {
         let settings = FakeSettings::default();
-        let station = Rc::new(RefCell::new(StationState {
+        let own_station = Rc::new(RefCell::new(StationState {
             band: Some("20m".into()),
             ..StationState::default()
         }));
@@ -260,7 +260,7 @@ impl Bench {
         let mut seams = BandPictureSeams {
             receive: Box::new(FakeReceive(ready.clone())),
             settings: Box::new(settings.clone()),
-            station: Box::new(FakeStation(station.clone())),
+            own_station: Box::new(FakeStation(own_station.clone())),
             shack_time: Box::new(FakeShackTime(clock.clone())),
             qso: Box::new(Reader),
             ranking: Box::new(Reader),
@@ -275,7 +275,7 @@ impl Bench {
         let mut bench = Bench {
             bp: BandPicture::new(seams),
             settings,
-            station,
+            own_station,
             clock,
             ready,
         };
@@ -296,24 +296,24 @@ impl Bench {
     }
 
     pub fn set_band(&mut self, band: Option<&str>) {
-        self.station.borrow_mut().band = band.map(str::to_owned);
+        self.own_station.borrow_mut().band = band.map(str::to_owned);
         self.bp.station_changed(StationAttribute::Band);
     }
 
     pub fn tune(&mut self, hz: Option<f64>) {
-        self.station.borrow_mut().dial_frequency_hz = hz;
+        self.own_station.borrow_mut().dial_frequency_hz = hz;
         self.bp.station_changed(StationAttribute::DialFrequency);
     }
 
     pub fn decoding(&mut self, on: bool) {
-        self.station.borrow_mut().decoding = on;
+        self.own_station.borrow_mut().decoding = on;
         self.bp.station_changed(StationAttribute::Decoding);
     }
 
     pub fn deactivate(&mut self) {
         self.ready.set(false);
         self.bp.receive_ready_changed();
-        self.station.borrow_mut().slice_live = false;
+        self.own_station.borrow_mut().slice_live = false;
         self.bp.station_changed(StationAttribute::SliceLive);
         self.tune(None);
     }
@@ -333,12 +333,12 @@ impl Bench {
         }
     }
 
-    /// The slice goes live: the station is active, its DialFrequency is there, receive becomes
+    /// The slice goes live: the OwnStation is active, its DialFrequency is there, receive becomes
     /// ready and begins a new source.
     fn activate(&mut self, dial_hz: f64) {
-        self.station.borrow_mut().slice_live = true;
+        self.own_station.borrow_mut().slice_live = true;
         self.bp.station_changed(StationAttribute::SliceLive);
-        self.station.borrow_mut().dial_frequency_hz = Some(dial_hz);
+        self.own_station.borrow_mut().dial_frequency_hz = Some(dial_hz);
         self.bp.station_changed(StationAttribute::DialFrequency);
         self.ready.set(true);
         self.bp.receive_ready_changed();

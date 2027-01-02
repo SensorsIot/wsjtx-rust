@@ -4,12 +4,12 @@
 //! A test gives the items and values Auto's ports take: each period's decoded messages and then its
 //! PeriodDecoded, which the QSO gets first, as the shack gives them ('CL-008-03'), and the
 //! RankedList made of them, which the QSO judges before Auto takes it ('CL-039-22'); the selection with the
-//! keys of the test; and what the station binds. TestFakes stand at the station,
+//! keys of the test; and what the OwnStation binds. TestFakes stand at the OwnStation,
 //! which is above Auto, and at transmit: a recorder that takes every SetTxOffset at once. What
 //! receive says of the free slots, a test gives.
 //!
-//! The real manual selector stands beside Auto. As the station does, the Bench gives a DoubleClick
-//! to Auto while it is on and else to the manual selector.
+//! The real manual selector stands beside Auto. As the OwnStation does, the Bench gives a
+//! DoubleClick to Auto while it is on and else to the manual selector.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -37,7 +37,7 @@ use crate::of_ranking::of_ranking;
 pub use shack::{standard, HIS, OTHER, OWN, T0};
 pub use wsjt_rust_receive::PeriodParity::{Even, Odd};
 
-/// A station beside HIS and OTHER.
+/// An OtherStation beside HIS and OTHER.
 pub const THIRD: &str = "G4ABC";
 /// The Tx offset at the start; it is a candidate of the Tx offset choice.
 pub const TX: i64 = 1700;
@@ -63,8 +63,8 @@ pub struct Heard {
     pub class: RankingClass,
 }
 
-/// A message of a station Auto may call: a message to the shack of one that waits for an answer, any
-/// other of one that calls CQ.
+/// A message of an OtherStation Auto may call: a message to the shack of one that waits for an
+/// answer, any other of one that calls CQ.
 pub fn heard(message: bp::DecodedMessage) -> Heard {
     let class = match message.content.starts_with(OWN) {
         true => RankingClass::CallsUs,
@@ -136,10 +136,10 @@ pub fn contest(id: &str, auto_keys: AutoKeys) -> Contest {
 /// A contest without a special activity.
 pub const CONTEST: &str = "ft8_activity";
 
-/// What the settings, the station and the band picture give Auto. The selection and whether receive is
-/// ready the Bench gives the QSO too. What else both read stands in the values of the QSO's Bench: the
-/// OperatingMode, the activity, the QSO exchange, the own parity, the Tx offset and who hears the
-/// shack.
+/// What the settings, the OwnStation and the band picture give Auto. The selection and whether
+/// receive is ready the Bench gives the QSO too. What else both read stands in the values of the
+/// QSO's Bench: the OperatingMode, the activity, the QSO exchange, the own parity, the Tx offset
+/// and who hears the shack.
 #[derive(Debug, Clone)]
 pub struct Values {
     pub strategy: OperatingStrategy,
@@ -404,7 +404,7 @@ impl Bench {
         values: impl FnOnce(&mut Values),
         before: impl FnOnce(&mut shack::Bench),
     ) -> Bench {
-        let mut station = Values {
+        let mut own_station = Values {
             strategy: strategy(auto_keys),
             contest: None,
             callsign: OWN.into(),
@@ -413,12 +413,12 @@ impl Bench {
             free_slots_even: None,
             free_slots_odd: None,
         };
-        values(&mut station);
+        values(&mut own_station);
         let mut bench = shack::Bench::on(running, |s| {
             s.values.tx_offset_hz = TX as f64;
-            s.values.strategy = station.strategy.clone();
-            s.values.contest = station.contest.clone();
-            s.values.receive_ready = station.receive_ready;
+            s.values.strategy = own_station.strategy.clone();
+            s.values.contest = own_station.contest.clone();
+            s.values.receive_ready = own_station.receive_ready;
             shack(s);
         });
         before(&mut bench);
@@ -427,7 +427,7 @@ impl Bench {
         let around = Around {
             of_shack: bench.values.clone(),
             shack: Rc::new(RefCell::new(bench)),
-            values: Rc::new(RefCell::new(station)),
+            values: Rc::new(RefCell::new(own_station)),
             asked: Rc::default(),
             heard: Rc::default(),
             refused: Rc::default(),
@@ -649,14 +649,14 @@ impl Bench {
     // -----------------------------------------------------------------------------------------
     // Changes.
 
-    /// The operator switches Auto on: the station makes a new one.
+    /// The operator switches Auto on: the OwnStation makes a new one.
     pub fn switch_auto_on(&mut self) {
         self.set_auto_on(true);
         self.auto = switched_on(&self.around);
         self.hand_on();
     }
 
-    /// The operator switches Auto off: the station lets it go.
+    /// The operator switches Auto off: the OwnStation lets it go.
     pub fn switch_auto_off(&mut self) {
         self.set_auto_on(false);
         self.hand_on();
@@ -741,7 +741,7 @@ impl Bench {
         std::mem::take(&mut self.ended)
     }
 
-    /// The other station of the QSO in progress.
+    /// The OtherStation of the QSO in progress.
     pub fn other(&self) -> Option<String> {
         self.shack.borrow().other()
     }
@@ -791,7 +791,7 @@ fn switched_on(around: &Around) -> Auto {
         settings: Box::new(around.clone()),
         receive: Box::new(around.clone()),
         transmit: Box::new(around.clone()),
-        station: Box::new(around.clone()),
+        own_station: Box::new(around.clone()),
         journal: Box::new(around.clone()),
     })
 }

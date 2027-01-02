@@ -27,8 +27,8 @@ pub struct BandPictureSeams {
     pub receive: Box<dyn ReceiveSeam>,
     /// BandPicture::settingsPort.
     pub settings: Box<dyn SettingsSeam>,
-    /// The attributes of BandPicture the station binds.
-    pub station: Box<dyn StationSeam>,
+    /// The attributes of BandPicture the OwnStation binds.
+    pub own_station: Box<dyn StationSeam>,
     /// BandPicture::currentTimeMs, and the passed time.
     pub shack_time: Box<dyn ShackTimeSeam>,
     /// BandPicture::decodedMessagePort.
@@ -50,11 +50,11 @@ pub struct BandPictureSeams {
     pub program_version: String,
 }
 
-/// WsjtRustBandPicture::BandPicture. Each station has one of its own.
+/// WsjtRustBandPicture::BandPicture. Each OwnStation has one of its own.
 ///
 /// The entry point calls its operations one after the other, and none of them waits for the
 /// network. It calls `run` again and again, at most RUN_INTERVAL_MS apart, also while the
-/// station is not active. Any operation may come first after a longer time, as after a sleep of
+/// OwnStation is not active. Any operation may come first after a longer time, as after a sleep of
 /// the PC, and after a move of the PC clock.
 ///
 /// It tells BandPicture each change of an attribute that SettingsAttribute, StationAttribute or
@@ -98,17 +98,17 @@ impl BandPicture {
             callsign: seams.settings.callsign(),
             psk_spots_read: seams.settings.psk_spots_read(),
             reception_reports_sent: seams.settings.reception_reports_sent(),
-            slice_live: seams.station.slice_live(),
-            band: seams.station.band(),
-            other_callsign: seams.station.other_callsign(),
-            decoding: seams.station.decoding(),
+            slice_live: seams.own_station.slice_live(),
+            band: seams.own_station.band(),
+            other_callsign: seams.own_station.other_callsign(),
+            decoding: seams.own_station.decoding(),
         };
         let observation_domain = seams.random.random_u32();
         let mut reports =
             ReceptionReports::new(Arc::clone(&seams.name_resolution), observation_domain);
         reports.dial.dial_frequency(
-            seams.station.dial_frequency_hz(),
-            seams.station.operating_mode(),
+            seams.own_station.dial_frequency_hz(),
+            seams.own_station.operating_mode(),
             now,
         );
         if told.reception_reports_sent {
@@ -134,7 +134,7 @@ impl BandPicture {
 
     pub fn decoded_message(&mut self, decoded_message: DecodedMessage) {
         let now = self.advance();
-        let operating_mode = self.seams.station.operating_mode();
+        let operating_mode = self.seams.own_station.operating_mode();
         self.reports.decoded_message(
             &decoded_message,
             &self.told.callsign,
@@ -151,7 +151,7 @@ impl BandPicture {
                 .decoded_message(decoded_message.clone());
         }
         self.seams.shack_log.station_decode(StationDecode {
-            station_letter: self.seams.station.station_letter(),
+            station_letter: self.seams.own_station.station_letter(),
             operating_mode,
             decoded_message: decoded_message.clone(),
         });
@@ -208,40 +208,40 @@ impl BandPicture {
         self.tell_feed(now);
     }
 
-    /// A change of an attribute of BandPicture the station binds.
+    /// A change of an attribute of BandPicture the OwnStation binds.
     pub fn station_changed(&mut self, changed: StationAttribute) {
         let now = self.advance();
         match changed {
             StationAttribute::SliceLive => {
-                self.told.slice_live = self.seams.station.slice_live();
+                self.told.slice_live = self.seams.own_station.slice_live();
             }
             // WSJT-X also sends its reports at once when the operator picks another frequency on
             // the same band. We do not, on purpose: only a change of the band sends them early.
             StationAttribute::Band => {
-                let band = self.seams.station.band();
+                let band = self.seams.own_station.band();
                 if band != self.told.band {
                     self.told.band = band;
                     self.reports
                         .band_changed(now, &|| receiver_now(&self.told, &self.seams));
                     self.seams.shack_log.decodes_cleared(DecodesCleared {
-                        station_letter: self.seams.station.station_letter(),
+                        station_letter: self.seams.own_station.station_letter(),
                     });
                 }
             }
             StationAttribute::OtherCallsign => {
-                let other_callsign = self.seams.station.other_callsign();
+                let other_callsign = self.seams.own_station.other_callsign();
                 if other_callsign != self.told.other_callsign {
                     self.told.other_callsign = other_callsign;
                     self.spots.forget_other_station();
                 }
             }
             StationAttribute::DialFrequency => self.reports.dial.dial_frequency(
-                self.seams.station.dial_frequency_hz(),
-                self.seams.station.operating_mode(),
+                self.seams.own_station.dial_frequency_hz(),
+                self.seams.own_station.operating_mode(),
                 now,
             ),
             StationAttribute::Decoding => {
-                let decoding = self.seams.station.decoding();
+                let decoding = self.seams.own_station.decoding();
                 if decoding && !self.told.decoding {
                     self.reports.dial.decoder_run_made();
                 }
@@ -356,23 +356,23 @@ impl BandPicture {
     }
 
     pub fn station_status(&self) -> StationStatus {
-        let station = &self.seams.station;
+        let own_station = &self.seams.own_station;
         StationStatus {
-            station_letter: station.station_letter(),
-            dial_frequency_hz: station.dial_frequency_hz(),
-            operating_mode: station.operating_mode(),
-            other_callsign: station.other_callsign(),
-            other_grid: station.other_grid(),
-            report_sent: station.report_sent(),
-            auto_on: station.auto_on(),
-            on_air: station.on_air(),
-            decoding: station.decoding(),
-            rx_offset_hz: station.rx_offset_hz(),
-            tx_offset_hz: station.tx_offset_hz(),
+            station_letter: own_station.station_letter(),
+            dial_frequency_hz: own_station.dial_frequency_hz(),
+            operating_mode: own_station.operating_mode(),
+            other_callsign: own_station.other_callsign(),
+            other_grid: own_station.other_grid(),
+            report_sent: own_station.report_sent(),
+            auto_on: own_station.auto_on(),
+            on_air: own_station.on_air(),
+            decoding: own_station.decoding(),
+            rx_offset_hz: own_station.rx_offset_hz(),
+            tx_offset_hz: own_station.tx_offset_hz(),
             callsign: self.seams.settings.callsign(),
             grid_locator: self.seams.settings.grid_locator(),
-            activity_in_force: station.activity_in_force(),
-            message_to_send: station.message_to_send(),
+            activity_in_force: own_station.activity_in_force(),
+            message_to_send: own_station.message_to_send(),
         }
     }
 
@@ -418,7 +418,7 @@ impl BandPicture {
             psk_spots_broker: self.seams.settings.psk_spots_broker(),
             callsign: self.told.callsign.clone(),
             shack_id: self.seams.settings.shack_id(),
-            station_letter: self.seams.station.station_letter(),
+            station_letter: self.seams.own_station.station_letter(),
             spots_wanted: FeedSpotsWanted {
                 heard: self
                     .told
@@ -435,11 +435,11 @@ impl BandPicture {
         }
     }
 
-    /// The station's band and OperatingMode, which a spot that counts has.
+    /// The OwnStation's band and OperatingMode, which a spot that counts has.
     fn place(&self) -> (Option<String>, Option<OperatingMode>) {
         (
             self.told.band.clone(),
-            Some(self.seams.station.operating_mode()),
+            Some(self.seams.own_station.operating_mode()),
         )
     }
 
@@ -448,7 +448,7 @@ impl BandPicture {
     }
 }
 
-/// The receiver a send moment names now; none while the shack has no callsign or the station is
+/// The receiver a send moment names now; none while the shack has no callsign or the OwnStation is
 /// not active.
 fn receiver_now(told: &Told, seams: &BandPictureSeams) -> Option<Receiver> {
     if told.callsign.is_empty() || !told.slice_live {

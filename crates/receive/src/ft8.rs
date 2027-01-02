@@ -364,8 +364,8 @@ impl Ft8Decoder {
         }))
     }
 
-    /// The likely texts: those of the stations of the period before, then those of the QSO's
-    /// other station at the Rx offset.
+    /// The likely texts: those of the OtherStations of the period before, then those of the QSO's
+    /// OtherStation at the Rx offset.
     fn try_likely_texts(&mut self, in_run: &InRun<'_>, noise: &Noise, host: &mut dyn RunHost) {
         let knowledge = in_run.knowledge;
         if !knowledge.enable_ap || knowledge.activity == Activity::Hound {

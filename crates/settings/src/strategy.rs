@@ -109,7 +109,7 @@ pub struct AutoKeys {
     pub leave_mode: LeaveMode,
     pub leave_calls: Option<i64>,
     pub tx_changes: Option<i64>,
-    /// He is also given up as soon as he begins with another station ('CL-010-45').
+    /// He is also given up as soon as he begins with another OtherStation ('CL-010-45').
     pub leave_when_working_another: bool,
     pub move_every_psk_heard: i64,
     pub move_every_psk_not_heard: i64,

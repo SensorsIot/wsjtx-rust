@@ -30,14 +30,14 @@ use wsjt_rust_ui::{
 };
 
 use super::log::{LogFillers, LogStart};
+use super::own_station::{settings_answer_item, StationStart};
 use super::radio::RadioFillers;
 use super::shared::{
     sleep_without_events, take_waiting, EndsAllAtPanic, LogValues, RadioValues, Seen, Settings,
     Shared, StationPlace, Told, PAUSE, PROGRAM_VERSION,
 };
-use super::station::{settings_answer_item, StationStart};
 use super::uis::{ShackUiEnds, UiEnds, Uis};
-use super::{log, radio, station, AnsweringFiller, Filler};
+use super::{log, own_station, radio, AnsweringFiller, Filler};
 use crate::agent_link::AgentLink;
 use crate::convert::Convert;
 use crate::data_directory;
@@ -47,11 +47,11 @@ use crate::operator_link::{
     source_commit, Answered, AppWindowSeam, ListenRefusalCode, Listening, OperatorLink,
     OperatorLinkSeams, UisSeam,
 };
+use crate::own_station::{letter_name, FIRST_OFFSET_HZ};
 use crate::shack::{
     OtherShackSeam, PcSeams, PcSessionSeam, Shack, ShackLife, ShackSeams, ShackValue, ShackWindows,
     StartErrorSeam,
 };
-use crate::station::{letter_name, FIRST_OFFSET_HZ};
 use crate::threads::{LogEvent, RadioEvent, ShackEvent, ShackThread, StationEvent, TransmitValues};
 
 /// The wait for an event while a filler of the settings may answer, which no event wakes.
@@ -129,10 +129,13 @@ fn run(
         radio: radio_events,
         log: log_events,
     } = queued;
-    let ctx = Rc::new(Context::new(Arc::clone(shared), fillers.station.clone()));
+    let ctx = Rc::new(Context::new(
+        Arc::clone(shared),
+        fillers.own_station.clone(),
+    ));
     let mut shack = Shack::new(ShackSeams {
         radio_controller: Ends::of(&ctx),
-        stations: Ends::of(&ctx),
+        own_stations: Ends::of(&ctx),
         settings: Ends::of(&ctx),
         shack_log: Ends::of(&ctx),
         pc,
@@ -220,9 +223,9 @@ fn run(
             shared.thread_pace.before_events(ShackThread::Shack);
         }
     }
-    let stations = ctx.station_threads.take().into_iter();
-    let stations = stations.map(|(_, thread)| thread);
-    for thread in ctx.threads.take().into_iter().chain(stations) {
+    let own_stations = ctx.station_threads.take().into_iter();
+    let own_stations = own_stations.map(|(_, thread)| thread);
+    for thread in ctx.threads.take().into_iter().chain(own_stations) {
         // A panic of it stands in `Shared::failed`.
         let _ = thread.join();
     }
@@ -234,7 +237,7 @@ fn run(
 pub(super) struct Fillers {
     pub shack: ShackFillers,
     pub settings: SettingsFillers,
-    pub station: StationFillers,
+    pub own_station: StationFillers,
     pub radio: RadioFillers,
     pub log: LogFillers,
     pub tls_cert: Option<OsString>,
@@ -397,8 +400,8 @@ struct Context {
     /// The emergency halts of the radio thread that the shack has followed: the HaltTransmitters
     /// given and the HaltCauseSeen taken.
     halts_followed: Cell<u64>,
-    /// Whether every station was in shutdown before this round took its events, which then hold all
-    /// the stations handed over.
+    /// Whether every OwnStation was in shutdown before this round took its events, which then hold
+    /// all the OwnStations handed over.
     all_in_shutdown: Cell<bool>,
     /// The radio thread and the log thread.
     threads: RefCell<Vec<JoinHandle<()>>>,
@@ -429,7 +432,7 @@ impl Context {
     }
 
     fn to_stations(&self, event: impl Fn() -> StationEvent) {
-        for place in self.shared.stations.all() {
+        for place in self.shared.own_stations.all() {
             let _ = place.events.send(event());
         }
     }
@@ -508,22 +511,22 @@ impl crate::shack::StationsSeam for Ends {
             name_resolution: Arc::clone(&ctx.station_fillers.name_resolution),
             fox_verification: Arc::clone(&ctx.station_fillers.fox_verification),
         };
-        shared.stations.set(letter, Some(place));
-        shared.hub.station(letter, true);
-        shared.thread_pace.starts(ShackThread::Station(letter));
+        shared.own_stations.set(letter, Some(place));
+        shared.hub.own_station(letter, true);
+        shared.thread_pace.starts(ShackThread::OwnStation(letter));
         let thread = spawn(&format!("station {}", letter_name(letter)), {
             let shared = Arc::clone(shared);
-            move || station::run(shared, &events, start)
+            move || own_station::run(shared, &events, start)
         });
         ctx.station_threads.borrow_mut().push((letter, thread));
     }
 
     fn end_station(&mut self, letter: StationLetter) {
         let shared = &self.0.shared;
-        if let Some(place) = shared.stations.set(letter, None) {
+        if let Some(place) = shared.own_stations.set(letter, None) {
             place.end();
         }
-        shared.hub.station(letter, false);
+        shared.hub.own_station(letter, false);
     }
 
     fn emergency_halt(&mut self, halt_cause: HaltCause) {
@@ -591,24 +594,30 @@ impl wsjt_rust_settings::SettingsPortSeam for Ends {
 
 // WSJT-X nominalFrequencyChangeAllowed guards a transmission or Tune, and a rig edit
 // can reopen the rig. Reopening here takes every slice away. Settings needs the activity
-// of every station to refuse an unsafe change, even one requested from an idle station.
+// of every OwnStation to refuse an unsafe change, even one requested from an idle OwnStation.
 impl wsjt_rust_settings::ShackSeam for Ends {
     fn auto_on_at_stations(&self) -> Vec<bool> {
-        self.0.shared.stations.read(|station| station.auto_on)
+        self.0
+            .shared
+            .own_stations
+            .read(|own_station| own_station.auto_on)
     }
 
     fn qso_active_at_stations(&self) -> Vec<bool> {
-        self.0.shared.stations.read(|station| station.qso_active)
+        self.0
+            .shared
+            .own_stations
+            .read(|own_station| own_station.qso_active)
     }
 
     fn on_air_at_stations(&self) -> Vec<bool> {
-        let stations = &self.0.shared.stations;
-        stations.read_transmit(|transmit| transmit.on_air)
+        let own_stations = &self.0.shared.own_stations;
+        own_stations.read_transmit(|transmit| transmit.on_air)
     }
 
     fn tune_on_at_stations(&self) -> Vec<bool> {
-        let stations = &self.0.shared.stations;
-        stations.read_transmit(|transmit| transmit.tune_on)
+        let own_stations = &self.0.shared.own_stations;
+        own_stations.read_transmit(|transmit| transmit.tune_on)
     }
 
     fn slices_offered(&self) -> i64 {
@@ -628,8 +637,8 @@ impl wsjt_rust_settings::ShackSeam for Ends {
     fn selected_strategies(&self) -> Vec<OperatingStrategy> {
         self.0
             .shared
-            .stations
-            .read(|station| station.selected_strategy.clone())
+            .own_stations
+            .read(|own_station| own_station.selected_strategy.clone())
     }
 }
 
@@ -685,11 +694,14 @@ impl ShackThreadParts {
     fn round(&mut self, events: &Receiver<ShackEvent>) -> bool {
         let shared = Arc::clone(&self.ctx.shared);
         shared.thread_pace.before_events(ShackThread::Shack);
-        let stations = &shared.stations;
+        let own_stations = &shared.own_stations;
         self.ctx.all_in_shutdown.set(
-            stations.read(|station| station.in_shutdown).len() == stations.all().len()
-                && stations
-                    .read(|station| station.in_shutdown)
+            own_stations
+                .read(|own_station| own_station.in_shutdown)
+                .len()
+                == own_stations.all().len()
+                && own_stations
+                    .read(|own_station| own_station.in_shutdown)
                     .into_iter()
                     .all(|in_shutdown| in_shutdown),
         );
@@ -865,8 +877,8 @@ impl ShackThreadParts {
             | SettingsConnection::AutoSettings(letter)
             | SettingsConnection::ReceiveSettings(letter)
             | SettingsConnection::BandPictureSettings(letter) => {
-                let stations = &self.ctx.shared.stations;
-                stations.send(letter, StationEvent::SettingsAnswer(connection, answer));
+                let own_stations = &self.ctx.shared.own_stations;
+                own_stations.send(letter, StationEvent::SettingsAnswer(connection, answer));
             }
             // Neither takes an answer.
             SettingsConnection::RadioControllerSettings | SettingsConnection::ShackLogSettings => {}

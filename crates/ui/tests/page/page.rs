@@ -159,8 +159,8 @@ pub mod layout {
 }
 
 /// The letter as the link writes it.
-pub fn letter(station: StationLetter) -> &'static str {
-    match station {
+pub fn letter(own_station: StationLetter) -> &'static str {
+    match own_station {
         StationLetter::A => "A",
         StationLetter::B => "B",
         StationLetter::C => "C",
@@ -170,11 +170,11 @@ pub fn letter(station: StationLetter) -> &'static str {
     }
 }
 
-/// A selector inside the StationUI of a station.
-pub fn at(station: StationLetter, inside: &str) -> String {
+/// A selector inside the StationUI of an OwnStation.
+pub fn at(own_station: StationLetter, inside: &str) -> String {
     format!(
         "[data-ui=\"station\"][data-station=\"{}\"] {inside}",
-        letter(station)
+        letter(own_station)
     )
 }
 
@@ -191,8 +191,8 @@ pub fn quoted(text: &str) -> String {
 /// One act the page gave, as the operator link's TestFake recorded it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Post {
-    /// The station's letter; none for the ShackUI.
-    pub station: Option<String>,
+    /// The OwnStation's letter; none for the ShackUI.
+    pub own_station: Option<String>,
     /// The act's name, the last step of its route.
     pub name: String,
     /// Its body.
@@ -220,7 +220,7 @@ impl Post {
     /// The act of the ShackUI as the operator link reads it (wsjt_rust_ui::ShackAct::read).
     #[track_caller]
     pub fn shack_act(&self) -> wsjt_rust_ui::ShackAct {
-        assert_eq!(self.station, None, "an act of the ShackUI");
+        assert_eq!(self.own_station, None, "an act of the ShackUI");
         let name = wsjt_rust_ui::ShackActName::from_link(&self.name).expect("a ShackAct's name");
         wsjt_rust_ui::ShackAct::read(name, self.features())
             .unwrap_or_else(|fault| panic!("{} reads: {fault:?}", self.name))
@@ -229,7 +229,7 @@ impl Post {
     /// The act of a StationUI as the operator link reads it (wsjt_rust_ui::StationAct::read).
     #[track_caller]
     pub fn station_act(&self) -> wsjt_rust_ui::StationAct {
-        let station = [
+        let own_station = [
             StationLetter::A,
             StationLetter::B,
             StationLetter::C,
@@ -238,11 +238,11 @@ impl Post {
             StationLetter::F,
         ]
         .into_iter()
-        .find(|s| Some(letter(*s)) == self.station.as_deref())
-        .unwrap_or_else(|| panic!("an act of a StationUI: {:?}", self.station));
+        .find(|s| Some(letter(*s)) == self.own_station.as_deref())
+        .unwrap_or_else(|| panic!("an act of a StationUI: {:?}", self.own_station));
         let name =
             wsjt_rust_ui::StationActName::from_link(&self.name).expect("a StationAct's name");
-        wsjt_rust_ui::StationAct::read(name, station, self.features())
+        wsjt_rust_ui::StationAct::read(name, own_station, self.features())
             .unwrap_or_else(|fault| panic!("{} reads: {fault:?}", self.name))
     }
 }
@@ -256,26 +256,26 @@ pub struct Opening {
     /// The build station.status names.
     pub build: String,
     pub shack: Vec<ShackValue>,
-    pub stations: Vec<(StationLetter, Vec<StationValue>, Vec<SourcedItem>)>,
+    pub own_stations: Vec<(StationLetter, Vec<StationValue>, Vec<SourcedItem>)>,
 }
 
 impl Opening {
     /// A window of the least wide size on no TouchDevice, the page's own build, and these
     /// values.
-    pub fn new(shack: Vec<ShackValue>, station: Vec<StationValue>) -> Self {
+    pub fn new(shack: Vec<ShackValue>, own_station: Vec<StationValue>) -> Self {
         Opening {
             width: layout::min_width_px(),
             height: layout::min_height_px(),
             is_touch: false,
             build: PAGE_BUILD.to_owned(),
             shack,
-            stations: vec![(StationLetter::A, station, Vec::new())],
+            own_stations: vec![(StationLetter::A, own_station, Vec::new())],
         }
     }
 
-    /// The items of station A at the opening.
+    /// The items of OwnStation A at the opening.
     pub fn items(mut self, items: Vec<SourcedItem>) -> Self {
-        self.stations[0].2 = items;
+        self.own_stations[0].2 = items;
         self
     }
 
@@ -322,21 +322,21 @@ pub fn tick_message(current_time_ms: i64) -> Json {
 }
 
 /// The message `values` of one UI.
-pub fn values_message(station: Option<StationLetter>, values: Vec<(&str, Json)>) -> Json {
+pub fn values_message(own_station: Option<StationLetter>, values: Vec<(&str, Json)>) -> Json {
     let mut members = vec![("v", Json::Number("1".into())), ("type", string("values"))];
-    if let Some(station) = station {
-        members.push(("station", string(letter(station))));
+    if let Some(own_station) = own_station {
+        members.push(("station", string(letter(own_station))));
     }
     members.push(("values", object(values)));
     object(members)
 }
 
 /// The message `item` of a StationUI.
-pub fn item_message(station: StationLetter, item: &SourcedItem) -> Json {
+pub fn item_message(own_station: StationLetter, item: &SourcedItem) -> Json {
     object(vec![
         ("v", Json::Number("1".into())),
         ("type", string("item")),
-        ("station", string(letter(station))),
+        ("station", string(letter(own_station))),
         ("name", string(item.item.name().as_str())),
         ("item", Json::Object(item.json())),
     ])
@@ -423,7 +423,7 @@ const SHOWN: &str = "(() => ({ \
     text: document.body.innerText, \
     fields: [...document.querySelectorAll('select, input, textarea')].map((e) => ({ \
         field: e.tagName, act: e.dataset.act, \
-        station: e.closest('[data-station]')?.dataset.station, \
+        own_station: e.closest('[data-station]')?.dataset.station, \
         choices: e.options && [...e.options].map((o) => o.text.trim()), \
         chosen: e.selectedIndex, value: e.value, checked: e.checked, \
         disabled: e.disabled, shown: e.getClientRects().length > 0 })) }))()";
@@ -497,10 +497,10 @@ impl Page {
     pub fn give_opening(&mut self, opening: &Opening) {
         self.push(&status_message(&opening.build));
         self.shack(opening.shack.clone());
-        for (station, values, items) in &opening.stations {
-            self.station(*station, values.clone());
+        for (own_station, values, items) in &opening.own_stations {
+            self.own_station(*own_station, values.clone());
             for item in items {
-                self.item(*station, item.clone());
+                self.item(*own_station, item.clone());
             }
         }
         self.push(&bare_message("values.whole"));
@@ -541,12 +541,12 @@ impl Page {
     }
 
     /// The shack sends values of a StationUI.
-    pub fn station(&mut self, station: StationLetter, values: Vec<StationValue>) {
+    pub fn own_station(&mut self, own_station: StationLetter, values: Vec<StationValue>) {
         let named: Vec<(&str, Json)> = values
             .iter()
             .map(|v| (v.name().as_str(), v.json()))
             .collect();
-        self.push(&values_message(Some(station), named));
+        self.push(&values_message(Some(own_station), named));
     }
 
     /// The shack sends its time, as it does by itself while the page is connected: `station.tick`.
@@ -556,14 +556,20 @@ impl Page {
     }
 
     /// The shack sends an item of a StationUI.
-    pub fn item(&mut self, station: StationLetter, item: SourcedItem) {
-        self.push(&item_message(station, &item));
+    pub fn item(&mut self, own_station: StationLetter, item: SourcedItem) {
+        self.push(&item_message(own_station, &item));
         self.settle();
     }
 
     /// Deliver each socket item in order and wait for paint where the test first reads the page.
-    pub fn items(&mut self, station: StationLetter, items: impl IntoIterator<Item = SourcedItem>) {
-        let messages = items.into_iter().map(|item| item_message(station, &item));
+    pub fn items(
+        &mut self,
+        own_station: StationLetter,
+        items: impl IntoIterator<Item = SourcedItem>,
+    ) {
+        let messages = items
+            .into_iter()
+            .map(|item| item_message(own_station, &item));
         self.push_all(messages.collect());
     }
 
@@ -707,7 +713,7 @@ impl Page {
         posts
             .into_iter()
             .map(|post| Post {
-                station: match member(&post, "station") {
+                own_station: match member(&post, "own_station") {
                     Some(Json::String(s)) => Some(s.clone()),
                     _ => None,
                 },

@@ -41,7 +41,7 @@ struct Link {
     next_pulse: PassedTimeMs,
 }
 
-/// What a station's Status carries, but its Id.
+/// What an OwnStation's Status carries, but its Id.
 #[derive(Debug, Clone, PartialEq)]
 struct StatusFields {
     dial_frequency_hz: u64,
@@ -60,8 +60,8 @@ struct StatusFields {
     tx_message: String,
 }
 
-/// What the link keeps of a station for its Status.
-struct Station {
+/// What the link keeps of an OwnStation for its Status.
+struct OwnStation {
     letter: String,
     other_callsign: Option<String>,
     clicked: Option<String>,
@@ -73,7 +73,7 @@ struct Station {
 pub(crate) struct ExternalLog {
     links: Vec<Link>,
     conditions: Vec<UDPTargetCondition>,
-    stations: Vec<Station>,
+    own_stations: Vec<OwnStation>,
     cleared_at: Vec<(String, PassedTimeMs)>,
     version: String,
 }
@@ -84,7 +84,7 @@ impl ExternalLog {
         ExternalLog {
             links: Vec::new(),
             conditions: Vec::new(),
-            stations: Vec::new(),
+            own_stations: Vec::new(),
             cleared_at: Vec::new(),
             version,
         }
@@ -183,13 +183,13 @@ impl ExternalLog {
         self.update_conditions();
     }
 
-    /// The stations' Status after a change of a StationStatus.
+    /// The OwnStations' Status after a change of a StationStatus.
     pub(crate) fn status_changed(&mut self, statuses: &[StationStatus]) {
         self.refresh(statuses);
         self.send_changed_statuses(statuses);
     }
 
-    /// The station's DXCall after a click in its Band Activity.
+    /// The OwnStation's DXCall after a click in its Band Activity.
     pub(crate) fn dx_call_given(
         &mut self,
         letter: &str,
@@ -197,11 +197,11 @@ impl ExternalLog {
         statuses: &[StationStatus],
     ) {
         self.refresh(statuses);
-        if let Some(station) = self.stations.iter_mut().find(|s| s.letter == letter) {
-            station.clicked = Some(callsign.to_owned());
-            station.dx_from_other = false;
+        if let Some(own_station) = self.own_stations.iter_mut().find(|s| s.letter == letter) {
+            own_station.clicked = Some(callsign.to_owned());
+            own_station.dx_from_other = false;
         } else {
-            self.stations.push(Station {
+            self.own_stations.push(OwnStation {
                 letter: letter.to_owned(),
                 other_callsign: None,
                 clicked: Some(callsign.to_owned()),
@@ -212,7 +212,7 @@ impl ExternalLog {
         self.send_changed_statuses(statuses);
     }
 
-    /// A decoded message of a station, sent as Decode unless its hold runs. The hold is that of
+    /// A decoded message of an OwnStation, sent as Decode unless its hold runs. The hold is that of
     /// no_decodes_to_UDP of WSJT-X (widgets/mainwindow.cpp): a message decoded late, after a band
     /// change, is of the band before, and the external log would show it on the new one.
     pub(crate) fn decode(&mut self, decode: &StationDecode, now: PassedTimeMs) {
@@ -249,7 +249,7 @@ impl ExternalLog {
         });
     }
 
-    /// Clear for a station's DecodesCleared; its decode hold begins.
+    /// Clear for an OwnStation's DecodesCleared; its decode hold begins.
     pub(crate) fn cleared(&mut self, letter: &str, now: PassedTimeMs) {
         match self.cleared_at.iter_mut().find(|(l, _)| l == letter) {
             Some(entry) => entry.1 = now,
@@ -261,9 +261,9 @@ impl ExternalLog {
         });
     }
 
-    /// QSO Logged and Logged ADIF of a record of the station `letter`. Logged ADIF has the header of
-    /// WSJT-X (MessageClient::logged_ADIF) but for its programid, and leaves out what tells only of
-    /// the shack log's own uploads to LoTW.
+    /// QSO Logged and Logged ADIF of a record of the OwnStation `letter`. Logged ADIF has the
+    /// header of WSJT-X (MessageClient::logged_ADIF) but for its programid, and leaves out what
+    /// tells only of the shack log's own uploads to LoTW.
     pub(crate) fn logged(&mut self, letter: &str, record: &ShackLogRecord) {
         let id = station_id(letter);
         let start = dates::moment_ms(&record.qso_date, &record.time_on).unwrap_or(0);
@@ -354,7 +354,7 @@ impl ExternalLog {
     }
 
     /// Asks the opening of the link at `index` whether it has ended; a link that opens sends its
-    /// Heartbeat and the Status of each station, and pulses from `now`.
+    /// Heartbeat and the Status of each OwnStation, and pulses from `now`.
     fn ask_opening(&mut self, index: usize, now: PassedTimeMs) {
         let link = &mut self.links[index];
         let Some(ended) = link.opening.as_mut().and_then(|opening| opening.ended()) else {
@@ -371,7 +371,7 @@ impl ExternalLog {
         link.next_pulse = PassedTimeMs(now.0.saturating_add(PULSE_MS));
         self.heartbeats(index);
         let statuses: Vec<(String, StatusFields)> = self
-            .stations
+            .own_stations
             .iter()
             .filter_map(|s| Some((s.letter.clone(), s.status.clone()?)))
             .collect();
@@ -380,9 +380,9 @@ impl ExternalLog {
         }
     }
 
-    /// Close for each station on the link at `index` where it selects Close; the link closes.
+    /// Close for each OwnStation on the link at `index` where it selects Close; the link closes.
     fn close_link(&mut self, index: usize) {
-        let letters: Vec<String> = self.stations.iter().map(|s| s.letter.clone()).collect();
+        let letters: Vec<String> = self.own_stations.iter().map(|s| s.letter.clone()).collect();
         for letter in letters {
             let id = station_id(&letter);
             self.send(index, UDPMessage::Close, &|schema| {
@@ -393,7 +393,7 @@ impl ExternalLog {
     }
 
     fn heartbeats(&mut self, index: usize) {
-        let letters: Vec<String> = self.stations.iter().map(|s| s.letter.clone()).collect();
+        let letters: Vec<String> = self.own_stations.iter().map(|s| s.letter.clone()).collect();
         let version = self.version.clone();
         for letter in letters {
             let id = station_id(&letter);
@@ -405,29 +405,31 @@ impl ExternalLog {
         }
     }
 
-    /// Takes the stations and their QSO's other station from `statuses`.
+    /// Takes the OwnStations and their QSO's OtherStation from `statuses`.
     fn refresh(&mut self, statuses: &[StationStatus]) {
         for status in statuses {
-            let station = match self
-                .stations
+            let own_station = match self
+                .own_stations
                 .iter_mut()
                 .position(|s| s.letter == status.station_letter)
             {
-                Some(index) => &mut self.stations[index],
+                Some(index) => &mut self.own_stations[index],
                 None => {
-                    self.stations.push(Station {
+                    self.own_stations.push(OwnStation {
                         letter: status.station_letter.clone(),
                         other_callsign: None,
                         clicked: None,
                         dx_from_other: false,
                         status: None,
                     });
-                    self.stations.last_mut().expect("a station was just pushed")
+                    self.own_stations
+                        .last_mut()
+                        .expect("a station was just pushed")
                 }
             };
-            if station.other_callsign != status.other_callsign {
-                station.other_callsign = status.other_callsign.clone();
-                station.dx_from_other = true;
+            if own_station.other_callsign != status.other_callsign {
+                own_station.other_callsign = status.other_callsign.clone();
+                own_station.dx_from_other = true;
             }
         }
     }
@@ -435,17 +437,17 @@ impl ExternalLog {
     fn send_changed_statuses(&mut self, statuses: &[StationStatus]) {
         for status in statuses {
             let Some(index) = self
-                .stations
+                .own_stations
                 .iter()
                 .position(|s| s.letter == status.station_letter)
             else {
                 continue;
             };
-            let fields = status_fields(status, &self.stations[index]);
-            if self.stations[index].status.as_ref() == Some(&fields) {
+            let fields = status_fields(status, &self.own_stations[index]);
+            if self.own_stations[index].status.as_ref() == Some(&fields) {
                 continue;
             }
-            self.stations[index].status = Some(fields.clone());
+            self.own_stations[index].status = Some(fields.clone());
             for link in 0..self.links.len() {
                 self.send_status(link, &status.station_letter, &fields);
             }
@@ -546,7 +548,7 @@ fn multicast_interface(text: &str) -> Option<MulticastInterface> {
         .map(MulticastInterface::V6Index)
 }
 
-/// A station's Id: the instance name, " - " and its letter ('CL-040-01').
+/// An OwnStation's Id: the instance name, " - " and its letter ('CL-040-01').
 fn station_id(letter: &str) -> String {
     format!("{INSTANCE_NAME} - {letter}")
 }
@@ -557,13 +559,13 @@ fn whole_hz(hz: f64) -> u32 {
     hz.round().clamp(0.0, f64::from(u32::MAX)) as u32
 }
 
-fn status_fields(status: &StationStatus, station: &Station) -> StatusFields {
-    let dx_call = if station.dx_from_other {
-        station.other_callsign.clone().unwrap_or_default()
+fn status_fields(status: &StationStatus, own_station: &OwnStation) -> StatusFields {
+    let dx_call = if own_station.dx_from_other {
+        own_station.other_callsign.clone().unwrap_or_default()
     } else {
-        station.clicked.clone().unwrap_or_default()
+        own_station.clicked.clone().unwrap_or_default()
     };
-    let dx_grid = if station.dx_from_other && station.other_callsign.is_some() {
+    let dx_grid = if own_station.dx_from_other && own_station.other_callsign.is_some() {
         status.other_grid.clone().unwrap_or_default()
     } else {
         String::new()

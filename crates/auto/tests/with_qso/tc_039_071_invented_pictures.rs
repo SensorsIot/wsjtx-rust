@@ -1,12 +1,14 @@
 //! TC-039-071 "Invented pictures of the band keep the two rules for a CQ".
 //!
-//! A picture is one period: a shack, its selection, its log and what a few stations send. The real
-//! ranking ranks it and the real Auto takes the list. A picture is made from its number, so every
-//! run plays the same ones. One that breaks a rule is cut down until nothing more can be left out.
+//! A picture is one period: a shack, its selection, its log and what a few OtherStations send. The
+//! real ranking ranks it and the real Auto takes the list. A picture is made from its number, so
+//! every run plays the same ones. One that breaks a rule is cut down until nothing more can be left
+//! out.
 //!
 //! What the rules expect comes from the words of the picture: whom a CQ word names (WORDS), what the
-//! log, the ignore list and the settings say of a station, and what is new by the log and the country
-//! file. It never comes from ranking, whose class, place, grey and colour can agree and all be wrong.
+//! log, the ignore list and the settings say of an OtherStation, and what is new by the log and the
+//! country file. It never comes from ranking, whose class, place, grey and colour can agree and all
+//! be wrong.
 
 use std::cell::RefCell;
 use std::cmp::Ordering as Order;
@@ -39,20 +41,22 @@ const PICTURES: u64 = 3000;
 const OF_ONE_SHACK: u64 = 50;
 
 // The rules, as a failure prints them.
-const CLASS: &str = "each row has the highest class that holds for its station, but whoever waits \
+const CLASS: &str =
+    "each row has the highest class that holds for its OtherStation, but whoever waits \
                      for an answer of the shack calls us unless he is ignored";
 const WORD: &str =
     "a CQ is not suitable by its word exactly when the word names somebody else and \
                     is not accepted";
-const PALE: &str = "a row is pale exactly when its station is confirmed, not suitable or ignored, \
+const PALE: &str =
+    "a row is pale exactly when its OtherStation is confirmed, not suitable or ignored, \
                     and then it gives the reason";
 const COLOUR: &str = "a row that neither goes to the shack nor names it has a colour only if Auto \
-                      may call its station, and then the first that is on and applies";
+                      may call its OtherStation, and then the first that is on and applies";
 const CALLERS: &str = "whoever called the shack and waits for an answer stands in the list, once";
 const ORDER: &str = "the classes stand in their order, and in each the criteria of the selection \
                      decide from top to bottom, then who was decoded first";
 const AUTO: &str =
-    "Auto calls the station in the top row if it calls us, calls CQ or ends its QSO, \
+    "Auto calls the OtherStation in the top row if it calls us, calls CQ or ends its QSO, \
                     and else nobody";
 
 /// A rule that does not hold, and what was seen.
@@ -80,10 +84,10 @@ fn hold(holds: bool, rule: &str, what: impl FnOnce() -> String) -> Holds {
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Names {
     Continent(Continent),
-    /// The stations of other continents than the sender's.
+    /// The OtherStations of other continents than the sender's.
     Dx,
-    /// The stations of any of these countries, by their names in the country file. A US state is the
-    /// own one for a shack in the United States, Alaska or Hawaii.
+    /// The OtherStations of any of these countries, by their names in the country file. A US state
+    /// is the own one for a shack in the United States, Alaska or Hawaii.
     Countries(&'static [&'static str]),
     /// The participants of a contest.
     Contest,
@@ -284,7 +288,7 @@ fn km_between(one: (f64, f64), other: (f64, f64)) -> f64 {
     2.0 * RADIUS_KM * a.sqrt().min(1.0).asin()
 }
 
-/// By more than this one station is farther than another by every way to calculate it.
+/// By more than this one OtherStation is farther than another by every way to calculate it.
 const FARTHER_BY_KM: f64 = 250.0;
 
 // ---------------------------------------------------------------------------------------------
@@ -297,20 +301,20 @@ enum Says {
     /// To the shack: GRID stands for the grid locator.
     ToShack(&'static str),
     ToAnother(&'static str),
-    /// To another station, with this US state.
+    /// To another OtherStation, with this US state.
     State(&'static str),
 }
 
 const GRID: &str = "grid";
 const TAILS: [&str; 6] = [GRID, "-10", "R-10", "RRR", "RR73", "73"];
-/// To whom a message goes that goes to another station.
+/// To whom a message goes that goes to another OtherStation.
 const ANOTHER: &str = "W1AW";
 const STATES: [&str; 4] = ["MA", "NY", "CA", "TX"];
 const GRIDS: [&str; 8] = [
     "JN47", "JN36", "FN42", "PM95", "QF22", "GG66", "KG33", "BL11",
 ];
 
-/// The QSO with a station in the shack log.
+/// The QSO with an OtherStation in the shack log.
 #[derive(Debug, Clone, PartialEq)]
 struct Logged {
     band: &'static str,
@@ -325,7 +329,7 @@ struct Logged {
     contest: bool,
 }
 
-/// What the shack has done with a station in this run.
+/// What the shack has done with an OtherStation in this run.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Past {
     Nothing,
@@ -336,7 +340,7 @@ enum Past {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-struct Station {
+struct OtherStation {
     callsign: String,
     grid: &'static str,
     snr_db: i32,
@@ -384,7 +388,7 @@ struct Picture {
     first_class: Option<usize>,
     /// The CQ words the shack accepts.
     cq_words: Vec<&'static str>,
-    stations: Vec<Station>,
+    other_stations: Vec<OtherStation>,
 }
 
 /// SplitMix64.
@@ -461,23 +465,23 @@ fn invent(number: u64) -> Picture {
         switched: (0..16).filter(|_| dice.percent(8)).collect(),
         first_class: dice.percent(15).then(|| dice.below(15)),
         cq_words: (0..2).filter(|_| dice.percent(12)).map(|_| "").collect(),
-        stations: Vec::new(),
+        other_stations: Vec::new(),
     };
     for word in &mut picture.cq_words {
         *word = dice.word();
     }
     for _ in 0..1 + dice.below(7) {
-        let station = invent_station(dice, &picture);
-        let mut others = picture.stations.iter();
-        if others.all(|other| other.callsign != station.callsign) {
-            picture.stations.push(station);
+        let other_station = invent_station(dice, &picture);
+        let mut others = picture.other_stations.iter();
+        if others.all(|other| other.callsign != other_station.callsign) {
+            picture.other_stations.push(other_station);
         }
     }
     invent_settings(dice, &mut picture);
     picture
 }
 
-fn invent_station(dice: &mut Dice, picture: &Picture) -> Station {
+fn invent_station(dice: &mut Dice, picture: &Picture) -> OtherStation {
     let (own_callsign, _, own_country) = SHACKS[picture.shack];
     let countries = &world().countries;
     let country = match dice.below(100) {
@@ -532,7 +536,7 @@ fn invent_station(dice: &mut Dice, picture: &Picture) -> Station {
         5..14 => Past::Called,
         _ => Past::Nothing,
     };
-    Station {
+    OtherStation {
         callsign,
         grid,
         snr_db: dice.below(40) as i32 - 24,
@@ -546,7 +550,7 @@ fn invent_station(dice: &mut Dice, picture: &Picture) -> Station {
 
 fn invent_settings(dice: &mut Dice, picture: &mut Picture) {
     let mut settings = Vec::new();
-    let someone = dice.of(&picture.stations).callsign;
+    let someone = dice.of(&picture.other_stations).callsign;
     // A contest has neither.
     if matches!(picture.selection, Selection::Strategy(_)) {
         if dice.percent(30) {
@@ -664,7 +668,7 @@ impl Picture {
     }
 
     /// Whether the word of a CQ names somebody else than the shack.
-    fn names_somebody_else(&self, word: &str, sender: &Station) -> bool {
+    fn names_somebody_else(&self, word: &str, sender: &OtherStation) -> bool {
         let names = WORDS.iter().find(|(w, _)| *w == word);
         match names.expect("a word of the table").1 {
             Names::Continent(continent) => continent != self.own_continent(),
@@ -682,25 +686,25 @@ impl Picture {
         self.cq_words.contains(&word) || of_contest || has(&keys.cq_directives.included, word)
     }
 
-    /// The US state of a station: that sent in the period counts before that in the log.
-    fn state_of(&self, station: &Station) -> Option<&'static str> {
-        if !US.contains(&world().facts(&station.callsign).country.as_str()) {
+    /// The US state of an OtherStation: that sent in the period counts before that in the log.
+    fn state_of(&self, other_station: &OtherStation) -> Option<&'static str> {
+        if !US.contains(&world().facts(&other_station.callsign).country.as_str()) {
             return None;
         }
-        let sent = station.says.iter().find_map(|(says, _)| match says {
+        let sent = other_station.says.iter().find_map(|(says, _)| match says {
             Says::State(state) => Some(*state),
             _ => None,
         });
-        sent.or_else(|| station.logged.as_ref()?.state)
+        sent.or_else(|| other_station.logged.as_ref()?.state)
     }
 
-    /// Whether a station called the shack and waits: its last message that is no CQ is to the shack and
-    /// no 73.
-    fn waits(&self, station: &Station) -> bool {
+    /// Whether an OtherStation called the shack and waits: its last message that is no CQ is to the
+    /// shack and no 73.
+    fn waits(&self, other_station: &OtherStation) -> bool {
         let not_cq = |says: &&(Says, u64)| !matches!(says.0, Says::Cq(..));
-        let last = station.says.iter().filter(not_cq).max_by_key(|s| s.1);
+        let last = other_station.says.iter().filter(not_cq).max_by_key(|s| s.1);
         match last {
-            None => station.past == Past::Called,
+            None => other_station.past == Past::Called,
             Some((says, _)) => matches!(says, Says::ToShack(tail) if *tail != "73"),
         }
     }
@@ -711,23 +715,23 @@ impl Picture {
         self.contest().is_some_and(is_off)
     }
 
-    /// The class of the station of a row by the words of the picture, and why in a few; None for the
-    /// shack itself. `after`: once the QSOs after the list are in the log.
+    /// The class of the OtherStation of a row by the words of the picture, and why in a few; None
+    /// for the shack itself. `after`: once the QSOs after the list are in the log.
     fn class_of(&self, row: &Row, after: bool) -> Option<(RankingClass, &'static str)> {
-        let station = &self.stations[row.station];
+        let other_station = &self.other_stations[row.other_station];
         let (keys, _) = self.keys_and_colours();
-        if station.callsign == self.own_callsign() {
+        if other_station.callsign == self.own_callsign() {
             return None;
         }
-        if station.ignored {
+        if other_station.ignored {
             return Some((RankingClass::Ignored, "ignored"));
         }
         // He says at most one thing to the shack that is in the list.
-        if matches!(row.says, Says::ToShack(_)) && self.waits(station) {
+        if matches!(row.says, Says::ToShack(_)) && self.waits(other_station) {
             return Some((RankingClass::CallsUs, "waiting for an answer"));
         }
         if let Says::Cq(Some(word), _) = row.says {
-            if self.names_somebody_else(word, station) && !self.accepts(word) {
+            if self.names_somebody_else(word, other_station) && !self.accepts(word) {
                 return Some((RankingClass::NotSuitable, "calling somebody else"));
             }
         }
@@ -736,11 +740,11 @@ impl Picture {
             return Some((RankingClass::NotSuitable, why));
         }
         let minimum = keys.minimum_snr_db;
-        if minimum.is_some_and(|minimum| i64::from(station.snr_db) < minimum) {
+        if minimum.is_some_and(|minimum| i64::from(other_station.snr_db) < minimum) {
             return Some((RankingClass::NotSuitable, "too weak"));
         }
         match self.contest() {
-            Some(contest) if self.is_duplicate(&contest, station, row.grid(self)) => {
+            Some(contest) if self.is_duplicate(&contest, other_station, row.grid(self)) => {
                 return Some((RankingClass::Confirmed, "worked in the contest"));
             }
             Some(_) => {}
@@ -750,7 +754,7 @@ impl Picture {
                 None => {}
             },
         }
-        if station.past == Past::RetryPause {
+        if other_station.past == Past::RetryPause {
             return Some((RankingClass::Wait, "in his retry pause"));
         }
         Some(match row.says {
@@ -763,7 +767,8 @@ impl Picture {
         })
     }
 
-    /// Whether what the strategy looks for in a station is confirmed; None while any of it is new.
+    /// Whether what the strategy looks for in an OtherStation is confirmed; None while any of it is
+    /// new.
     fn worked(&self, row: &Row, after: bool) -> Option<bool> {
         let (keys, _) = self.keys_and_colours();
         let mut sought: Vec<_> = keys.order.iter().filter_map(|c| New::of(*c)).collect();
@@ -777,10 +782,10 @@ impl Picture {
         (!is_new).then(|| standings.iter().all(is(Standing::Confirmed)))
     }
 
-    /// What the log that counts for the selection says of this of a station; None while it is not known
-    /// what he is or on which band.
+    /// What the log that counts for the selection says of this of an OtherStation; None while it is
+    /// not known what he is or on which band.
     fn standing(&self, new: New, row: &Row, after: bool) -> Option<Standing> {
-        let of = &self.stations[row.station];
+        let of = &self.other_stations[row.other_station];
         let is_contest = self.contest().is_some();
         let (keys, _) = self.keys_and_colours();
         let today_alone = is_contest || is_today_alone(&keys);
@@ -835,8 +840,8 @@ impl Picture {
             return first_who(&|row| self.standing(new, row, after) == Some(Standing::New));
         }
         let (keys, _) = self.keys_and_colours();
-        let station = |row: &Row| &self.stations[row.station];
-        let facts = |row: &Row| world().facts(&station(row).callsign);
+        let other_station = |row: &Row| &self.other_stations[row.other_station];
+        let facts = |row: &Row| world().facts(&other_station(row).callsign);
         let farther_by = |km_more: f64| {
             let is_same_place = match (one.grid(self), other.grid(self)) {
                 (Some(one), Some(other)) => one == other,
@@ -855,7 +860,7 @@ impl Picture {
         match criterion {
             // No Most Wanted list is in use.
             C::MostWanted => Some(Order::Equal),
-            C::Snr => Some(station(other).snr_db.cmp(&station(one).snr_db)),
+            C::Snr => Some(other_station(other).snr_db.cmp(&other_station(one).snr_db)),
             C::Distance => farther_by(0.0),
             C::DistanceSteps500Km => farther_by(500.0),
             C::DistanceSteps3000Km => farther_by(3000.0),
@@ -872,15 +877,16 @@ impl Picture {
                 listed.any(|entry| match entry.kind {
                     st::DXCCEntityEntryKind::DxccEntity => entry.value == facts(row).country,
                     st::DXCCEntityEntryKind::Prefix => {
-                        station(row).callsign.starts_with(&entry.value)
+                        other_station(row).callsign.starts_with(&entry.value)
                     }
                 })
             }),
             C::States => {
                 let sends = |says: &(Says, u64)| matches!(says.0, Says::State(_));
-                let is_open = |row: &Row| row.is_earlier && station(row).says.iter().any(sends);
+                let is_open =
+                    |row: &Row| row.is_earlier && other_station(row).says.iter().any(sends);
                 let is_listed = |row: &Row| {
-                    let state = self.state_of(station(row));
+                    let state = self.state_of(other_station(row));
                     state.is_some_and(|state| has(&keys.states.included, state))
                 };
                 let is_told = !is_open(one) && !is_open(other);
@@ -896,11 +902,11 @@ impl Picture {
         let contest = self.contest();
         let counts = |band| contest.as_ref().is_some_and(|c| has(&c.bands, band));
         let mut worked = Vec::new();
-        for station in &self.stations {
-            let facts = world().facts(&station.callsign);
-            if let Some(l) = &station.logged {
+        for other_station in &self.other_stations {
+            let facts = world().facts(&other_station.callsign);
+            if let Some(l) = &other_station.logged {
                 worked.push(Worked {
-                    callsign: station.callsign.clone(),
+                    callsign: other_station.callsign.clone(),
                     facts,
                     band: l.band,
                     this_mode: l.this_mode,
@@ -910,29 +916,33 @@ impl Picture {
                     grid: l.grid,
                 });
             }
-            if after && station.logged_after {
+            if after && other_station.logged_after {
                 worked.push(Worked {
-                    callsign: station.callsign.clone(),
+                    callsign: other_station.callsign.clone(),
                     facts,
                     band: self.band.unwrap_or("80m"),
                     this_mode: true,
                     today: true,
                     confirmed: false,
                     contest: false,
-                    grid: Some(station.grid),
+                    grid: Some(other_station.grid),
                 });
             }
         }
         worked
     }
 
-    /// The QSO with a station that the contest counts.
-    fn counted<'a>(&self, contest: &st::Contest, station: &'a Station) -> Option<&'a Logged> {
+    /// The QSO with an OtherStation that the contest counts.
+    fn counted<'a>(
+        &self,
+        contest: &st::Contest,
+        other_station: &'a OtherStation,
+    ) -> Option<&'a Logged> {
         let counts = |l: &&Logged| l.contest && l.today && has(&contest.bands, l.band);
-        station.logged.as_ref().filter(counts)
+        other_station.logged.as_ref().filter(counts)
     }
 
-    fn is_duplicate(&self, contest: &st::Contest, of: &Station, grid: Option<&str>) -> bool {
+    fn is_duplicate(&self, contest: &st::Contest, of: &OtherStation, grid: Option<&str>) -> bool {
         let Some(counted) = self.counted(contest, of) else {
             return false;
         };
@@ -947,8 +957,8 @@ impl Picture {
         }
     }
 
-    /// Whether a QSO with a station of this grid square is a new Multiplier.
-    fn is_new_multiplier(&self, of: &Station, grid: Option<&str>) -> bool {
+    /// Whether a QSO with an OtherStation of this grid square is a new Multiplier.
+    fn is_new_multiplier(&self, of: &OtherStation, grid: Option<&str>) -> bool {
         let (Some(contest), Some(grid)) = (self.contest(), grid) else {
             return false;
         };
@@ -957,9 +967,9 @@ impl Picture {
             MultiplierRule::FieldPerBand => 2,
             MultiplierRule::GridPerBand => 4,
         };
-        let mut counted = self.stations.iter();
-        let is_counted = counted.any(|station| {
-            self.counted(&contest, station).is_some_and(|l| {
+        let mut counted = self.other_stations.iter();
+        let is_counted = counted.any(|other_station| {
+            self.counted(&contest, other_station).is_some_and(|l| {
                 let same = l.grid.is_some_and(|g| g[..length] == grid[..length]);
                 Some(l.band) == self.band && same
             })
@@ -967,10 +977,10 @@ impl Picture {
         !is_counted && !self.is_duplicate(&contest, of, Some(grid))
     }
 
-    /// The colour of a row whose station Auto may call and that neither goes to the shack nor names it:
-    /// that of the first class that is on and applies, by every QSO of the log. `after`: once the QSOs
-    /// after the list are in it.
-    fn colour(&self, of: &Station, grid: Option<&str>, after: bool) -> Option<String> {
+    /// The colour of a row whose OtherStation Auto may call and that neither goes to the shack nor
+    /// names it: that of the first class that is on and applies, by every QSO of the log. `after`:
+    /// once the QSOs after the list are in it.
+    fn colour(&self, of: &OtherStation, grid: Option<&str>, after: bool) -> Option<String> {
         let worked = self.worked_stations(after);
         let facts = world().facts(&of.callsign);
         let is_new = |is_same: &dyn Fn(&Worked) -> bool, on_band: bool| {
@@ -1014,7 +1024,7 @@ impl Picture {
     }
 }
 
-/// A QSO of the log, by what it says of the station.
+/// A QSO of the log, by what it says of the OtherStation.
 struct Worked {
     callsign: String,
     facts: &'static Facts,
@@ -1086,7 +1096,7 @@ struct Row {
     number: u32,
     /// Its message is of an earlier period than the list.
     is_earlier: bool,
-    station: usize,
+    other_station: usize,
     says: Says,
     text: String,
     class: Option<RankingClass>,
@@ -1103,7 +1113,7 @@ impl Row {
             self.says,
             Says::Cq(_, true) | Says::ToShack(GRID) | Says::ToAnother(GRID)
         );
-        has_grid.then(|| picture.stations[self.station].grid)
+        has_grid.then(|| picture.other_stations[self.other_station].grid)
     }
 
     fn may_be_called(&self) -> bool {
@@ -1133,7 +1143,7 @@ struct RankedPicture {
     /// Those of two periods ago.
     before: Vec<bp::DecodedMessage>,
     messages: Vec<bp::DecodedMessage>,
-    /// Of each message, by its number, its station and what it says.
+    /// Of each message, by its number, its OtherStation and what it says.
     said: Vec<(usize, Says)>,
 }
 
@@ -1167,7 +1177,7 @@ impl RankedPicture {
         } else {
             OperatingMode::Ft8
         };
-        let mut callsigns = picture.stations.iter().map(|s| s.callsign.as_str());
+        let mut callsigns = picture.other_stations.iter().map(|s| s.callsign.as_str());
         let uncallable = callsigns.find(|other| !callsign_callable(activity, callsign, other));
         assert_eq!(
             uncallable, None,
@@ -1187,7 +1197,7 @@ impl RankedPicture {
             continent: picture.continent.to(),
             miles: false,
         };
-        let station = rb::StationState {
+        let own_station = rb::StationState {
             auto: false,
             other: None,
             left: None,
@@ -1199,14 +1209,14 @@ impl RankedPicture {
             band: picture.band.map(String::from),
         };
         let contest_id = contest.as_ref().map(contest_id);
-        let logged = picture.stations.iter().filter_map(|station| {
-            let logged = station.logged.as_ref()?;
+        let logged = picture.other_stations.iter().filter_map(|other_station| {
+            let logged = other_station.logged.as_ref()?;
             let (date, time) = if logged.today {
                 (TODAY, "113000")
             } else {
                 (YESTERDAY, "120000")
             };
-            let mut record = rb::rec(&station.callsign, Some(logged.band), date, time);
+            let mut record = rb::rec(&other_station.callsign, Some(logged.band), date, time);
             if logged.this_mode == picture.ft4 {
                 record = record.ft4();
             }
@@ -1218,10 +1228,10 @@ impl RankedPicture {
             record.contest_id = contest_id.clone().filter(|_| logged.contest);
             Some(record)
         });
-        let mut b = rb::Bench::of(settings, station, logged.collect(), true);
-        for station in picture.stations.iter().filter(|s| s.ignored) {
+        let mut b = rb::Bench::of(settings, own_station, logged.collect(), true);
+        for other_station in picture.other_stations.iter().filter(|s| s.ignored) {
             let ignore = IgnoreCommand {
-                ignore_entry: station.callsign.clone(),
+                ignore_entry: other_station.callsign.clone(),
                 ignore: true,
             };
             let taken = b.ranking.ignore_command(ignore);
@@ -1231,11 +1241,11 @@ impl RankedPicture {
         b.period_start = T0 - 2 * rb::PERIOD_MS;
         let mut before = Vec::new();
         let mut said = Vec::new();
-        for (at, station) in picture.stations.iter().enumerate() {
-            if station.past != Past::Called {
+        for (at, other_station) in picture.other_stations.iter().enumerate() {
+            if other_station.past != Past::Called {
                 continue;
             }
-            let mut call = message(picture, station, Says::ToShack(GRID));
+            let mut call = message(picture, other_station, Says::ToShack(GRID));
             call.message_number = before.len() as u32;
             call.period_start_ms = b.period_start;
             b.give(call.clone().to());
@@ -1243,13 +1253,14 @@ impl RankedPicture {
             said.push((at, Says::ToShack(GRID)));
         }
         b.end_period();
-        let given_up = picture.stations.iter();
-        for station in given_up.filter(|station| station.past == Past::RetryPause) {
-            let callsign = station.callsign.clone();
-            b.station(StationAttribute::OtherCallsign, |s| {
+        let given_up = picture.other_stations.iter();
+        for other_station in given_up.filter(|other_station| other_station.past == Past::RetryPause)
+        {
+            let callsign = other_station.callsign.clone();
+            b.own_station(StationAttribute::OtherCallsign, |s| {
                 (s.other, s.left) = (Some(callsign.clone()), None);
             });
-            b.station(StationAttribute::OtherCallsign, |s| {
+            b.own_station(StationAttribute::OtherCallsign, |s| {
                 s.other = None;
                 s.left = Some(rk::qso::Leaving {
                     other_callsign: callsign,
@@ -1260,14 +1271,19 @@ impl RankedPicture {
 
         b.period_start = T0;
         let mut now = Vec::new();
-        for (at, station) in picture.stations.iter().enumerate() {
-            now.extend(station.says.iter().map(|(says, place)| (*place, at, *says)));
+        for (at, other_station) in picture.other_stations.iter().enumerate() {
+            now.extend(
+                other_station
+                    .says
+                    .iter()
+                    .map(|(says, place)| (*place, at, *says)),
+            );
         }
         now.sort_by_key(|(place, ..)| *place);
         said.extend(now.into_iter().map(|(_, at, says)| (at, says)));
         let mut messages = Vec::new();
         for (number, (at, says)) in said.iter().enumerate().skip(before.len()) {
-            let mut message = message(picture, &picture.stations[*at], *says);
+            let mut message = message(picture, &picture.other_stations[*at], *says);
             message.frequency_hz = 300.0 + 150.0 * number as f64;
             message.message_number = number as u32;
             message.period_start_ms = T0;
@@ -1285,15 +1301,19 @@ impl RankedPicture {
 
     /// The QSOs after the list come into the log; whether there is one.
     fn log_after(&mut self, picture: &Picture) -> bool {
-        let new: Vec<_> = picture.stations.iter().filter(|s| s.logged_after).collect();
-        for station in &new {
+        let new: Vec<_> = picture
+            .other_stations
+            .iter()
+            .filter(|s| s.logged_after)
+            .collect();
+        for other_station in &new {
             let band = picture.band.unwrap_or("80m");
-            let mut record = rb::rec(&station.callsign, Some(band), TODAY, "120000");
+            let mut record = rb::rec(&other_station.callsign, Some(band), TODAY, "120000");
             if picture.ft4 {
                 record = record.ft4();
             }
             self.b
-                .log(|log| log.records.push(record.grid(station.grid)));
+                .log(|log| log.records.push(record.grid(other_station.grid)));
         }
         !new.is_empty()
     }
@@ -1305,11 +1325,11 @@ impl RankedPicture {
             let number = own.decoded_message.message_number;
             let mut by_themselves = out.band_activity_messages.iter();
             let last = by_themselves.rfind(|m| m.decoded_message.message_number == number);
-            let (station, says) = self.said[number as usize];
+            let (other_station, says) = self.said[number as usize];
             Row {
                 number,
                 is_earlier: (number as usize) < self.before.len(),
-                station,
+                other_station,
                 says,
                 text: own.decoded_message.content.clone(),
                 class: own.ranking_class,
@@ -1333,7 +1353,7 @@ fn contest_id(contest: &st::Contest) -> String {
     id.unwrap_or(&contest.id).clone()
 }
 
-fn message(picture: &Picture, of: &Station, says: Says) -> bp::DecodedMessage {
+fn message(picture: &Picture, of: &OtherStation, says: Says) -> bp::DecodedMessage {
     let tail = |tail| if tail == GRID { of.grid } else { tail };
     let mut message = match says {
         Says::Cq(word, has_grid) => {
@@ -1389,7 +1409,7 @@ impl Play<'_> {
     fn judge_rows(&mut self, rows: &[Row], after: bool) -> Holds {
         let own = self.picture.own_callsign();
         for row in rows {
-            let station = &self.picture.stations[row.station];
+            let other_station = &self.picture.other_stations[row.other_station];
             let when = if after { " once the QSO is logged" } else { "" };
             let seen = || format!("{row}{when}");
             let expected = self.picture.class_of(row, after);
@@ -1414,11 +1434,13 @@ impl Play<'_> {
             let is_right = row.grey == is_pale && (is_explained || !is_pale);
             hold(is_right, PALE, seen)?;
 
-            if matches!(row.says, Says::ToShack(_)) || station.callsign == own {
+            if matches!(row.says, Says::ToShack(_)) || other_station.callsign == own {
                 continue;
             }
             let expected = match row.may_be_called() {
-                true => self.picture.colour(station, row.grid(self.picture), after),
+                true => self
+                    .picture
+                    .colour(other_station, row.grid(self.picture), after),
                 false => None,
             };
             hold(row.colour == expected, COLOUR, || {
@@ -1435,7 +1457,7 @@ impl Play<'_> {
         if let Says::ToShack(_) = row.says {
             self.saw(format!("a message to the shack of one {why}"));
         } else {
-            self.saw(format!("a station {why}"));
+            self.saw(format!("an OtherStation {why}"));
         }
         let Says::Cq(Some(word), has_grid) = row.says else {
             return;
@@ -1448,8 +1470,8 @@ impl Play<'_> {
         if plain.is_none_or(|(class, _)| class != RankingClass::CallsCQ) {
             return;
         }
-        let station = &self.picture.stations[row.station];
-        let names_somebody_else = self.picture.names_somebody_else(word, station);
+        let other_station = &self.picture.other_stations[row.other_station];
+        let names_somebody_else = self.picture.names_somebody_else(word, other_station);
         let kind = match (names_somebody_else, self.picture.accepts(word)) {
             (true, true) => "a word accepted though it names somebody else",
             (true, false) => "a word that names somebody else",
@@ -1460,16 +1482,17 @@ impl Play<'_> {
 
     fn judge_callers(&mut self, rows: &[Row]) -> Holds {
         let picture = self.picture;
-        let stations = picture.stations.iter();
-        let callers: Vec<&Station> = stations.filter(|s| picture.waits(s)).collect();
-        for station in &callers {
+        let other_stations = picture.other_stations.iter();
+        let callers: Vec<&OtherStation> = other_stations.filter(|s| picture.waits(s)).collect();
+        for other_station in &callers {
             let is_his = |row: &&Row| {
-                let is_him = picture.stations[row.station].callsign == station.callsign;
+                let is_him =
+                    picture.other_stations[row.other_station].callsign == other_station.callsign;
                 is_him && matches!(row.says, Says::ToShack(_))
             };
             let times = rows.iter().filter(is_his).count();
             hold(times == 1, CALLERS, || {
-                let callsign = &station.callsign;
+                let callsign = &other_station.callsign;
                 format!("{callsign} stands in it {times} times:{}", listed(rows))
             })?;
         }
@@ -1560,7 +1583,7 @@ thread_local! {
     static RUNNING: RefCell<Option<(usize, Rc<RealSettings>)>> = const { RefCell::new(None) };
 }
 
-/// The messages on which Auto calls a station when it gets the list of the picture.
+/// The messages on which Auto calls an OtherStation when it gets the list of the picture.
 fn called_by_auto(picture: &Picture, ranked: &RankedPicture) -> Vec<String> {
     let (callsign, grid_locator, _) = SHACKS[picture.shack];
     let running = RUNNING.with_borrow_mut(|running| {
@@ -1654,7 +1677,7 @@ impl Setting {
 }
 
 fn country_kind(country: &str) -> String {
-    format!("a station of {country}")
+    format!("an OtherStation of {country}")
 }
 
 fn word_kind(word: &str) -> String {
@@ -1672,27 +1695,32 @@ impl Play<'_> {
         let picture = self.picture;
         self.saw(continent_kind(picture.own_continent()));
         self.saw(selection_name(picture));
-        for station in &picture.stations {
-            self.saw(country_kind(&world().facts(&station.callsign).country));
+        for other_station in &picture.other_stations {
+            self.saw(country_kind(
+                &world().facts(&other_station.callsign).country,
+            ));
             self.saw(
-                ANY_SIGNAL[match station.snr_db {
+                ANY_SIGNAL[match other_station.snr_db {
                     ..-15 => 0,
                     -15..0 => 1,
                     _ => 2,
                 }],
             );
-            if station.logged.is_some() {
-                self.saw("a station in the log");
+            if other_station.logged.is_some() {
+                self.saw("an OtherStation in the log");
             }
-            for (says, place) in &station.says {
+            for (says, place) in &other_station.says {
                 match says {
                     Says::Cq(Some(word), _) => self.saw(word_kind(word)),
                     Says::Cq(None, _) => self.saw("a CQ without a word"),
                     Says::ToShack(tail) => self.saw(format!("a call to the shack: {tail}")),
-                    Says::ToAnother(tail) => self.saw(format!("to another station: {tail}")),
+                    Says::ToAnother(tail) => self.saw(format!("to another OtherStation: {tail}")),
                     Says::State(_) => {
                         let prefers = |s: &Setting| matches!(s, Setting::PrefersState(_));
-                        let cq = station.says.iter().find(|(s, _)| matches!(s, Says::Cq(..)));
+                        let cq = other_station
+                            .says
+                            .iter()
+                            .find(|(s, _)| matches!(s, Says::Cq(..)));
                         if let (true, Some((_, cq))) = (picture.settings.iter().any(prefers), cq) {
                             let order = if place > cq { "after" } else { "before" };
                             self.saw(format!("his US state {order} his CQ, one preferred"));
@@ -1711,7 +1739,7 @@ fn kinds() -> BTreeSet<String> {
     kinds.extend(WORDS.map(|(word, _)| word_kind(word)));
     for tail in TAILS {
         kinds.insert(format!("a call to the shack: {tail}"));
-        kinds.insert(format!("to another station: {tail}"));
+        kinds.insert(format!("to another OtherStation: {tail}"));
     }
     kinds.extend(
         st::builtin_operating_strategies()
@@ -1722,7 +1750,7 @@ fn kinds() -> BTreeSet<String> {
     kinds.extend(ANY_SIGNAL.map(String::from));
     let others = [
         "a CQ without a word",
-        "a station in the log",
+        "an OtherStation in the log",
         "his US state before his CQ, one preferred",
         "his US state after his CQ, one preferred",
         "a QSO logged after the list",
@@ -1741,7 +1769,7 @@ fn kinds() -> BTreeSet<String> {
         "two of one class in order by who was decoded first",
     ];
     kinds.extend(others.map(String::from));
-    let stations = [
+    let other_stations = [
         "the shack's own",
         "ignored",
         "calling somebody else",
@@ -1755,7 +1783,7 @@ fn kinds() -> BTreeSet<String> {
         "about to be free",
         "in a QSO",
     ];
-    kinds.extend(stations.map(|why| format!("a station {why}")));
+    kinds.extend(other_stations.map(|why| format!("an OtherStation {why}")));
     // Every criterion of a shipped selection and of what the operator can prefer; no Most Wanted list
     // is in use.
     use QSOValueCriterion::{CqDirectives, DxccEntities, MostWanted, Region, States};
@@ -1780,7 +1808,7 @@ fn selection_name(picture: &Picture) -> String {
 // ---------------------------------------------------------------------------------------------
 // A picture cut down.
 
-/// The picture without each thing that can be left out alone, the stations first.
+/// The picture without each thing that can be left out alone, the OtherStations first.
 fn with_less(picture: &Picture) -> Vec<Picture> {
     let mut all = Vec::new();
     let mut without = |leave_out: &dyn Fn(&mut Picture)| {
@@ -1790,9 +1818,9 @@ fn with_less(picture: &Picture) -> Vec<Picture> {
             all.push(less);
         }
     };
-    if picture.stations.len() > 1 {
-        for at in 0..picture.stations.len() {
-            without(&|p| drop(p.stations.remove(at)));
+    if picture.other_stations.len() > 1 {
+        for at in 0..picture.other_stations.len() {
+            without(&|p| drop(p.other_stations.remove(at)));
         }
     }
     for at in 0..picture.settings.len() {
@@ -1811,23 +1839,23 @@ fn with_less(picture: &Picture) -> Vec<Picture> {
     if matches!(picture.selection, Selection::Strategy(_)) {
         without(&|p| p.selection = Selection::Strategy(0));
     }
-    for (at, station) in picture.stations.iter().enumerate() {
-        if station.says.len() > 1 {
-            for one in 0..station.says.len() {
-                without(&|p| _ = p.stations[at].says.remove(one));
+    for (at, other_station) in picture.other_stations.iter().enumerate() {
+        if other_station.says.len() > 1 {
+            for one in 0..other_station.says.len() {
+                without(&|p| _ = p.other_stations[at].says.remove(one));
             }
         }
-        for one in 0..station.says.len() {
+        for one in 0..other_station.says.len() {
             without(&|p| {
-                if let Says::Cq(word, _) = &mut p.stations[at].says[one].0 {
+                if let Says::Cq(word, _) = &mut p.other_stations[at].says[one].0 {
                     *word = None;
                 }
             });
         }
-        without(&|p| p.stations[at].logged = None);
-        without(&|p| p.stations[at].logged_after = false);
-        without(&|p| p.stations[at].ignored = false);
-        without(&|p| p.stations[at].past = Past::Nothing);
+        without(&|p| p.other_stations[at].logged = None);
+        without(&|p| p.other_stations[at].logged_after = false);
+        without(&|p| p.other_stations[at].ignored = false);
+        without(&|p| p.other_stations[at].past = Past::Nothing);
     }
     all
 }
@@ -1888,17 +1916,17 @@ impl fmt::Display for Picture {
             writeln!(f, "  the shack accepts the CQ words {:?}", self.cq_words)?;
         }
         let mut said = Vec::new();
-        for station in &self.stations {
-            let facts = world().facts(&station.callsign);
+        for other_station in &self.other_stations {
+            let facts = world().facts(&other_station.callsign);
             write!(
                 f,
                 "  {}: {}, {}, at {} dB",
-                station.callsign,
+                other_station.callsign,
                 facts.country,
                 code(facts.continent),
-                station.snr_db
+                other_station.snr_db
             )?;
-            if let Some(l) = &station.logged {
+            if let Some(l) = &other_station.logged {
                 let when = if l.today { "today" } else { "yesterday" };
                 let mode = if l.this_mode { "this" } else { "the other" };
                 let confirmed = if l.confirmed { ", confirmed" } else { "" };
@@ -1914,21 +1942,24 @@ impl fmt::Display for Picture {
                 }
             }
             for (holds, text) in [
-                (station.ignored, "; ignored"),
-                (station.past == Past::RetryPause, "; in his retry pause"),
+                (other_station.ignored, "; ignored"),
                 (
-                    station.past == Past::Called,
+                    other_station.past == Past::RetryPause,
+                    "; in his retry pause",
+                ),
+                (
+                    other_station.past == Past::Called,
                     "; called the shack two periods ago",
                 ),
-                (station.logged_after, "; logged after the list"),
+                (other_station.logged_after, "; logged after the list"),
             ] {
                 if holds {
                     write!(f, "{text}")?;
                 }
             }
             writeln!(f)?;
-            let texts = station.says.iter();
-            said.extend(texts.map(|(s, place)| (*place, message(self, station, *s).content)));
+            let texts = other_station.says.iter();
+            said.extend(texts.map(|(s, place)| (*place, message(self, other_station, *s).content)));
         }
         said.sort();
         for (_, text) in said {

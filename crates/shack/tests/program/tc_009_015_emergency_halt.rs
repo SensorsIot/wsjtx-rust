@@ -1,9 +1,9 @@
 //! TC-009-015 'An emergency halt from each cause' ('CL-008-20'), on the assembled program.
 //!
-//! One station is the IC-7300 stand-in over CAT. The runs with more than one station use the
+//! One OwnStation is the IC-7300 stand-in over CAT. The runs with more than one OwnStation use the
 //! stand-in FlexRadio at FlexSessionSeam with two slices or more ('flex-waits').
 //!
-//! What the runs observe: each station's emergency_halt_cause, on_air, tune_on, auto_on and
+//! What the runs observe: each OwnStation's emergency_halt_cause, on_air, tune_on, auto_on and
 //! off_reason as its StationUI shows them; the key and the release at Hamlib.
 
 use std::sync::mpsc::Receiver;
@@ -26,7 +26,7 @@ use crate::common::program::{
 };
 use crate::common::TestFolder;
 
-/// The program with its stations active.
+/// The program with its OwnStations active.
 fn active(folder: &TestFolder, radio: RadioSetup) -> TestProgram {
     TestProgram::start_active(&Start::in_folder(folder, radio))
 }
@@ -40,11 +40,13 @@ fn operator_halts(program: &TestProgram) -> usize {
     from
 }
 
-/// Every station of the shack shows the cause.
+/// Every OwnStation of the shack shows the cause.
 #[track_caller]
 pub fn every_station_shows(program: &TestProgram, cause: HaltCause) {
-    program.run_until("the cause at every station", |p| {
-        p.stations().iter().all(|&l| p.halt_cause(l) == Some(cause))
+    program.run_until("the cause at every OwnStation", |p| {
+        p.own_stations()
+            .iter()
+            .all(|&l| p.halt_cause(l) == Some(cause))
     });
 }
 
@@ -71,12 +73,12 @@ fn nothing_keyed_from(program: &TestProgram, from: usize) {
     assert!(!program.keyed());
 }
 
-/// No station shows a cause over two periods.
+/// No OwnStation shows a cause over two periods.
 #[track_caller]
 fn no_cause_anywhere(program: &TestProgram) {
     for _ in 0..2 * PERIOD_MS / 500 {
         program.run(500);
-        for letter in program.stations() {
+        for letter in program.own_stations() {
             assert_eq!(program.halt_cause(letter), None, "no cause at {letter:?}");
         }
     }
@@ -92,9 +94,9 @@ fn auto_off_by_halt(program: &TestProgram, letter: StationLetter) {
     );
 }
 
-// --- occasion operatorAsked, by the station's state at the halt.
+// --- occasion operatorAsked, by the OwnStation's state at the halt.
 
-// A station waiting for a slice must take the halt before it can start to transmit.
+// An OwnStation waiting for a slice must take the halt before it can start to transmit.
 // Proves: TC-009-015
 #[test]
 fn a_station_in_startup_takes_the_halt_at_once() {
@@ -102,7 +104,7 @@ fn a_station_in_startup_takes_the_halt_at_once() {
     let start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
     let program = TestProgram::start(&start);
     program.wait_in_service();
-    program.run_until("station A there", |p| p.stations().contains(&A));
+    program.run_until("OwnStation A there", |p| p.own_stations().contains(&A));
     assert!(!program.slice_live(A), "no radio named: in startup");
     let from = operator_halts(&program);
     every_station_shows(&program, HaltCause::OperatorAsked);
@@ -110,7 +112,7 @@ fn a_station_in_startup_takes_the_halt_at_once() {
     assert!(!program.slice_live(A), "it stays in startup");
 }
 
-// The operator must see the cause even at a station that was only listening.
+// The operator must see the cause even at an OwnStation that was only listening.
 // Proves: TC-009-015
 #[test]
 fn a_station_in_receive_stays_there_with_the_cause() {
@@ -161,7 +163,7 @@ pub fn difference_kept(program: &TestProgram, at: &str) {
     });
 }
 
-// A mode the radio will not restore must halt every station before it sends the wrong signal.
+// A mode the radio will not restore must halt every OwnStation before it sends the wrong signal.
 // Proves: TC-009-015
 #[test]
 fn a_radio_mode_the_twin_cannot_set_back_halts_every_station() {
@@ -175,11 +177,11 @@ fn a_radio_mode_the_twin_cannot_set_back_halts_every_station() {
     nothing_keyed_from(&program, from);
 }
 
-// A dial the radio refuses must halt the shack before a station transmits on the wrong band.
+// A dial the radio refuses must halt the shack before an OwnStation transmits on the wrong band.
 // Proves: TC-009-015
 #[test]
 fn a_new_dial_the_radio_does_not_take_halts_every_station() {
-    // A ChooseBand is refused while the QSO is active ('CL-008-11'): the station is in receive.
+    // A ChooseBand is refused while the QSO is active ('CL-008-11'): the OwnStation is in receive.
     let folder = TestFolder::new();
     let program = active(&folder, RadioSetup::Cat);
     program.cat.set(|c| {
@@ -233,7 +235,7 @@ fn a_radio_mode_another_program_holds_halts_every_station() {
     nothing_keyed_from(&program, from);
 }
 
-// An unconfirmed key must halt all stations because they share the transmitter.
+// An unconfirmed key must halt all OwnStations because they share the transmitter.
 // Proves: TC-009-015
 #[test]
 fn a_key_the_radio_refuses_halts_every_station() {
@@ -264,7 +266,7 @@ fn a_difference_the_twin_sets_back_is_no_cause() {
     no_cause_anywhere(&program);
 }
 
-// A missing slice alone must not halt the other stations.
+// A missing slice alone must not halt the other OwnStations.
 // Proves: TC-009-015
 #[test]
 fn a_slice_gone_is_no_cause() {
@@ -290,9 +292,9 @@ fn a_missing_link_that_does_not_close_is_no_cause() {
     assert!(!program.keyed());
 }
 
-// --- A station in startup while the shack is in service: its slice was closed outside.
+// --- An OwnStation in startup while the shack is in service: its slice was closed outside.
 
-// A fault on another slice must reach a waiting station while allowing a fresh manual Tune.
+// A fault on another slice must reach a waiting OwnStation while allowing a fresh manual Tune.
 // Proves: TC-009-015
 #[test]
 fn a_cause_at_another_slice_halts_a_station_in_startup_and_then_its_tune_is_taken() {
@@ -308,7 +310,7 @@ fn a_cause_at_another_slice_halts_a_station_in_startup_and_then_its_tune_is_take
     });
 }
 
-/// Station B in startup (its slice closed outside) is halted by a cause at A's slice
+/// OwnStation B in startup (its slice closed outside) is halted by a cause at A's slice
 /// (radioDiffers: A's slice stays at its dial when A's band is chosen), and then attached again.
 fn halted_in_startup_then_attached() -> (TestFolder, TestProgram) {
     let folder = TestFolder::new();
@@ -348,7 +350,7 @@ fn the_operators_halt_in_the_shacks_startup_switches_auto_off() {
     start.hold_at_start = vec![ShackThread::Log];
     let program = TestProgram::start(&start);
     program.name_radio();
-    program.run_until("A there", |p| p.stations().contains(&A));
+    program.run_until("A there", |p| p.own_stations().contains(&A));
     assert!(taken(&program.set_auto(A, true)));
     program.run_until("Auto on", |p| p.auto_on(A));
     let from = operator_halts(&program);
@@ -360,21 +362,21 @@ fn the_operators_halt_in_the_shacks_startup_switches_auto_off() {
     assert!(!program.auto_on(A));
 }
 
-// --- An act that waits when the halt comes: the station's thread is held while both are given.
+// --- An act that waits when the halt comes: the OwnStation's thread is held while both are given.
 
-/// The act is given while station A's thread is held, then the operator's halt; then the thread
+/// The act is given while OwnStation A's thread is held, then the operator's halt; then the thread
 /// goes on. Returns the act's answer.
 fn act_waiting_at_halt(program: &TestProgram, act: StationAct) -> (ActAnswer, usize) {
-    program.pace.hold(ShackThread::Station(A));
-    program.pace.wait_held(ShackThread::Station(A));
-    let answered: Receiver<ActAnswer> = program.act_later(UiAct::Station(A, act));
+    program.pace.hold(ShackThread::OwnStation(A));
+    program.pace.wait_held(ShackThread::OwnStation(A));
+    let answered: Receiver<ActAnswer> = program.act_later(UiAct::OwnStation(A, act));
     let from = program.record.len();
     let halt = program.act_later(UiAct::Shack(wsjt_rust_ui::ShackAct::EmergencyHaltRequest(
         EmergencyHaltRequest,
     )));
     assert_eq!(wait_answer(program, &halt), ActAnswer::Given);
     program.run(500);
-    program.pace.release(ShackThread::Station(A));
+    program.pace.release(ShackThread::OwnStation(A));
     (wait_answer(program, &answered), from)
 }
 
@@ -454,9 +456,9 @@ fn an_act_given_after_the_halt_stands_and_is_carried_out() {
     });
 }
 
-// --- More than one station: the stand-in FlexRadio.
+// --- More than one OwnStation: the stand-in FlexRadio.
 
-// The operator must be able to stop the shared transmitter from any station.
+// The operator must be able to stop the shared transmitter from any OwnStation.
 // Proves: TC-009-015
 #[test]
 fn a_halt_asked_in_one_stations_ui_halts_every_station() {
@@ -471,7 +473,7 @@ fn a_halt_asked_in_one_stations_ui_halts_every_station() {
     nothing_keyed_from(&program, from);
 }
 
-// A newly added station must accept a fresh Tune without inheriting an earlier halt.
+// A newly added OwnStation must accept a fresh Tune without inheriting an earlier halt.
 // Proves: TC-009-015
 #[test]
 fn a_station_added_after_the_halt_shows_no_cause_and_its_tune_reaches_the_transmitter() {
@@ -479,7 +481,7 @@ fn a_station_added_after_the_halt_shows_no_cause_and_its_tune_reaches_the_transm
     let program = active(&folder, RadioSetup::Flex(2));
     operator_halts(&program);
     every_station_shows(&program, HaltCause::OperatorAsked);
-    // A radio that offers more slices adds stations C and D ('CL-005-09').
+    // A radio that offers more slices adds OwnStations C and D ('CL-005-09').
     program.flex.becomes(4);
     program.name_radio_as(RadioSetup::Flex(4));
     program.wait_stations_active_of(RadioSetup::Flex(4));
@@ -507,7 +509,7 @@ fn a_halt_while_the_shack_closes_halts_nothing_more() {
         EmergencyHaltRequest,
     )));
     program.run(500);
-    assert_eq!(program.halt_cause(A), None, "no station given a halt");
+    assert_eq!(program.halt_cause(A), None, "no OwnStation given a halt");
     drop(halt);
     program.run_to_end();
 }

@@ -1,4 +1,4 @@
-//! TC-005-013: the radio gets the dial of its station's band before the slice is live
+//! TC-005-013: the radio gets the dial of its OwnStation's band before the slice is live
 //! ('CL-005-15').
 
 mod common;
@@ -11,7 +11,7 @@ use common::{
 use wsjt_rust_radiocontroller::FlexCommand;
 use wsjt_rust_settings::OperatingMode::{Ft4, Ft8};
 
-/// Runs until the station's slice becomes live, and stops there.
+/// Runs until the OwnStation's slice becomes live, and stops there.
 #[track_caller]
 fn until_live(w: &mut World, mark: usize) {
     w.until("a slice that is live", 10_000, |w| {
@@ -24,7 +24,7 @@ fn until_live(w: &mut World, mark: usize) {
     assert!(w.slice(A).slice_live);
 }
 
-/// Runs until the station's slice becomes live on a link begun since the mark, and stops there.
+/// Runs until the OwnStation's slice becomes live on a link begun since the mark, and stops there.
 #[track_caller]
 fn until_live_on_a_new_link(w: &mut World, mark: usize) {
     w.until("a slice that is live on the new link", 10_000, |w| {
@@ -54,8 +54,8 @@ fn keys(w: &World, mark: usize) -> usize {
     w.flex_count(mark, |c| *c == FlexCommand::Key) + w.count(mark, X::Key)
 }
 
-// A FlexRadio station must start on its own dial so it cannot receive the wrong band as its
-// own.
+// An OwnStation on a FlexRadio must start on its own dial so it cannot receive the wrong band as
+// its own.
 // Proves: TC-005-013
 #[test]
 fn a_flex_radio_has_the_wanted_dial_before_its_slice_is_live() {
@@ -70,7 +70,7 @@ fn a_flex_radio_has_the_wanted_dial_before_its_slice_is_live() {
     assert_eq!(keys(&w, mark), 0);
 }
 
-// CAT must restore the station dial before startup finishes so the first caller is on the
+// CAT must restore the dial of the OwnStation before startup finishes so the first caller is on the
 // right band.
 // Proves: TC-005-013
 #[test]
@@ -88,7 +88,7 @@ fn a_radio_over_cat_has_the_wanted_dial_before_its_slice_is_live() {
     assert_eq!(keys(&w, mark), 0);
 }
 
-// A missed dial reading must keep the station waiting until its frequency is known.
+// A missed dial reading must keep the OwnStation waiting until its frequency is known.
 // Proves: TC-005-013
 #[test]
 fn a_slice_is_not_live_before_a_first_poll_with_a_failed_dial_reading_has_ended() {
@@ -114,7 +114,7 @@ fn a_slice_is_not_live_before_a_first_poll_with_a_failed_dial_reading_has_ended(
     assert_eq!(w.count(mark, X::Open), 2, "a search, one attempt");
 }
 
-// Reconnecting must apply an edited frequency so the station does not return to a deleted
+// Reconnecting must apply an edited frequency so the OwnStation does not return to a deleted
 // channel.
 // Proves: TC-005-013
 #[test]
@@ -143,8 +143,8 @@ fn a_change_of_the_radio_settings_gives_the_edited_dial() {
     }
 }
 
-/// The RadioSettings change while the radio itself stands on another band: the station's band and
-/// desired DialFrequency stay as they were, and the radio has that dial when its slice is live.
+/// The RadioSettings change while the radio itself stands on another band: the OwnStation's band
+/// and desired DialFrequency stay as they were, and the radio has that dial when its slice is live.
 #[track_caller]
 fn keeps_its_dial_at_a_change_of_the_radio_settings(w: &mut World, band: &str, dial_hz: f64) {
     let mark = w.mark();
@@ -172,7 +172,7 @@ fn a_change_of_the_radio_settings_keeps_the_frequency_chosen() {
     }
 }
 
-// Adding a preferred channel must leave an explicit choice alone so the station stays with
+// Adding a preferred channel must leave an explicit choice alone so the OwnStation stays with
 // its callers.
 // Proves: TC-005-013
 #[test]
@@ -190,7 +190,7 @@ fn a_preferred_frequency_added_by_an_edit_does_not_move_the_station() {
     }
 }
 
-// A mode without a frequency on this band must leave the dial alone so the station stays on
+// A mode without a frequency on this band must leave the dial alone so the OwnStation stays on
 // the band.
 // Proves: TC-005-013
 #[test]

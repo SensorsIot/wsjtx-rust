@@ -78,7 +78,7 @@ fn a_break_in_the_program_and_one_windows_reports_each_stand_in_the_journal_once
         );
         assert!(
             told.starts_with(" A ") && told.contains(words),
-            "a break of station A, {words}: {line}"
+            "a break of OwnStation A, {words}: {line}"
         );
     }
 }

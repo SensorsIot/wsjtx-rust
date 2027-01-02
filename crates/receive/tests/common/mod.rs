@@ -141,7 +141,7 @@ pub fn no_qso() -> APrioriContext {
     }
 }
 
-/// The a-priori context of a QSO with this station.
+/// The a-priori context of a QSO with this OtherStation.
 pub fn qso_with(callsign: &str, grid: Option<&str>, step: u8) -> APrioriContext {
     APrioriContext {
         other_callsign: Some(callsign.into()),
@@ -152,7 +152,7 @@ pub fn qso_with(callsign: &str, grid: Option<&str>, step: u8) -> APrioriContext 
 }
 
 /// The TestFake of every neighbour: RadioController's slice twin, ShackTime, Settings, the
-/// station, the QSO, the band picture, the waterfall and the PC's passed time, on one World.
+/// OwnStation, the QSO, the band picture, the waterfall and the PC's passed time, on one World.
 #[derive(Clone)]
 pub struct Neighbours(pub Rc<RefCell<World>>);
 
@@ -423,7 +423,7 @@ impl Bench {
             slice_audio: Box::new(neighbours.clone()),
             shack_time: Box::new(neighbours.clone()),
             settings: Box::new(neighbours.clone()),
-            station: Box::new(neighbours.clone()),
+            own_station: Box::new(neighbours.clone()),
             qso: Box::new(neighbours.clone()),
             band_picture: Box::new(neighbours.clone()),
             waterfall: Box::new(neighbours.clone()),
@@ -650,8 +650,8 @@ impl Bench {
     }
 }
 
-/// The stations of a test that needs any: each calls CQ, loud and 250 Hz above the one before.
-const STATIONS: [(&str, &str); 8] = [
+/// The OtherStations of a test that needs any: each calls CQ, loud and 250 Hz above the one before.
+const OTHER_STATIONS: [(&str, &str); 8] = [
     ("DL1ABC", "JO62"),
     ("F5XYZ", "JN18"),
     ("G3ABC", "IO91"),
@@ -662,13 +662,13 @@ const STATIONS: [(&str, &str); 8] = [
     ("EA4XYZ", "IN80"),
 ];
 
-/// The CQ of station n, at 500 Hz and 250 Hz more for each n.
+/// The CQ of OtherStation n, at 500 Hz and 250 Hz more for each n.
 pub fn cq(n: usize) -> signal::Signal {
-    let (callsign, grid) = STATIONS[n];
+    let (callsign, grid) = OTHER_STATIONS[n];
     signal::signal(&format!("CQ {callsign} {grid}"), 500.0 + 250.0 * n as f64)
 }
 
-/// The CQs of the first n stations.
+/// The CQs of the first n OtherStations.
 pub fn cqs(n: usize) -> Vec<signal::Signal> {
     (0..n).map(cq).collect()
 }

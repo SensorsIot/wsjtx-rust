@@ -1,8 +1,8 @@
 //! What must hold at the radio and its sound after every step of a course.
 //!
 //! The Judge sees only the TestFakes of the radio and of the PC's AudioEndpoints, and is told the
-//! operator's acts and the HaltCauseSeen that reached the station. It reads no part of the product.
-//! The times it allows are the radio controller's own constants.
+//! operator's acts and the HaltCauseSeen that reached the OwnStation. It reads no part of the
+//! product. The times it allows are the radio controller's own constants.
 
 use wsjt_rust_radiocontroller::{
     keying_limits, level_finding, link_times, output_limits, ExchangeFailure, HamlibAnswer,
@@ -132,7 +132,7 @@ impl Judge {
     }
 
     // -----------------------------------------------------------------------------------------
-    // What the operator does and what halts the station, once what came before it is looked at.
+    // What the operator does and what halts the OwnStation, once what came before it is looked at.
 
     fn cuts(&mut self, by: &'static str) {
         self.cut = Some(by);
@@ -157,7 +157,7 @@ impl Judge {
         self.auto_on = false;
     }
 
-    /// The operator starts something: a CQ, a click on a station, or Auto where `auto`.
+    /// The operator starts something: a CQ, a click on an OtherStation, or Auto where `auto`.
     pub fn message_started(&mut self, w: &World, auto: bool) {
         self.look(w);
         self.ended = None;
@@ -186,7 +186,7 @@ impl Judge {
         self.auto_on = false;
     }
 
-    /// A message on the air goes on to its end. Auto goes on with another station.
+    /// A message on the air goes on to its end. Auto goes on with another OtherStation.
     pub fn halt_qso(&mut self, w: &World) {
         self.look(w);
         if !self.auto_on && !self.tune_asked && self.ended.is_none() {

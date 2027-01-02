@@ -2,10 +2,10 @@
 
 mod log;
 mod no_flex_radio;
+mod own_station;
 mod radio;
 mod shack;
 mod shared;
-mod station;
 mod uis;
 
 #[cfg(test)]
@@ -82,7 +82,7 @@ pub struct ProgramSeams {
     pub passed_time: Arc<dyn PassedTimeSeam>,
     /// The pace of the threads; in the product OperatingSystemThreadPace.
     pub thread_pace: Arc<dyn ThreadPaceSeam>,
-    /// The pace of the decoder of every station; in the product OperatingSystemDecoderPace.
+    /// The pace of the decoder of every OwnStation; in the product OperatingSystemDecoderPace.
     pub decoder_pace: Arc<dyn DecoderPaceSeam>,
     /// The one shack that holds the PC; in the product OperatingSystemOtherShack. Made once, as are
     /// the next three: every run of the shack has the same (PcSeams).
@@ -116,12 +116,12 @@ pub struct ProgramSeams {
     /// The audio to the radio, written in the format the AudioEndpoint opened with
     /// (AudioOutputStream::write); in the product WindowsAudio.
     pub audio_output: Filler<dyn AudioOutputSeam>,
-    /// The spots of PSK Reporter, one for each station; in the product a PSKSpotLink, which resolves
-    /// the name of the broker itself.
+    /// The spots of PSK Reporter, one for each OwnStation; in the product a PSKSpotLink, which
+    /// resolves the name of the broker itself.
     pub psk_spots: Filler<dyn PskSpotsSeam>,
     /// The address of PSK Reporter's collector; in the product OperatingSystemNameResolution.
     pub name_resolution: Arc<dyn NameResolutionSeam>,
-    /// The Fox verifier, one for each station; in the product a FoxVerificationLink.
+    /// The Fox verifier, one for each OwnStation; in the product a FoxVerificationLink.
     pub fox_verification: Filler<dyn FoxVerificationSeam>,
     /// The UDPTargets; in the product OperatingSystemUdp.
     pub udp: Filler<dyn UdpSeam>,
@@ -198,7 +198,7 @@ impl ShackProgram {
                 most_wanted_list: seams.most_wanted_list,
                 country_file: seams.country_file,
             },
-            station: shack::StationFillers {
+            own_station: shack::StationFillers {
                 decoder_pace: seams.decoder_pace,
                 psk_spots: seams.psk_spots,
                 name_resolution: seams.name_resolution,

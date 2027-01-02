@@ -1,8 +1,8 @@
 //! The CodeSeams of RadioController to its neighbours: the out items of its ports and the values
 //! its twins bind at theirs, and the time of day.
 //!
-//! The radio controller runs on the radio thread (the crate's doc). No seam reads a value of a
-//! station, of the settings or of the shack: each change comes to the radio controller with its
+//! The radio controller runs on the radio thread (the crate's doc). No seam reads a value of an
+//! OwnStation, of the settings or of the shack: each change comes to the radio controller with its
 //! value, in the order of the changes. The filler of a seam calls no operation of RadioController
 //! while RadioController calls it, and it does not wait: an item is handed on after the call.
 
@@ -16,7 +16,7 @@ use crate::port::{AudioBreak, HaltCauseSeen};
 use crate::values::{RadioMode, Sideband};
 
 /// The ends of TransmitterTwin::transmitterSlicePort and transmissionAudioPort at the transmit of
-/// the station `letter`.
+/// the OwnStation `letter`.
 pub trait TransmitSeam {
     /// A change of TransmitterSlicePort::approved or shiftHz, with both values. An approval taken
     /// back comes as `transmitter_refused` alone.
@@ -39,7 +39,7 @@ pub struct SliceAudioValues {
     pub actual_dial_frequency_hz: Option<f64>,
 }
 
-/// The ends of SliceTwin::sliceAudioPort at the receive of the station `letter`.
+/// The ends of SliceTwin::sliceAudioPort at the receive of the OwnStation `letter`.
 pub trait ReceiveSeam {
     /// A change of the attributes of SliceAudioPort. It comes in order with the audio blocks, so
     /// that a block is of the DialFrequency given before it.

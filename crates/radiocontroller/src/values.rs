@@ -37,7 +37,7 @@ pub struct NamedAudioEndpoints {
     pub output: bool,
 }
 
-/// The out attributes of SlicePort, but the letter, which names the station in each call.
+/// The out attributes of SlicePort, but the letter, which names the OwnStation in each call.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct StationValues {
     pub operating_mode: OperatingMode,
@@ -194,9 +194,9 @@ pub struct SliceTwinValues {
     /// false once a link has been closed or the next attempt begins, also where the radio has not
     /// taken the release and may still transmit ('CL-008-09').
     pub transmitter_keyed: bool,
-    /// transmitterRequested: the transmitter twin has taken a request of this slice's station for
-    /// the transmitter, and the transmitter is neither released nor the request refused or given
-    /// back ('CL-008-11').
+    /// transmitterRequested: the transmitter twin has taken a request of this slice's OwnStation
+    /// for the transmitter, and the transmitter is neither released nor the request refused or
+    /// given back ('CL-008-11').
     pub transmitter_requested: bool,
     pub audio_condition: AudioCondition,
 }

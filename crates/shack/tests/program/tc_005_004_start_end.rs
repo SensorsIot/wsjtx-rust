@@ -1,6 +1,6 @@
 //! TC-005-004 'The start and the end of the shack' ('CL-005-09'), on the assembled program.
 //!
-//! The runs with more than one station use the stand-in FlexRadio at FlexSessionSeam
+//! The runs with more than one OwnStation use the stand-in FlexRadio at FlexSessionSeam
 //! ('flex-waits'), the others the IC-7300 stand-in over CAT.
 //!
 //! The order at the radio is read from the record of the OutsideThings: the release of the
@@ -68,7 +68,7 @@ fn closed_without_a_release(program: &TestProgram, from: usize) {
 
 #[track_caller]
 fn stations_are(program: &TestProgram, letters: &[StationLetter]) {
-    program.run_until("the stations", |p| p.stations() == letters);
+    program.run_until("the OwnStations", |p| p.own_stations() == letters);
 }
 
 // --- The start, by the slices the radio offers.
@@ -85,7 +85,7 @@ fn starts_with_slices(slices: i64, letters: &[StationLetter]) {
     closed_without_a_release(&program, from);
 }
 
-// Two slices must give the operator both stations and release their shared link at closing.
+// Two slices must give the operator both OwnStations and release their shared link at closing.
 // Proves: TC-005-004
 #[test]
 fn two_slices_give_two_stations_and_the_end_closes_the_link() {
@@ -99,7 +99,7 @@ fn four_slices_give_four_stations() {
     starts_with_slices(4, &[A, B, C, D]);
 }
 
-// The sixth station must be usable without creating a station beyond F.
+// The sixth OwnStation must be usable without creating an OwnStation beyond F.
 // Proves: TC-005-004
 #[test]
 fn six_slices_give_six_stations_at_most() {
@@ -178,7 +178,7 @@ fn another_shack_on_the_pc_ends_the_start_at_once() {
     );
 }
 
-// The operator needs the failed folder's path to repair it before any station starts.
+// The operator needs the failed folder's path to repair it before any OwnStation starts.
 // Proves: TC-005-004
 #[test]
 fn a_data_directory_that_cannot_be_created_ends_the_start_and_names_its_path() {
@@ -188,7 +188,7 @@ fn a_data_directory_that_cannot_be_created_ends_the_start_and_names_its_path() {
     assert_eq!(not_ready(&start), start.data_directory);
 }
 
-/// The start ends as not ready: its text on the PC, no station and nothing keyed. The path told.
+/// The start ends as not ready: its text on the PC, no OwnStation and nothing keyed. The path told.
 /// The clock stands still meanwhile, so a start that waits on the passed time does not end.
 #[track_caller]
 fn not_ready(start: &Start) -> PathBuf {
@@ -199,7 +199,7 @@ fn not_ready(start: &Start) -> PathBuf {
         program.start_refusal(),
         Some(ShackStartRefusal::DataDirectoryNotReady)
     );
-    assert!(program.stations().is_empty(), "no station started");
+    assert!(program.own_stations().is_empty(), "no OwnStation started");
     assert!(
         waited_ms < FILE_WAIT_SECONDS * 1000,
         "it waits for no file: {waited_ms} ms"
@@ -222,14 +222,14 @@ fn not_ready(start: &Start) -> PathBuf {
 
 /// A start while another process runs a shack, which holds the PC until the start has ended: it ends
 /// at once as otherShack, the clock standing still. No MainWindow of that shack stands: it opens
-/// one, without a station, a key or a text.
+/// one, without an OwnStation, a key or a text.
 #[track_caller]
 fn another_shack_ends(start: &Start) {
     let mut other = OtherProcess::holds_the_pc_of(start);
     let program = TestProgram::start(start);
     wait_until("the start ended", || program.life() == ShackLife::Ended);
     assert_eq!(program.start_refusal(), Some(ShackStartRefusal::OtherShack));
-    assert!(program.stations().is_empty(), "no station started");
+    assert!(program.own_stations().is_empty(), "no OwnStation started");
     let holds_on = other.0.try_wait().expect("the other process").is_none();
     assert!(holds_on, "the other shack still holds the PC");
     fs::write(start.lock_file.with_extension("done"), b"").expect("the end of the other");
@@ -240,9 +240,9 @@ fn another_shack_ends(start: &Start) {
 }
 
 /// A start with a log file that cannot be read, `held` held from its first moment. `before_the_end`
-/// brings the order of the log's read and the station, and releases the thread. Whether a station
-/// stands at the end is not promised: the stations start while the shack waits for the read, and
-/// only a start ended at once, without that wait, starts none ('CL-005-09').
+/// brings the order of the log's read and the OwnStation, and releases the thread. Whether an
+/// OwnStation stands at the end is not promised: the OwnStations start while the shack waits for
+/// the read, and only a start ended at once, without that wait, starts none ('CL-005-09').
 #[track_caller]
 fn unreadable_log_ends_the_start(held: ShackThread, before_the_end: impl FnOnce(&TestProgram)) {
     let folder = TestFolder::new();
@@ -290,18 +290,18 @@ fn a_log_file_that_cannot_be_read_ends_the_start_and_names_its_path() {
     });
 }
 
-// A station created during the log read must never key the radio if that read fails.
+// An OwnStation created during the log read must never key the radio if that read fails.
 // Proves: TC-005-004
 #[test]
 fn a_log_read_that_fails_after_a_station_started_ends_the_start_and_names_its_path() {
     unreadable_log_ends_the_start(ShackThread::Log, |program| {
-        program.run_until("A there", |p| p.stations().contains(&A));
+        program.run_until("A there", |p| p.own_stations().contains(&A));
         assert_eq!(program.life(), ShackLife::Startup, "the read is waited for");
         program.pace.release(ShackThread::Log);
     });
 }
 
-// A busy listener must stop startup so the operator cannot be left with an unreachable station.
+// A busy listener must stop startup so the operator cannot be left with an unreachable OwnStation.
 // Proves: TC-005-004
 #[test]
 fn a_listener_that_cannot_listen_ends_the_start_at_once() {
@@ -316,7 +316,7 @@ fn a_listener_that_cannot_listen_ends_the_start_at_once() {
         program.start_refusal(),
         Some(ShackStartRefusal::ListenerRefused)
     );
-    assert!(program.stations().is_empty());
+    assert!(program.own_stations().is_empty());
     let ended = program.run_to_end();
     assert_eq!(ended, ExitCode::FAILURE, "it ends with an error");
     assert_eq!(program.record.first(is_key), None);
@@ -324,7 +324,7 @@ fn a_listener_that_cannot_listen_ends_the_start_at_once() {
 
 // --- The radio.
 
-// Without a radio the operator needs to choose one before any station can transmit.
+// Without a radio the operator needs to choose one before any OwnStation can transmit.
 // Proves: TC-005-004
 #[test]
 fn without_a_radio_the_stations_stay_in_startup() {
@@ -338,27 +338,27 @@ fn without_a_radio_the_stations_stay_in_startup() {
         p.shack_value(ShackValueName::NoRadio) == Some(ShackValue::NoRadio(true))
     });
     program.run(PERIOD_MS);
-    for letter in program.stations() {
+    for letter in program.own_stations() {
         assert!(!program.slice_live(letter), "{letter:?} in startup");
     }
     assert_eq!(program.record.first(is_key), None);
 }
 
-// Changing the radio address must leave every station quiet until its slice returns.
+// Changing the radio address must leave every OwnStation quiet until its slice returns.
 // Proves: TC-005-004
 #[test]
 fn another_address_of_the_flexradio_takes_every_station_to_startup_and_back() {
     let folder = TestFolder::new();
     let program = active(&folder, RadioSetup::Flex(2));
     assert!(taken(&program.set_mode(B, OperatingMode::Ft4)));
-    // The search at the new address takes its time, as on a network, so that the stations are
+    // The search at the new address takes its time, as on a network, so that the OwnStations are
     // seen in startup before the radio is linked again.
     program.flex.set(|f| f.search_takes_ms = 10 * STEP_MS);
     let answer = program.save(vec![SettingChange::FlexRadioAddress(Some(
         "192.168.1.20".into(),
     ))]);
     assert!(taken(&answer), "{answer:?}");
-    program.run_until("every station in startup", |p| {
+    program.run_until("every OwnStation in startup", |p| {
         !p.slice_live(A) && !p.slice_live(B)
     });
     program.wait_stations_active();
@@ -366,7 +366,7 @@ fn another_address_of_the_flexradio_takes_every_station_to_startup_and_back() {
     assert_eq!(program.record.first(is_key), None);
 }
 
-// A radio with fewer slices must not erase the records of the missing stations.
+// A radio with fewer slices must not erase the records of the missing OwnStations.
 // Proves: TC-005-004
 #[test]
 fn another_radio_starts_and_ends_stations_and_their_records_stay() {
@@ -409,12 +409,12 @@ fn a_slice_gone_takes_its_station_to_startup_with_its_values() {
     assert!(taken(&program.set_mode(B, OperatingMode::Ft4)));
     program.flex.slice_goes('B');
     program.run_until("B in startup", |p| !p.slice_live(B));
-    assert!(program.stations().contains(&B), "B is not shut down");
+    assert!(program.own_stations().contains(&B), "B is not shut down");
     assert_eq!(program.operating_mode(B), Some(OperatingMode::Ft4));
     assert!(program.slice_live(A), "A goes on");
 }
 
-// Reattaching a slice must restore the station without resetting its controls.
+// Reattaching a slice must restore the OwnStation without resetting its controls.
 // Proves: TC-005-004
 #[test]
 fn a_slice_attached_again_makes_its_station_active_with_its_values() {
@@ -441,7 +441,7 @@ fn a_slice_gone_as_a_qso_starts_halts_it_and_nothing_transmits_later() {
     let program = active(&folder, RadioSetup::Flex(2));
     // The radio thread is held, so that the QSO's start cannot reach the transmitter first.
     program.pace.hold(ShackThread::Radio);
-    let _cq = program.act_later(wsjt_rust_shack::UiAct::Station(
+    let _cq = program.act_later(wsjt_rust_shack::UiAct::OwnStation(
         B,
         StationAct::StartCq(wsjt_rust_qso::StartCQ),
     ));
@@ -663,7 +663,7 @@ fn the_end_waits_until_the_settings_have_kept() {
     assert!(kept.enable_ap, "the change kept before the end");
 }
 
-// The last QSO and station record must reach their owners before upload and exit.
+// The last QSO and the StationRecord must reach their owners before upload and exit.
 // Proves: TC-005-004
 #[test]
 fn what_a_station_hands_over_last_is_logged_and_kept_before_the_upload() {
@@ -672,9 +672,9 @@ fn what_a_station_hands_over_last_is_logged_and_kept_before_the_upload() {
     let answer = program.save(vec![station_locations(&[(CALLSIGN, "Home")])]);
     assert!(taken(&answer));
     program.qso_started(A);
-    // OTHER's R and report comes, our RR73 completes the QSO, and the station's last handing over
-    // meets the closing: the log thread waits while the closing is given and the record changes.
-    // OTHER answers in the period after our report, which is OTHER's.
+    // OTHER's R and report comes, our RR73 completes the QSO, and the OwnStation's last handing
+    // over meets the closing: the log thread waits while the closing is given and the record
+    // changes. OTHER answers in the period after our report, which is OTHER's.
     let mode = program.operating_mode(A).unwrap_or(OperatingMode::Ft8);
     program.report_on_air(A);
     let report = format!("{CALLSIGN} {OTHER} R-10");
@@ -693,7 +693,7 @@ fn what_a_station_hands_over_last_is_logged_and_kept_before_the_upload() {
         tx_power: Some("100".into()),
         propagation_mode: None,
     };
-    let _fields = program.act_later(wsjt_rust_shack::UiAct::Station(
+    let _fields = program.act_later(wsjt_rust_shack::UiAct::OwnStation(
         A,
         StationAct::SetLogFields(fields),
     ));
@@ -769,7 +769,7 @@ fn no_radio_is_searched_before_the_settings_are_created_and_then_the_shack_is_in
     let folder = TestFolder::new();
     let mut program = asking(&folder);
     drop(page(&program));
-    let _tune = program.act_later(UiAct::Station(
+    let _tune = program.act_later(UiAct::OwnStation(
         A,
         StationAct::SetTune(SetTune {
             enabled: true,
@@ -779,7 +779,7 @@ fn no_radio_is_searched_before_the_settings_are_created_and_then_the_shack_is_in
     program.run(2 * PERIOD_MS);
     assert_eq!(program.life(), ShackLife::AwaitingSettings);
     nothing_reached_a_radio(&program);
-    for letter in program.stations() {
+    for letter in program.own_stations() {
         assert!(!program.slice_live(letter), "{letter:?} in startup");
     }
 
@@ -844,17 +844,19 @@ fn the_pcs_end_in_startup_without_settings_ends_the_shack_without_service() {
     assert!(kept_settings(&start.data_directory).is_none(), "no answer");
 }
 
-// The operator must be able to halt every station without answering the settings question.
+// The operator must be able to halt every OwnStation without answering the settings question.
 // Proves: TC-005-004
 #[test]
 fn an_emergency_halt_while_the_settings_ask_reaches_every_station_and_the_question_stays() {
     let folder = TestFolder::new();
     let program = asking(&folder);
-    program.run_until("a station there", |p| !p.stations().is_empty());
+    program.run_until("an OwnStation there", |p| !p.own_stations().is_empty());
     assert!(taken(&program.emergency_halt()));
-    program.run_until("every station halted", |p| {
+    program.run_until("every OwnStation halted", |p| {
         let asked = Some(HaltCause::OperatorAsked);
-        p.stations().into_iter().all(|l| p.halt_cause(l) == asked)
+        p.own_stations()
+            .into_iter()
+            .all(|l| p.halt_cause(l) == asked)
     });
     program.run(PERIOD_MS);
     assert_eq!(program.life(), ShackLife::AwaitingSettings);
@@ -988,7 +990,7 @@ pub(super) fn in_service(program: &TestProgram) {
     );
 }
 
-// A lost page must leave the station available until the operator confirms closing.
+// A lost page must leave the OwnStation available until the operator confirms closing.
 // Proves: TC-005-004
 #[test]
 fn every_page_closed_leaves_the_shack_in_service_until_the_confirmed_closing() {
@@ -998,7 +1000,7 @@ fn every_page_closed_leaves_the_shack_in_service_until_the_confirmed_closing() {
     drop(pages);
     program.run(2 * PERIOD_MS);
     in_service(&program);
-    assert_eq!(program.stations(), [A, B]);
+    assert_eq!(program.own_stations(), [A, B]);
     assert!(
         program.slice_live(A) && program.slice_live(B),
         "both active"

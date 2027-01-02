@@ -56,7 +56,8 @@ pub trait WorkedBeforeSeam {
     fn records(&self) -> Arc<Vec<ShackLogRecord>>;
 }
 
-/// The attributes of Ranking the station binds (WsjtRustShack, the station's binds of ranking).
+/// The attributes of Ranking the OwnStation binds (WsjtRustShack, the OwnStation's binds of
+/// ranking).
 pub trait StationSeam {
     fn selected_strategy(&self) -> OperatingStrategy;
     fn band(&self) -> Option<String>;
@@ -69,7 +70,7 @@ pub trait StationSeam {
     fn activity_in_force(&self) -> Activity;
     /// Ranking::waitingCallers, as they are now.
     fn waiting_callers(&self) -> Vec<WaitingCaller>;
-    /// Whether the QSO's messages can go to a station of this callsign, in capitals, under
+    /// Whether the QSO's messages can go to an OtherStation of this callsign, in capitals, under
     /// activityInForce ('CL-097-02'). The rule is the QSO's, whose crate ranking cannot name.
     fn callsign_callable(&self, other_callsign: &str) -> bool;
 }

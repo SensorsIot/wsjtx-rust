@@ -28,9 +28,9 @@ pub struct PSKSpotLink {
     accepted_roots: Box<dyn AcceptedRootsSeam>,
     condition: FeedCondition,
     stage: Stage,
-    /// Whether the station was active in the last `run`.
+    /// Whether the OwnStation was active in the last `run`.
     slice_live: bool,
-    /// The next attempt is the first since the station became active.
+    /// The next attempt is the first since the OwnStation became active.
     first_since_active: bool,
     /// When the wait since the last end is over, and how long it was.
     wait: Option<(MonotonicMs, i64)>,
@@ -460,7 +460,7 @@ fn broker(named: Option<&str>) -> (String, u16) {
 }
 
 /// A broker disconnects a client when another connects with the same identifier.
-/// Reserve room for the shack id and station letter in MQTT 3.1.1's 23 characters.
+/// Reserve room for the shack id and the letter of the OwnStation in MQTT 3.1.1's 23 characters.
 fn client_id(inputs: &FeedInputs) -> String {
     const CALLSIGN_CHARS: usize = 7;
     let callsign: String = inputs

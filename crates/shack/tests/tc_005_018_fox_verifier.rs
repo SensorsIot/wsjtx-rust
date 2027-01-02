@@ -113,7 +113,7 @@ fn hears_the_code(course: &Course, message_due: &str, due_ms: i64) {
             .try_follow(to_the_message, step, over, STEP_TAKES_AT_MOST);
         assert!(
             program.sent(A).len() > sent_before,
-            "our message '{message_due}' is missing at its time: the station waits, and the Fox \
+            "our message '{message_due}' is missing at its time: the OwnStation waits, and the Fox \
              verifier has not answered; {followed:?}"
         );
     }
@@ -205,7 +205,7 @@ fn hounds_qso(verifier: Verifier) -> Vec<Sent> {
 
 // A Fox's code is checked at a verifier on the internet, which may not answer. The Hound's next
 // message is due a few seconds after the code: were it to wait for the verifier, the Fox would go on
-// to another station and the QSO would be lost.
+// to another OtherStation and the QSO would be lost.
 // Proves: TC-005-018
 #[test]
 fn a_fox_verifier_that_never_answers_changes_no_message_of_the_hounds_qso() {

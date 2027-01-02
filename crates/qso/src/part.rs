@@ -27,14 +27,14 @@ use crate::seams::{
     SettingsSeam, ShackLogSeam, ShackTimeSeam, StationAttribute, StationSeam, TransmitSeam,
 };
 use crate::tx_offset_choice::tx_offset_choice;
-use crate::unlogged::{Alike, Heard, LeftCounts, LoggedQSOs, Place, Stations, UnloggedQSOs};
+use crate::unlogged::{Alike, Heard, LeftCounts, LoggedQSOs, OtherStations, Place, UnloggedQSOs};
 
 /// The ports of WsjtRustQSO::QSO, filled by the entry point.
 pub struct QSOSeams {
     /// QSO::settingsPort.
     pub settings: Box<dyn SettingsSeam>,
-    /// The attributes the station binds.
-    pub station: Box<dyn StationSeam>,
+    /// The attributes the OwnStation binds.
+    pub own_station: Box<dyn StationSeam>,
     /// QSO::startPort.
     pub selector: Box<dyn SelectorSeam>,
     /// QSO::messageToSendPort.
@@ -65,14 +65,14 @@ const HOUND_LOWEST_HZ: f64 = 999.0;
 const HOUND_DRAWN_FROM_HZ: u64 = 1000;
 const HOUND_DRAWN_OFFSETS: u64 = 1999;
 
-/// How far from the Rx or the Tx offset a free text with 73 is still the other station's, the limit
+/// How far from the Rx or the Tx offset a free text with 73 is still the OtherStation's, the limit
 /// included: startTolerance of WSJT-X, `auto_sequence (decodedtext, 25, 50)` in
 /// widgets/mainwindow.cpp.
 const FREE_TEXT_73_TOLERANCE_HZ: i64 = 25;
 
-/// WsjtRustQSO::QSO of one station.
+/// WsjtRustQSO::QSO of one OwnStation.
 ///
-/// The station keeps this object between starts so a late reply can resume an unlogged
+/// The OwnStation keeps this object between starts so a late reply can resume an unlogged
 /// exchange, and nobody who called is forgotten.
 pub struct QSO {
     seams: QSOSeams,
@@ -84,14 +84,15 @@ pub struct QSO {
     active: Option<Active>,
     unlogged: UnloggedQSOs,
     logged: LoggedQSOs,
-    stations: Stations,
-    /// The station given up or halted last, until a QSO with it starts ('CL-010-46').
+    other_stations: OtherStations,
+    /// The OtherStation given up or halted last, until a QSO with it starts ('CL-010-46').
     left: Option<Leaving>,
     leave_count: Option<LeaveCount>,
     /// The period of the last list taken. Ranking gives its list again when what it ranks by
     /// changes.
     last_list_ms: Option<i64>,
-    /// The newest lists given, the newest last: a CallStation finds in them whom its station works.
+    /// The newest lists given, the newest last: a CallStation finds in them whom its OtherStation
+    /// works.
     ranked: VecDeque<RankedList>,
     fox: FoxChecks,
     /// messageToSend, endPending and otherCallsign as transmit has them.
@@ -108,7 +109,7 @@ pub struct QSO {
     /// The newest decoded messages, also while no QSO is active.
     recent: VecDeque<Recent>,
     /// The signals of each callsign heard, also while no QSO is active: Free keeps clear of those
-    /// of the other station, however long ago he was heard ('CL-010-35'). It grows only with the
+    /// of the OtherStation, however long ago he was heard ('CL-010-35'). It grows only with the
     /// callsigns, not with the messages.
     newest_signals: HashMap<String, NewestSignals>,
     /// Where Tx=Rx put the Tx offset, while the QSO keeps it there ('CL-010-53').
@@ -140,10 +141,10 @@ struct Recent {
 /// The decoded messages `recent` keeps: more than one period brings.
 const RECENT_MESSAGES: usize = 256;
 
-/// The lists `ranked` keeps: those whose stations the operator still calls.
+/// The lists `ranked` keeps: those whose OtherStations the operator still calls.
 const RANKED_LISTS: usize = 8;
 
-/// The signals of one station in the newest period with a message of his.
+/// The signals of one OtherStation in the newest period with a message of his.
 struct NewestSignals {
     period_start_ms: i64,
     signals_hz: Vec<i64>,
@@ -155,7 +156,7 @@ impl QSO {
 
     /// WsjtRustQSO::QSO in starting.
     pub fn new(seams: QSOSeams) -> Self {
-        let activity = seams.station.activity_in_force();
+        let activity = seams.own_station.activity_in_force();
         let selection = selection_of(&seams);
         Self {
             seams,
@@ -164,7 +165,7 @@ impl QSO {
             active: None,
             unlogged: UnloggedQSOs::default(),
             logged: LoggedQSOs::default(),
-            stations: Stations::default(),
+            other_stations: OtherStations::default(),
             left: None,
             leave_count: None,
             last_list_ms: None,
@@ -190,7 +191,7 @@ impl QSO {
             if self.fox.take(&answer, period_ms) {
                 let minute_ms = self.now_ms().div_euclid(MINUTE_MS) * MINUTE_MS;
                 self.seams
-                    .station
+                    .own_station
                     .set_fox_verified_minute_ms(Some(minute_ms));
             }
         }
@@ -247,7 +248,7 @@ impl QSO {
         self.start_in_place(|qso, replaced| qso.begin_cq(replaced, accepted))
     }
 
-    /// HaltQSOPort::haltQSO and the station's own HaltQSO.
+    /// HaltQSOPort::haltQSO and the OwnStation's own HaltQSO.
     pub fn halt_qso(&mut self, _halt_qso: HaltQSO) {
         self.follow_station();
         self.works_callers = false;
@@ -272,7 +273,7 @@ impl QSO {
             .map_or(&[][..], |newest| &newest.signals_hz);
         let choice = tx_offset_choice(
             self.seams.receive.free_slot_status().as_ref(),
-            self.seams.station.operating_mode(),
+            self.seams.own_station.operating_mode(),
             self.seams.transmit.tx_offset_hz(),
             his_signals_hz,
         )
@@ -318,7 +319,7 @@ impl QSO {
         // selects it, once all who answered are known and ranked ('CL-010-54').
         let step_before = self.active.as_ref().map(|active| active.step);
         let from_other_parity =
-            self.parity_of(message.period_start_ms) != self.seams.station.own_parity();
+            self.parity_of(message.period_start_ms) != self.seams.own_station.own_parity();
         let reading = Reading::of(message);
         match &reading {
             Some(reading) if self.is_of_other(reading) => {
@@ -342,7 +343,7 @@ impl QSO {
         self.publish();
     }
 
-    /// Takes a decoded message of the QSO's station.
+    /// Takes a decoded message of the QSO's OtherStation.
     fn take_of_other(
         &mut self,
         message: &DecodedMessage,
@@ -362,14 +363,14 @@ impl QSO {
                 active.hears_from_him();
             }
             // WSJT-X moves Rx only where it reacts to a message. Here a repeat moves it too, so
-            // that Tx=Rx sends where the station is now.
+            // that Tx=Rx sends where the OtherStation is now.
             if self.activity != Activity::Hound {
                 self.ask_rx_offset_of(message);
             }
             if from_other_parity {
                 self.count(message, said);
                 // Neither a message without a QSO exchange nor one of another contest counts for the
-                // station being worked.
+                // OtherStation being worked.
                 if matches!(said.class(self.activity), None | Some(Class::Other)) {
                     return;
                 }
@@ -380,7 +381,7 @@ impl QSO {
         }
     }
 
-    /// Takes a decoded message that names no sender, of a period of the other station's parity.
+    /// Takes a decoded message that names no sender, of a period of the OtherStation's parity.
     fn take_free_text(&mut self, message: &DecodedMessage) {
         let Some(PayloadFields::FreeText(free_text)) = &message.fields else {
             return;
@@ -394,8 +395,8 @@ impl QSO {
         }
     }
 
-    /// Takes a decoded message of a station that is not the QSO's: his interrupted QSO goes on by it
-    /// ('CL-010-34'), and he may wait for an answer ('CL-010-55').
+    /// Takes a decoded message of an OtherStation that is not the QSO's: his interrupted QSO goes
+    /// on by it ('CL-010-34'), and he may wait for an answer ('CL-010-55').
     fn hear(&mut self, message: &DecodedMessage, reading: &Reading) {
         if self.activity == Activity::Hound || reading.multi_message {
             return;
@@ -411,8 +412,8 @@ impl QSO {
         self.follow_waiting(message, reading);
     }
 
-    /// Takes a message to the shack into the interrupted QSO of its station, unless it belongs to a
-    /// logged one. A confirmation that makes that QSO complete logs it at once ('CL-085-02').
+    /// Takes a message to the shack into the interrupted QSO of its OtherStation, unless it belongs
+    /// to a logged one. A confirmation that makes that QSO complete logs it at once ('CL-085-02').
     fn take_into_kept(&mut self, alike: &Alike, message: &DecodedMessage, said: &Said) {
         let (activity, now_ms) = (self.activity, self.now_ms());
         let Some(class) = said.class(activity) else {
@@ -436,7 +437,7 @@ impl QSO {
         }
     }
 
-    /// Takes what a message says of the waiting of its station ('CL-010-55').
+    /// Takes what a message says of the waiting of its OtherStation ('CL-010-55').
     fn follow_waiting(&mut self, message: &DecodedMessage, reading: &Reading) {
         let own_callsign = self.own_callsign();
         let Some(callsign) = reading.from.callsign() else {
@@ -450,7 +451,7 @@ impl QSO {
             None if reading.to.iter().all(|(to, _)| *to == Party::Everybody) => Heard::Everybody,
             None => Heard::Another,
         };
-        self.stations.heard(callsign, message, heard);
+        self.other_stations.heard(callsign, message, heard);
     }
 
     /// The answer a message to the shack asks for ('CL-010-02'). Whoever sends the QSO exchange of
@@ -462,8 +463,8 @@ impl QSO {
         Step::answering(class, self.has_report_of(callsign))
     }
 
-    /// Whether the SignalReport or QSO exchange of a station has come, in his QSO in progress, an
-    /// interrupted or a logged one.
+    /// Whether the SignalReport or QSO exchange of an OtherStation has come, in his QSO in
+    /// progress, an interrupted or a logged one.
     fn has_report_of(&self, callsign: &str) -> bool {
         let has_in = |qso: &Active| qso.exchange_rcvd.is_some() || qso.logged.is_some();
         if self.other_callsign() == Some(callsign) && self.active.as_ref().is_some_and(has_in) {
@@ -474,9 +475,9 @@ impl QSO {
         })
     }
 
-    /// DecodedMessagePort::periodDecoded: the period's messages of the other station settle
-    /// busyWith, which stays absent under the Hound ('CL-010-28'), and the station of an earlier QSO
-    /// is judged before ranking gives the period's list ('CL-010-45').
+    /// DecodedMessagePort::periodDecoded: the period's messages of the OtherStation settle
+    /// busyWith, which stays absent under the Hound ('CL-010-28'), and the OtherStation of an
+    /// earlier QSO is judged before ranking gives the period's list ('CL-010-45').
     pub fn period_decoded(&mut self, period_decoded: PeriodDecoded) {
         self.follow_station();
         let start_ms = period_decoded.period_start_ms;
@@ -493,19 +494,22 @@ impl QSO {
         self.publish();
     }
 
-    /// Counts for each station that had a transmission in the period before and is not the QSO's now,
-    /// and gives up one that repeats after his complete QSO ('CL-010-44', 'CL-010-45').
+    /// Counts for each OtherStation that had a transmission in the period before and is not the
+    /// QSO's now, and gives up one that repeats after his complete QSO ('CL-010-44', 'CL-010-45').
     fn judge_left(&mut self, period_start_ms: i64) {
         if self.activity == Activity::Hound {
             return;
         }
         let own_callsign = self.own_callsign();
         let keys = self.keys();
-        for callsign in self.stations.left_after(period_start_ms - self.period_ms()) {
+        for callsign in self
+            .other_stations
+            .left_after(period_start_ms - self.period_ms())
+        {
             if self.other_callsign() == Some(callsign.as_str()) {
                 continue;
             }
-            let Some(mut left) = self.stations.take_counts(&callsign) else {
+            let Some(mut left) = self.other_stations.take_counts(&callsign) else {
                 continue;
             };
             let (mut to, mut signs_off, mut brings_new) = (Vec::new(), false, false);
@@ -537,7 +541,7 @@ impl QSO {
             if left.is_complete && left.counts.is_limit_reached(&keys) {
                 self.exclude(&callsign);
             } else {
-                self.stations.leave_counts(&callsign, left);
+                self.other_stations.leave_counts(&callsign, left);
             }
         }
     }
@@ -562,12 +566,12 @@ impl QSO {
         self.publish();
     }
 
-    /// Judges the QSO with a station at a complete list.
+    /// Judges the QSO with an OtherStation at a complete list.
     fn judge(&mut self, ranked_list: &RankedList) {
         let start_ms = ranked_list.period_decoded.period_start_ms;
         let is_hound = self.activity == Activity::Hound;
         let (keys, period_ms) = (self.keys(), self.period_ms());
-        let of_his_parity = self.parity_of(start_ms) != self.seams.station.own_parity();
+        let of_his_parity = self.parity_of(start_ms) != self.seams.own_station.own_parity();
         let Some(other_callsign) = self.other_callsign().map(str::to_string) else {
             return;
         };
@@ -613,13 +617,13 @@ impl QSO {
     /// only the operator keys the transmitter again ('CL-008-20').
     fn answers_callers(&self) -> bool {
         let is_always = self.seams.settings.answer_callers() == AnswerCallers::Always;
-        (is_always || self.works_callers) && !self.seams.station.emergency_halted()
+        (is_always || self.works_callers) && !self.seams.own_station.emergency_halted()
     }
 
     /// Calls the waiting caller on top of a complete list without Auto ('CL-010-54').
     fn work_callers(&mut self, list: &RankedList) {
-        // Only the first: where he is refused, a lower row would call another than the station the
-        // operator sees on top in Band Activity.
+        // Only the first: where he is refused, a lower row would call another than the OtherStation
+        // the operator sees on top in Band Activity.
         let first = list
             .ranked_messages
             .first()
@@ -633,7 +637,7 @@ impl QSO {
                 active.stage() == QSOStage::BeforeRunningQSO && counts.nothing_new()
             })
         });
-        let calls_callers = self.answers_callers() && !self.seams.station.auto_on();
+        let calls_callers = self.answers_callers() && !self.seams.own_station.auto_on();
         if !calls_callers || !is_free || self.activity == Activity::Hound {
             return;
         }
@@ -645,7 +649,10 @@ impl QSO {
         if self.other_callsign() == Some(other_callsign.as_str()) {
             return;
         }
-        let waiting = self.stations.waiting_message(&other_callsign).cloned();
+        let waiting = self
+            .other_stations
+            .waiting_message(&other_callsign)
+            .cloned();
         let Some(message) = waiting.or_else(|| self.decoded_message_of(first)) else {
             return;
         };
@@ -665,7 +672,7 @@ impl QSO {
             return;
         };
         let (keys, psk_case) = (self.keys(), self.psk_case(&other_callsign));
-        let can_hand_over = self.answers_callers() || self.seams.station.auto_on();
+        let can_hand_over = self.answers_callers() || self.seams.own_station.auto_on();
         let Some(active) = &mut self.active else {
             return;
         };
@@ -681,7 +688,9 @@ impl QSO {
 
     pub fn transmission_started(&mut self, transmission_started: TransmissionStarted) {
         let now_ms = self.now_ms();
-        self.seams.station.set_last_transmission_start_ms(now_ms);
+        self.seams
+            .own_station
+            .set_last_transmission_start_ms(now_ms);
         self.follow_station();
         let sent = transmission_started.sent_message;
         let Some(active) = &mut self.active else {
@@ -729,7 +738,7 @@ impl QSO {
         self.publish();
     }
 
-    /// A message to the QSO's station has gone on the air.
+    /// A message to the QSO's OtherStation has gone on the air.
     fn sent_to_station(&mut self, number: Number) {
         let Some(active) = &self.active else {
             return;
@@ -737,7 +746,7 @@ impl QSO {
         let Some(other) = &active.other else {
             return;
         };
-        self.stations.sent(&other.callsign, number);
+        self.other_stations.sent(&other.callsign, number);
         // The shack's report in a new QSO: what he sends after it belongs to the new one.
         if active.logged.is_none() && matches!(number, Number::Tx2 | Number::Tx3) {
             if let Some(alike) = self.alike_now(&other.callsign) {
@@ -756,7 +765,7 @@ impl QSO {
             }
             StationAttribute::ReceiveReady => {
                 self.follow_station();
-                if !self.seams.station.receive_ready() {
+                if !self.seams.own_station.receive_ready() {
                     self.works_callers = false;
                     if self.other_callsign().is_some() {
                         self.end(QSOEndCause::ReceiveNotReady, None, None);
@@ -803,7 +812,7 @@ impl QSO {
             .is_some_and(|active| active.other.is_none())
     }
 
-    /// QSO::endPending: the other station's period can end the QSO without another transmission,
+    /// QSO::endPending: the OtherStation's period can end the QSO without another transmission,
     /// and the message waits for it ('CL-010-03').
     pub fn end_pending(&self) -> bool {
         self.active
@@ -823,10 +832,10 @@ impl QSO {
 
     /// QSO::waitingCallers ('CL-010-55'); none while the band is another than the one they called on.
     pub fn waiting_callers(&self) -> Vec<WaitingCaller> {
-        if self.seams.station.activity_in_force() == Activity::Hound {
+        if self.seams.own_station.activity_in_force() == Activity::Hound {
             return Vec::new();
         }
-        self.stations
+        self.other_stations
             .waiting_callers(self.place_now().as_ref(), self.other_callsign())
     }
 
@@ -858,7 +867,7 @@ impl QSO {
     /// The refusal every CallStation gets now, whatever message it names: the one the operator chose
     /// may be gone by then.
     pub fn call_refused(&self) -> Option<StartRefused> {
-        (!self.seams.station.receive_ready()).then_some(StartRefused {
+        (!self.seams.own_station.receive_ready()).then_some(StartRefused {
             reason: StartRefusal::ReceiveNotReady,
         })
     }
@@ -871,7 +880,7 @@ impl QSO {
 
     pub fn hound_verified(&self) -> bool {
         self.seams
-            .station
+            .own_station
             .fox_verified_minute_ms()
             .is_some_and(|minute_ms| (0..2 * MINUTE_MS).contains(&(self.now_ms() - minute_ms)))
     }
@@ -879,7 +888,7 @@ impl QSO {
 
 // The starts.
 impl QSO {
-    /// Calls the station of a received message; `end_cause`: how what is active ends by it.
+    /// Calls the OtherStation of a received message; `end_cause`: how what is active ends by it.
     fn call(
         &mut self,
         given: &DecodedMessage,
@@ -900,14 +909,14 @@ impl QSO {
         refused
     }
 
-    /// The message by which the station of `given` is called: outside the Hound his last one.
+    /// The message by which the OtherStation of `given` is called: outside the Hound his last one.
     fn deciding_message(&self, given: &DecodedMessage) -> DecodedMessage {
         let reading = Reading::of(given)
             .filter(|reading| !reading.multi_message && self.activity != Activity::Hound);
         let callsign = reading.as_ref().and_then(|reading| reading.from.callsign());
         callsign
             .map_or(given, |callsign| {
-                self.stations.deciding_message(callsign, given)
+                self.other_stations.deciding_message(callsign, given)
             })
             .clone()
     }
@@ -929,8 +938,8 @@ impl QSO {
             (self.active, self.unlogged) = before;
             return Some(StartRefused { reason });
         }
-        // The list that gives one station up can start the QSO with a caller, and ranking asks only
-        // after that who was left ('CL-097-15').
+        // The list that gives one OtherStation up can start the QSO with a caller, and ranking asks
+        // only after that who was left ('CL-097-15').
         let other = self.other_callsign();
         if self.left.as_ref().map(|left| left.other_callsign.as_str()) == other {
             self.left = None;
@@ -984,12 +993,12 @@ impl QSO {
         self.active = Some(Active::new(Step::Calling, own, basis, vec![cq], now_ms));
         self.works_callers = true;
         self.kept_offset = None;
-        self.tell_accepted(self.seams.station.own_parity(), accepted);
+        self.tell_accepted(self.seams.own_station.own_parity(), accepted);
         self.publish();
         Ok(())
     }
 
-    /// Starts the QSO with the station of a received message, his last one.
+    /// Starts the QSO with the OtherStation of a received message, his last one.
     fn start_with(
         &mut self,
         message: &DecodedMessage,
@@ -1072,7 +1081,7 @@ impl QSO {
             active.take(message, said, self.activity, now_ms);
             // A selected RR73 can open the same window for thanks as a later decode.
             if *said == (Said::Rogers { rr73: true }) {
-                self.seams.station.set_previous_rr73_ms(now_ms);
+                self.seams.own_station.set_previous_rr73_ms(now_ms);
             }
         }
         if answers_fox {
@@ -1083,7 +1092,7 @@ impl QSO {
             stations_worked,
             active.text_or_withheld().map(|text| text.number),
         );
-        let left = self.stations.take_counts(callsign).filter(|left| {
+        let left = self.other_stations.take_counts(callsign).filter(|left| {
             !chosen_by_operator && !is_hound && left.go_on_at(step.message(), said.is_some())
         });
         if let Some(left) = left {
@@ -1091,7 +1100,7 @@ impl QSO {
         }
         active.counts = Some(counts);
         self.active = Some(active);
-        self.stations.called(callsign);
+        self.other_stations.called(callsign);
         // The QSO has not had every message it is started on as a decoded one.
         self.follow_waiting(message, &reading);
         if !is_hound && class == Some(Class::Rogers) {
@@ -1149,7 +1158,7 @@ impl QSO {
         self.follow_signals(callsign, message);
     }
 
-    /// Takes a message of a station into the signals of his newest period.
+    /// Takes a message of an OtherStation into the signals of his newest period.
     fn follow_signals(&mut self, callsign: &str, message: &DecodedMessage) {
         let hz = message.frequency_hz.round() as i64;
         let period_start_ms = message.period_start_ms;
@@ -1170,7 +1179,7 @@ impl QSO {
         }
     }
 
-    /// Asks receive for the Rx offset of a message of the other station ('CL-010-11').
+    /// Asks receive for the Rx offset of a message of the OtherStation ('CL-010-11').
     fn ask_rx_offset_of(&mut self, message: &DecodedMessage) {
         self.seams.receive.set_rx_offset(SetRxOffset {
             frequency_hz: message.frequency_hz.round(),
@@ -1182,7 +1191,7 @@ impl QSO {
         Some(Place {
             own_callsign: self.own_callsign(),
             band: self.band_now()?,
-            operating_mode: self.seams.station.operating_mode(),
+            operating_mode: self.seams.own_station.operating_mode(),
         })
     }
 
@@ -1191,7 +1200,7 @@ impl QSO {
         self.seams.settings.callsign().trim().to_ascii_uppercase()
     }
 
-    /// The counts of what is replaced stay with its station ('CL-010-44').
+    /// The counts of what is replaced stay with its OtherStation ('CL-010-44').
     fn leave_counts_of(&mut self, ended: Option<&Active>) {
         let Some((other, counts)) =
             ended.and_then(|ended| Some((ended.other.as_ref()?, ended.counts.clone()?)))
@@ -1203,13 +1212,13 @@ impl QSO {
             counts,
             is_complete,
         };
-        self.stations.leave_counts(&other.callsign, left);
+        self.other_stations.leave_counts(&other.callsign, left);
     }
 
-    /// Shuts a station out for the retry pause ('CL-010-55').
+    /// Shuts an OtherStation out for the retry pause ('CL-010-55').
     fn exclude(&mut self, callsign: &str) {
         let newest_ms = self.newest_period_ms.unwrap_or_else(|| self.now_ms());
-        self.stations.exclude(callsign, newest_ms);
+        self.other_stations.exclude(callsign, newest_ms);
     }
 
     fn know_period(&mut self, period_start_ms: i64) {
@@ -1221,8 +1230,8 @@ impl QSO {
         band(self.seams.receive.actual_dial_frequency_hz()?)
     }
 
-    /// What a start with a station now has alike with a kept QSO ('CL-010-34'); None while the band
-    /// is unknown.
+    /// What a start with an OtherStation now has alike with a kept QSO ('CL-010-34'); None while
+    /// the band is unknown.
     fn alike_now(&self, other_callsign: &str) -> Option<Alike> {
         self.alike(
             other_callsign,
@@ -1243,7 +1252,7 @@ impl QSO {
                 .map(|contest| (contest.id, settings.contest_selected_at())),
             other_callsign: other_callsign.to_string(),
             band: band(dial_hz?)?,
-            operating_mode: self.seams.station.operating_mode(),
+            operating_mode: self.seams.own_station.operating_mode(),
             activity: self.activity,
         })
     }
@@ -1260,7 +1269,7 @@ impl QSO {
 
     /// The basis of the messages of a QSO that starts now.
     fn basis_of_start(&self, snr_db: i32, by_call_station: bool) -> Basis {
-        let station = &self.seams.station;
+        let own_station = &self.seams.own_station;
         let now_ms = self.now_ms();
         // WSJT-X genStdMsgs checks elapsed whole seconds with strict bounds on a double
         // click. Our Roundup start includes both exact deadlines. Tightening either
@@ -1270,17 +1279,17 @@ impl QSO {
         };
         Basis {
             activity: self.activity,
-            qso_exchange: station.qso_exchange(),
+            qso_exchange: own_station.qso_exchange(),
             contest_serial: self.seams.shack_log.next_contest_serial(),
             report_db: within_report_range(snr_db),
             with_thanks: by_call_station
-                && station.operating_mode().thanks_with_next_message
+                && own_station.operating_mode().thanks_with_next_message
                 && self.activity == Activity::Rtty
                 && within(
-                    station.last_transmission_start_ms(),
+                    own_station.last_transmission_start_ms(),
                     tu_window::LAST_TRANSMISSION_S,
                 )
-                && within(station.previous_rr73_ms(), tu_window::LAST_RR73_S),
+                && within(own_station.previous_rr73_ms(), tu_window::LAST_RR73_S),
         }
     }
 }
@@ -1294,7 +1303,7 @@ impl QSO {
             .is_some_and(|other| reading.from.is(&other.callsign))
     }
 
-    /// Whether a free text with 73, which names nobody, is taken as the other station's: from the
+    /// Whether a free text with 73, which names nobody, is taken as the OtherStation's: from the
     /// shack's R and SignalReport on, near the Rx or the Tx offset. Never under the Hound, for
     /// which WSJT-X runs no auto sequence.
     fn takes_free_text_73(&self, message: &DecodedMessage) -> bool {
@@ -1315,7 +1324,7 @@ impl QSO {
             && (is_near(rx_offset_hz) || is_near(tx_offset_hz))
     }
 
-    /// Counts what a message of the other station in his parity says to the shack.
+    /// Counts what a message of the OtherStation in his parity says to the shack.
     fn count(&mut self, message: &DecodedMessage, said: &Said) {
         let now_ms = self.now_ms();
         let activity = self.activity;
@@ -1348,7 +1357,7 @@ impl QSO {
         active.take(message, said, activity, now_ms);
         let is_rr73 = *said == Said::Rogers { rr73: true };
         if is_rr73 {
-            self.seams.station.set_previous_rr73_ms(now_ms);
+            self.seams.own_station.set_previous_rr73_ms(now_ms);
         }
         if is_hound {
             if class == Class::Report {
@@ -1394,7 +1403,7 @@ impl QSO {
     fn sign_off(&mut self, period_start_ms: i64) {
         self.log_if_complete();
         if let Some(other_callsign) = self.other_callsign().map(str::to_string) {
-            self.stations.signed_off(&other_callsign);
+            self.other_stations.signed_off(&other_callsign);
         }
         let is_complete = self.active.as_ref().is_some_and(|a| a.logged.is_some());
         let end_cause = if is_complete {
@@ -1421,14 +1430,14 @@ impl QSO {
     fn follow_station(&mut self) {
         self.follow_tx_offset();
         let place = self.place_now();
-        self.stations.follow(place);
+        self.other_stations.follow(place);
         let selection = selection_of(&self.seams);
         let selection_changed = selection != self.selection;
         if selection_changed {
             self.selection = selection;
             self.follow_selection();
         }
-        let activity = self.seams.station.activity_in_force();
+        let activity = self.seams.own_station.activity_in_force();
         if activity == self.activity {
             if selection_changed {
                 self.publish();
@@ -1437,13 +1446,13 @@ impl QSO {
         }
         let hound_ends = self.activity == Activity::Hound;
         if hound_ends {
-            self.seams.station.set_fox_verified_minute_ms(None);
+            self.seams.own_station.set_fox_verified_minute_ms(None);
             self.fox.forget_queries();
         }
         self.activity = activity;
         if activity == Activity::Hound {
             self.works_callers = false;
-            self.stations.clear();
+            self.other_stations.clear();
             self.set_own_parity(PeriodParity::Odd);
             let now_ms = self.now_ms();
             if let Some(active) = &mut self.active {
@@ -1473,12 +1482,12 @@ impl QSO {
     /// waits is decided by it ('CL-010-03').
     fn follow_selection(&mut self) {
         let keys = self.keys();
-        let station = &self.seams.station;
-        let psk_spots_in_use = station.psk_spots_in_use();
-        let (heard_by, sending) = (station.heard_by(), station.sending_psk_spots());
+        let own_station = &self.seams.own_station;
+        let psk_spots_in_use = own_station.psk_spots_in_use();
+        let (heard_by, sending) = (own_station.heard_by(), own_station.sending_psk_spots());
         let psk_case =
             |callsign: &str| PskCase::of(callsign, psk_spots_in_use, &heard_by, &sending);
-        for (callsign, counts) in self.stations.counts_left() {
+        for (callsign, counts) in self.other_stations.counts_left() {
             counts.follow_selection(&keys, psk_case(callsign));
         }
         let Some(active) = &mut self.active else {
@@ -1495,9 +1504,9 @@ impl QSO {
         }
     }
 
-    /// Begins the counts of every station anew as the Hound is left ('CL-010-44').
+    /// Begins the counts of every OtherStation anew as the Hound is left ('CL-010-44').
     fn begin_counts_anew(&mut self) {
-        self.stations.begin_counts_anew();
+        self.other_stations.begin_counts_anew();
         let counts = self.active.as_mut().and_then(|a| a.counts.as_mut());
         if let Some(counts) = counts {
             counts.begin_anew();
@@ -1513,7 +1522,7 @@ impl QSO {
         });
     }
 
-    /// The other station of the QSO in progress.
+    /// The OtherStation of the QSO in progress.
     fn other_callsign(&self) -> Option<&str> {
         let other = self.active.as_ref()?.other.as_ref()?;
         Some(&other.callsign)
@@ -1523,17 +1532,17 @@ impl QSO {
     fn keys(&self) -> AutoKeys {
         match self.seams.settings.selected_contest() {
             Some(contest) => contest.auto_keys,
-            None => self.seams.station.selected_strategy().auto_keys,
+            None => self.seams.own_station.selected_strategy().auto_keys,
         }
     }
 
     fn psk_case(&self, callsign: &str) -> PskCase {
-        let station = &self.seams.station;
+        let own_station = &self.seams.own_station;
         PskCase::of(
             callsign,
-            station.psk_spots_in_use(),
-            &station.heard_by(),
-            &station.sending_psk_spots(),
+            own_station.psk_spots_in_use(),
+            &own_station.heard_by(),
+            &own_station.sending_psk_spots(),
         )
     }
 
@@ -1544,7 +1553,7 @@ impl QSO {
         };
         let basis = active.basis_now(
             self.activity,
-            self.seams.station.qso_exchange(),
+            self.seams.own_station.qso_exchange(),
             self.seams.shack_log.next_contest_serial(),
         );
         active.make_messages(basis);
@@ -1574,8 +1583,8 @@ impl QSO {
         self.end(end_cause, None, Some(period_start_ms));
     }
 
-    /// Gives a QSO that completes to the shack log, and one with the LoggedLast station to the
-    /// controls instead ('CL-085-02'). The one kept of the same station goes ('CL-010-34').
+    /// Gives a QSO that completes to the shack log, and one with the LoggedLast OtherStation to the
+    /// controls instead ('CL-085-02'). The one kept of the same OtherStation goes ('CL-010-34').
     fn log(&mut self, active: &Active) -> LogHandover {
         let (now_ms, period_ms) = (self.now_ms(), self.period_ms());
         // The last known one, which `active` has, is not for the record.
@@ -1588,7 +1597,7 @@ impl QSO {
             self.logged.add(alike);
         }
         if let Some(band) = dial_hz.and_then(band) {
-            let operating_mode = self.seams.station.operating_mode();
+            let operating_mode = self.seams.own_station.operating_mode();
             let last = self.seams.shack_log.station_logged_last();
             let is_logged_last = last.is_some_and(|last| {
                 last.holds_for(
@@ -1607,9 +1616,9 @@ impl QSO {
         }
         // WSJT-X's Log QSO dialog lets the operator edit each record. Without that
         // prompt take operator and comment from settings, power and propagation from
-        // this station and omit the name, for which we have no source.
+        // this OtherStation and omit the name, for which we have no source.
         let written = |text: Option<String>| text.filter(|text| !text.trim().is_empty());
-        let (settings, station) = (&self.seams.settings, &self.seams.station);
+        let (settings, own_station) = (&self.seams.settings, &self.seams.own_station);
         let completion = Completion {
             random: [
                 self.seams.random.random_u64(),
@@ -1617,7 +1626,7 @@ impl QSO {
             ],
             other_callsign: other.callsign,
             other_grid: other.grid,
-            operating_mode: station.operating_mode(),
+            operating_mode: own_station.operating_mode(),
             activity: self.activity,
             contest: settings.selected_contest(),
             exchange_sent: active.exchange_sent.clone(),
@@ -1630,8 +1639,8 @@ impl QSO {
             my_gridsquare: active.own.grid_locator.clone(),
             operator: written(settings.operator_callsign()),
             comment: written(settings.qso_comment()),
-            tx_power: written(station.tx_power()),
-            propagation_mode: written(station.propagation_mode()),
+            tx_power: written(own_station.tx_power()),
+            propagation_mode: written(own_station.propagation_mode()),
         };
         // WSJT-X normally asks for confirmation unless automatic logging applies.
         // Hand the record over at completion so another start cannot lose it while
@@ -1659,7 +1668,7 @@ impl QSO {
         });
     }
 
-    /// The QSO gives up its station at the list of a period.
+    /// The QSO gives up its OtherStation at the list of a period.
     fn give_up(&mut self, leave_reason: LeaveReason, period_start_ms: i64) {
         self.leave(leave_reason);
         self.end(
@@ -1669,7 +1678,8 @@ impl QSO {
         );
     }
 
-    /// Names the station of the QSO that is about to end in QSO::left ('CL-010-46'); a CQ has none.
+    /// Names the OtherStation of the QSO that is about to end in QSO::left ('CL-010-46'); a CQ has
+    /// none.
     fn leave(&mut self, leave_reason: LeaveReason) {
         self.left = self.other_callsign().map(|other_callsign| Leaving {
             other_callsign: other_callsign.to_string(),
@@ -1677,7 +1687,7 @@ impl QSO {
         });
     }
 
-    /// The QSO or the CQ ends. `leave_reason`: of a station given up.
+    /// The QSO or the CQ ends. `leave_reason`: of an OtherStation given up.
     fn end(
         &mut self,
         end_cause: QSOEndCause,
@@ -1701,8 +1711,8 @@ impl QSO {
         self.tell_ended(how_ended, period_start_ms);
     }
 
-    /// What stays of the station of an ended QSO beside what was exchanged: his counts, or that he is
-    /// shut out. Without either his counts begin anew at his next call.
+    /// What stays of the OtherStation of an ended QSO beside what was exchanged: his counts, or
+    /// that he is shut out. Without either his counts begin anew at his next call.
     fn leave_station(
         &mut self,
         ended: &Active,
@@ -1730,7 +1740,7 @@ impl QSO {
         });
     }
 
-    /// Keeps a QSO with a station that ends unlogged ('CL-010-34').
+    /// Keeps a QSO with an OtherStation that ends unlogged ('CL-010-34').
     fn keep(&mut self, ended: Active) {
         if ended.logged.is_some() {
             return;
@@ -1820,8 +1830,8 @@ impl QSO {
     }
 
     fn set_own_parity(&mut self, own_parity: PeriodParity) {
-        if self.seams.station.own_parity() != own_parity {
-            self.seams.station.set_own_parity(own_parity);
+        if self.seams.own_station.own_parity() != own_parity {
+            self.seams.own_station.set_own_parity(own_parity);
             self.seams.transmit.own_parity_changed(own_parity);
         }
     }
@@ -1831,7 +1841,7 @@ impl QSO {
     }
 
     fn period_ms(&self) -> i64 {
-        self.seams.station.operating_mode().period_ms
+        self.seams.own_station.operating_mode().period_ms
     }
 
     fn parity_of(&self, period_start_ms: i64) -> PeriodParity {
@@ -1843,7 +1853,7 @@ impl QSO {
     }
 }
 
-/// Whether a decoded message says something to the station of this callsign.
+/// Whether a decoded message says something to the OtherStation of this callsign.
 pub fn speaks_to(message: &DecodedMessage, callsign: &str) -> bool {
     let callsign = callsign.trim().to_ascii_uppercase();
     Reading::of(message).is_some_and(|reading| reading.said_to(&callsign).is_some())
@@ -1859,7 +1869,7 @@ fn is_of(ranked: &RankedMessage, message: &DecodedMessage) -> bool {
 fn selection_of(seams: &QSOSeams) -> Selection {
     match seams.settings.selected_contest() {
         Some(contest) => Selection::Contest(contest.id),
-        None => Selection::Strategy(seams.station.selected_strategy().name),
+        None => Selection::Strategy(seams.own_station.selected_strategy().name),
     }
 }
 
@@ -1870,7 +1880,7 @@ fn opposite(parity: PeriodParity) -> PeriodParity {
     }
 }
 
-/// Whether the other station sends it only after a SignalReport of the shack.
+/// Whether the OtherStation sends it only after a SignalReport of the shack.
 fn follows_report(class: Class) -> bool {
     matches!(class, Class::RogerReport | Class::Rogers | Class::Signoff)
 }

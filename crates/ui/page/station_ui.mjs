@@ -123,8 +123,8 @@ function keepRoomBelow(list) {
  * @param {() => import("./shack_ui.mjs").SharedProblem[]} page.sharedProblems the present problems of
  *   the whole shack
  * @param {(section: string) => void} page.showSettings opens a section of the shack's Settings
- * @param {(text: string) => void} page.showCondition shows whether the station may transmit beside a
- *   detached StationUI
+ * @param {(text: string) => void} page.showCondition shows whether the OwnStation may transmit
+ *   beside a detached StationUI
  * @returns {{show(shown: import("./link.mjs").Shown, shack: import("./link.mjs").Shown,
  *   names: string[]): void, tick(): void, say(text: string): void, stale(stale: boolean): void}}
  *   tick shows the seconds that have passed since the last value ('CL-010-16'), say shows a text in
@@ -135,7 +135,7 @@ export function buildStationUI(place, letter, act, now, page) {
   const asking = buildAsking(document, act, page.orders);
   const give = asking.give;
 
-  const ui = el("section", { class: "station", "data-ui": "station", "data-station": letter });
+  const ui = el("section", { class: "own-station", "data-ui": "station", "data-station": letter });
   const layer = ui;
   place.append(ui);
 
@@ -158,7 +158,7 @@ export function buildStationUI(place, letter, act, now, page) {
   ui.wsjtRustIsWaiting = asking.isWaiting;
   ui.wsjtRustDrop = asking.drop;
 
-  /** The values of the station and of the settings, of which the requests are made. */
+  /** The values of the OwnStation and of the settings, of which the requests are made. */
   const known = buildKnown(() => shown);
   const shackKnown = buildKnown(() => shack);
 
@@ -167,7 +167,7 @@ export function buildStationUI(place, letter, act, now, page) {
     asking.change(key, { isAtOnce, give: (_, request) => request(name, features) });
 
   /** Gives the change of one of the values the request `name` carries together ('CL-073-01'): each goes
-   * as last changed, else as the station gives it, and an absent one is left out.
+   * as last changed, else as the OwnStation gives it, and an absent one is left out.
    * @param {string} name
    * @param {string[]} fields the names of the values
    * @param {string} field the one changed
@@ -624,7 +624,7 @@ export function buildStationUI(place, letter, act, now, page) {
     const showPower = keepField(power, () => value("tx_power") ?? "", (text) => giveFields("tx_power", text === "" ? null : text));
     mode.addEventListener("change", () => {
       const chosen = mode.value === "" ? null : mode.value;
-      // It shows as changed once the station gives it.
+      // It shows as changed once the OwnStation gives it.
       showFields();
       giveFields("propagation_mode", chosen);
     });
@@ -666,7 +666,7 @@ export function buildStationUI(place, letter, act, now, page) {
     );
     const overlay = openOverlay(
       layer,
-      { name: "settings", station: letter, title: `Station ${letter} · Settings`, halt: haltButton(document, give), closing: refusals.leave },
+      { name: "settings", ownStation: letter, title: `Station ${letter} · Settings`, halt: haltButton(document, give), closing: refusals.leave },
       [box],
     );
     settingsDrawer = overlay;
@@ -736,7 +736,7 @@ export function buildStationUI(place, letter, act, now, page) {
     helpDrawer.show();
   }
 
-  // --- What the station gives --------------------------------------------------------------------
+  // --- What the OwnStation gives -----------------------------------------------------------------
   /** Why a control is disabled: the radio's lack first, then Auto; null where it acts. */
   function disabledReason(control, isHeldByAuto) {
     const abilities = value("radio_abilities");
@@ -955,7 +955,7 @@ export function buildStationUI(place, letter, act, now, page) {
     showPreamp();
   }
 
-  /** The problems of the station and of the whole shack in the one field ('CL-037-02'). */
+  /** The problems of the OwnStation and of the whole shack in the one field ('CL-037-02'). */
   function showProblems() {
     const entries = [];
     const add = (name, text) => entries.push({ name, text });

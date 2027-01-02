@@ -16,7 +16,7 @@ use wsjt_rust_ranking::shack_log::ShackLogRecord;
 use wsjt_rust_settings::Contest;
 use wsjt_rust_shacklog::*;
 
-/// The callsign of the station of the files.
+/// The callsign of the shack of the files.
 const OWN_CALL: &str = "Q0SHK";
 /// The callsign of another callsign log.
 const OTHER: &str = "Q1XYZ";
@@ -47,8 +47,8 @@ fn own(call: &str, qso: CompletedQSO) -> CompletedQSO {
     }
 }
 
-/// The QSOs of a station in the files: of the first contest one before and one after its selection,
-/// one of the second, one without a contest and without a grid.
+/// The QSOs of an OwnStation in the files: of the first contest one before and one after its
+/// selection, one of the second, one without a contest and without a grid.
 fn completed() -> [CompletedQSO; 4] {
     [
         own("Q3ABC", contest_qso(1, "WSJT-RUST-ONE", "7", "8")),
@@ -63,7 +63,7 @@ fn completed() -> [CompletedQSO; 4] {
 
 /// The records of the files in the log of OWN_CALL, in their order: two of another log program, the
 /// first with every field of a record, the second with letters beyond ASCII and an end tag in its
-/// values, then those of the station.
+/// values, then those of the OwnStation.
 fn records() -> Vec<ShackLogRecord> {
     let mut whole = bare_record("Q1ABC", "20261213", "101500", "");
     for (name, value) in OTHER_FIELDS {

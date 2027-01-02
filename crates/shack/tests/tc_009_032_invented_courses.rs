@@ -4,8 +4,8 @@
 //! and after every step the rules of `judge` must hold. A course is made from its number, so every
 //! run plays the same ones. One that breaks a rule is cut down until nothing more can be left out.
 //!
-//! The station's OwnStation, QSO, Auto and Transmit and the RadioController are the real ones
-//! (`station`), over the TestFakes of the radio controller's tests.
+//! The OwnStation's OwnStation, QSO, Auto and Transmit and the RadioController are the real ones
+//! (`own_station`), over the TestFakes of the radio controller's tests.
 
 #[path = "tc_009_032_invented_courses/judge.rs"]
 mod judge;
@@ -17,11 +17,11 @@ mod judge;
 mod messages;
 #[path = "../../auto/tests/with_qso/of_ranking.rs"]
 mod of_ranking;
+#[path = "tc_009_032_invented_courses/own_station.rs"]
+mod own_station;
 /// The radio thread of the radio controller's tests, with its TestFakes of the radio and the sound.
 #[path = "../../radiocontroller/tests/common/mod.rs"]
 mod radio_thread;
-#[path = "tc_009_032_invented_courses/station.rs"]
-mod station;
 
 use std::collections::BTreeMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -30,9 +30,9 @@ use std::sync::Mutex;
 use std::time::Instant;
 
 use judge::{Broken, Judge, Judged};
+use own_station::{period_ms, CourseStation};
 use radio_thread::radio::{Does, X};
 use radio_thread::STEP_MS;
-use station::{period_ms, Station};
 use wsjt_rust_qso::QSO;
 use wsjt_rust_radiocontroller::ExchangeFailure;
 use wsjt_rust_settings::OperatingMode::{self, Ft4, Ft8};
@@ -72,7 +72,7 @@ enum Thing {
 
 /// Every kind of act and fault, as the test names it.
 const KINDS: [&str; 20] = [
-    "a click on a station",
+    "a click on an OtherStation",
     "CQ",
     "Auto on",
     "Auto off",
@@ -347,7 +347,7 @@ impl Seen {
 }
 
 struct Play {
-    station: Station,
+    own_station: CourseStation,
     judge: Judge,
     answers: bool,
     /// The period that runs, by its number in the mode.
@@ -362,11 +362,11 @@ struct Play {
 
 impl Play {
     fn new(course: &Course) -> Play {
-        let station = Station::new(course.mode, course.into_period_ms);
-        let judge = Judge::new(&station.w);
+        let own_station = CourseStation::new(course.mode, course.into_period_ms);
+        let judge = Judge::new(&own_station.w);
         let mut play = Play {
-            begun_ms: station.w.clock.passed_ms(),
-            station,
+            begun_ms: own_station.w.clock.passed_ms(),
+            own_station,
             judge,
             answers: course.answers,
             period: (course.mode, 0),
@@ -379,14 +379,14 @@ impl Play {
     }
 
     fn period_now(&self) -> (OperatingMode, i64) {
-        let mode = self.station.mode();
-        let now = self.station.w.clock.pc_ms();
+        let mode = self.own_station.mode();
+        let now = self.own_station.w.clock.pc_ms();
         (mode, now.div_euclid(period_ms(mode)))
     }
 
     fn says(&mut self, line: &str) {
         self.log.append(&mut self.judge.seen);
-        let ms = self.station.w.clock.passed_ms() - self.begun_ms;
+        let ms = self.own_station.w.clock.passed_ms() - self.begun_ms;
         self.log.push(format!("{ms} ms: {line}"));
     }
 
@@ -398,15 +398,15 @@ impl Play {
         for thing in things.iter().filter(|t| t.is_fault()) {
             self.fault(thing);
         }
-        self.station.runs();
+        self.own_station.runs();
         // What sounded in this step was out before the program ran.
-        let sounds = self.station.w.output.sounded();
-        self.judge.hears(&self.station.w, sounds);
+        let sounds = self.own_station.w.output.sounded();
+        self.judge.hears(&self.own_station.w, sounds);
         self.sounded |= sounds;
         self.follow_halts();
-        let now = self.station.w.clock.passed_ms();
+        let now = self.own_station.w.clock.passed_ms();
         if now.rem_euclid(QSO::RUN_INTERVAL_MS as i64) < STEP_MS {
-            self.station.qso_runs();
+            self.own_station.qso_runs();
         }
         self.follow_period();
 
@@ -427,13 +427,13 @@ impl Play {
             }
         }
         self.follow_halts();
-        self.judge.step_ends(&self.station.w);
+        self.judge.step_ends(&self.own_station.w);
     }
 
     fn follow_halts(&mut self) {
-        for cause in self.station.halts() {
+        for cause in self.own_station.halts() {
             self.says(&format!("an emergency halt by the program: {cause:?}"));
-            self.judge.emergency_halt(&self.station.w);
+            self.judge.emergency_halt(&self.own_station.w);
         }
     }
 
@@ -447,7 +447,8 @@ impl Play {
         // A period of the mode before gives no list.
         if mode == now.0 {
             let start_ms = number * period_ms(mode);
-            self.station.period_ends(start_ms, !sounded, self.answers);
+            self.own_station
+                .period_ends(start_ms, !sounded, self.answers);
         }
     }
 
@@ -458,7 +459,7 @@ impl Play {
     fn fault(&mut self, thing: &Thing) {
         self.says(&thing.words());
         self.count(thing);
-        let w = &self.station.w;
+        let w = &self.own_station.w;
         match thing {
             Thing::BadSwr => w.radio.set(|r| r.swr = Some(3.5)),
             Thing::GoodSwr => w.radio.set(|r| r.swr = Some(1.1)),
@@ -478,61 +479,61 @@ impl Play {
 
     fn act(&mut self, thing: &Thing) {
         self.says(&thing.words());
-        let (station, judge) = (&mut self.station, &mut self.judge);
+        let (own_station, judge) = (&mut self.own_station, &mut self.judge);
         // The Judge is told first: what the program does at once is of after the act.
         let taken = match thing {
             Thing::Click => {
-                judge.message_started(&station.w, false);
-                station.click();
+                judge.message_started(&own_station.w, false);
+                own_station.click();
                 true
             }
             Thing::Cq => {
-                judge.message_started(&station.w, false);
-                station.cq();
+                judge.message_started(&own_station.w, false);
+                own_station.cq();
                 true
             }
             Thing::AutoOn => {
-                judge.message_started(&station.w, true);
-                station.set_auto(true);
+                judge.message_started(&own_station.w, true);
+                own_station.set_auto(true);
                 true
             }
             Thing::AutoOff => {
-                judge.auto_off(&station.w);
-                station.set_auto(false);
+                judge.auto_off(&own_station.w);
+                own_station.set_auto(false);
                 true
             }
             Thing::TuneOn => {
-                judge.tune_started(&station.w);
-                station.tune(true);
+                judge.tune_started(&own_station.w);
+                own_station.tune(true);
                 true
             }
             Thing::FindLevel => {
-                judge.tune_started(&station.w);
-                station.find_level();
+                judge.tune_started(&own_station.w);
+                own_station.find_level();
                 true
             }
             Thing::TuneOff => {
-                judge.tune_off(&station.w);
-                station.tune(false);
+                judge.tune_off(&own_station.w);
+                own_station.tune(false);
                 true
             }
             Thing::HaltQso => {
-                judge.halt_qso(&station.w);
-                station.halt_qso();
+                judge.halt_qso(&own_station.w);
+                own_station.halt_qso();
                 true
             }
             Thing::EmergencyHalt => {
-                judge.emergency_halt(&station.w);
-                station.operator_halts();
+                judge.emergency_halt(&own_station.w);
+                own_station.operator_halts();
                 true
             }
             Thing::Band(band) => {
-                station.choose_band(band);
-                station.w.slice(radio_thread::A).band_refusal.is_none()
+                own_station.choose_band(band);
+                own_station.w.slice(radio_thread::A).band_refusal.is_none()
             }
             Thing::Mode(mode) => {
-                let before = station.mode();
-                station.choose_mode(*mode) && station.mode() != before
+                let before = own_station.mode();
+                own_station.choose_mode(*mode) && own_station.mode() != before
             }
             fault => panic!("no act: {fault:?}"),
         };
@@ -555,7 +556,7 @@ impl Play {
                 return;
             }
         }
-        self.station.w.radio.cure();
+        self.own_station.w.radio.cure();
         while self.judge.transmits && !self.judge.sounds && self.judge.broken.is_none() {
             self.step(&[]);
         }
@@ -595,7 +596,7 @@ fn played(course: &Course) -> Played {
     play.log.append(&mut play.judge.seen);
     let mut seen = std::mem::take(&mut play.seen);
     seen.judged = play.judge.judged;
-    seen.messages = play.station.started;
+    seen.messages = play.own_station.started;
     Played {
         broken: panic.or(play.judge.broken.take()),
         seen,

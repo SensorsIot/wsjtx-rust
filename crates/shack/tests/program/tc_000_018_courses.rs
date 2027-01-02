@@ -172,7 +172,7 @@ fn a_setting_the_band_the_mode_and_the_log_outlast_a_closing_on_the_air_and_auto
 }
 
 /// The band list holds exactly these entries, each a band with its DialFrequency in Hz, the lowest
-/// first, and the one at `selected` is the station's.
+/// first, and the one at `selected` is the OwnStation's.
 #[track_caller]
 fn offers(course: &Course, when: &str, expected: &[(&str, i64)], selected: Option<i64>) {
     course.run(10 * STEP_MS);
@@ -194,7 +194,7 @@ fn offers(course: &Course, when: &str, expected: &[(&str, i64)], selected: Optio
     assert_eq!(desired, selected, "the entry selected {when}");
 }
 
-/// The station is on this band, with the radio and the page at this DialFrequency.
+/// The OwnStation is on this band, with the radio and the page at this DialFrequency.
 #[track_caller]
 fn stands_on(course: &Course, when: &str, band: &str, dial_hz: f64) {
     let program = &course.program;
@@ -249,11 +249,11 @@ fn types_frequency(course: &Course, dial_hz: i64, refusal: Option<BandRefusal>) 
     });
 }
 
-/// The operator types any frequency of an amateur band, and the station hears and calls there, on the
-/// band and with the OutputPower that belong to it: else he calls on a frequency he did not choose or
-/// with the power of another band. One that would take the station outside the band, that his radio
-/// cannot transmit on, or that comes in the middle of a QSO is refused with its reason and moves
-/// nothing: else he transmits where he must not, or leaves his partner.
+/// The operator types any frequency of an amateur band, and the OwnStation hears and calls there,
+/// on the band and with the OutputPower that belong to it: else he calls on a frequency he did not
+/// choose or with the power of another band. One that would take the OwnStation outside the band,
+/// that his radio cannot transmit on, or that comes in the middle of a QSO is refused with its
+/// reason and moves nothing: else he transmits where he must not, or leaves his partner.
 // Proves: TC-000-018
 #[test]
 fn a_frequency_typed_takes_the_station_to_its_band_and_power_and_one_refused_moves_nothing() {
@@ -289,7 +289,7 @@ fn a_frequency_typed_takes_the_station_to_its_band_and_power_and_one_refused_mov
     let keying = course.program.cat.keyings().pop().expect("keyed");
     assert_eq!(keying.dial_hz, DIAL_20M, "he calls where he typed");
 
-    // The station receives in its QSO: the frequency would be taken but for the QSO.
+    // The OwnStation receives in its QSO: the frequency would be taken but for the QSO.
     types_frequency(&course, 7_056_000, Some(BandRefusal::QsoActive));
     course.hears("K1ABC W9XYZ -10");
     let report = course.report_for("CQ W9XYZ EN37");

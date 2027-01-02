@@ -344,7 +344,7 @@ pub(crate) fn settings_directory_ok(path: &str) -> bool {
     !path.is_empty() && std::path::Path::new(path).is_absolute()
 }
 
-/// A station letter, A to F.
+/// The letter of an OwnStation, A to F.
 pub(crate) fn letter_ok(text: &str) -> bool {
     matches!(text, "A" | "B" | "C" | "D" | "E" | "F")
 }

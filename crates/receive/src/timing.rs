@@ -1,4 +1,4 @@
-//! What Receive finds of the timing of its band: the estimate from the stations heard
+//! What Receive finds of the timing of its band: the estimate from the OtherStations heard
 //! ('CL-043-02'), and the evidence and the coarse correction from the rhythm of the
 //! transmissions ('CL-043-04').
 
@@ -11,7 +11,7 @@ use crate::neighbours::{ClockCorrectionMs, OperatingMode, TimingEvidence};
 use crate::seams::PassedTimeMs;
 use crate::shack_clock::period_ms;
 
-/// The stations heard and the last period ends.
+/// The OtherStations heard and the last period ends.
 #[derive(Debug, Default)]
 pub struct Timing {
     heard: Vec<Heard>,
@@ -46,12 +46,12 @@ pub struct PeriodEnd {
     pub mode: OperatingMode,
     /// The period start on the shack time.
     pub start_ms: i64,
-    /// A station was decoded in it.
+    /// An OtherStation was decoded in it.
     pub decoded: bool,
-    /// A station was heard in it.
+    /// An OtherStation was heard in it.
     pub heard: bool,
-    /// The rhythm's period start in its audio, on the PC clock; looked for where no station was
-    /// decoded.
+    /// The rhythm's period start in its audio, on the PC clock; looked for where no OtherStation
+    /// was decoded.
     pub rhythm_ms: Option<i64>,
     /// The clock correction at this moment.
     pub correction: ClockCorrectionMs,
@@ -65,7 +65,7 @@ impl Timing {
         self.heard.clear();
     }
 
-    /// A station is heard.
+    /// An OtherStation is heard.
     pub fn station_heard(&mut self, callsign: &str, snr_db: i32, dt_ms: i64, at: PassedTimeMs) {
         self.forget(at);
         if snr_db >= MIN_SNR_DB {
@@ -143,7 +143,7 @@ impl Timing {
             })
     }
 
-    /// The clock correction that puts the shack time in step with the stations heard, where
+    /// The clock correction that puts the shack time in step with the OtherStations heard, where
     /// they are evidence.
     fn estimate(&self, correction: ClockCorrectionMs) -> Option<ClockCorrectionMs> {
         let mut observations: Vec<(&str, i64)> = self

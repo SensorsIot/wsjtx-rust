@@ -342,7 +342,7 @@ pub struct ShackLog {
     station_logged_last: Option<StationLoggedLast>,
     /// The contest selected for the shack as last told, with the moment of its selection.
     selected: Option<(Contest, String)>,
-    /// The last record of each station's QSO kept in this run, by the station's letter.
+    /// The last record of each OwnStation's QSO kept in this run, by the OwnStation's letter.
     last_qsos: Vec<(String, ShackLogRecord)>,
     shack_ended: bool,
     uploads: Uploads,
@@ -403,14 +403,14 @@ impl ShackLog {
     }
 
     /// ShackLog::completedQSOPort.completedQSO, with CompletedQSOPort::stationLetter of the
-    /// station whose QSO hands it.
+    /// OwnStation whose QSO hands it.
     pub fn completed_qso(&mut self, station_letter: String, completed_qso: CompletedQSO) {
         self.operation(|log, _| {
             log.after_read(move |log| log.take(station_letter, completed_qso));
         });
     }
 
-    /// ShackLog::completedQSOPort.contestSerialSent, of any station's QSO.
+    /// ShackLog::completedQSOPort.contestSerialSent, of any OwnStation's QSO.
     pub fn contest_serial_sent(&mut self, contest_serial_sent: ContestSerialSent) {
         self.operation(|log, _| {
             log.after_read(move |log| log.serial_sent(contest_serial_sent));
@@ -499,8 +499,8 @@ impl ShackLog {
         });
     }
 
-    /// A change of StationReportsPort::stationStatus of a station; the entry point tells it once
-    /// StationReportsSeam gives the new value and before the next change or item.
+    /// A change of StationReportsPort::stationStatus of an OwnStation; the entry point tells it
+    /// once StationReportsSeam gives the new value and before the next change or item.
     pub fn station_status_changed(&mut self) {
         self.operation(|log, _| {
             let statuses = log.seams.station_reports.station_statuses();
@@ -532,7 +532,7 @@ impl ShackLog {
     }
 
     /// WsjtRustShack::ShackEnds, which the shack gives once, after the confirmed closing, as soon
-    /// as every station is in shutdown ('CL-005-09'). It changes nothing on the links.
+    /// as every OwnStation is in shutdown ('CL-005-09'). It changes nothing on the links.
     pub fn shack_ends(&mut self) {
         self.operation(|log, _| log.after_read(|log| log.shack_ended = true));
     }
@@ -672,7 +672,7 @@ impl ShackLog {
     }
 }
 
-/// ShackLog::stationReportsPort, its items, as each station's BandPicture gives them.
+/// ShackLog::stationReportsPort, its items, as each OwnStation's BandPicture gives them.
 impl ShackLogSeam for ShackLog {
     fn station_decode(&mut self, station_decode: StationDecode) {
         self.operation(|log, now| log.external_log.decode(&station_decode, now));
@@ -1017,7 +1017,7 @@ impl ShackLog {
             .push_back(Change::Record(Box::new(record), log_qso));
     }
 
-    /// A record of a CompletedQSO kept: QSOKept, the station's last QSO, and the external logs.
+    /// A record of a CompletedQSO kept: QSOKept, the OwnStation's last QSO, and the external logs.
     /// These get only a QSO that is kept, where WSJT-X (acceptQSO) sends one also when its write
     /// failed: an external log shall not hold a QSO that the shack log lacks.
     fn qso_kept(&mut self, qso: LogQSO, callsign: &str) {
@@ -1471,7 +1471,7 @@ fn logged_contest_id(contest: &Contest) -> &str {
     adif_id.filter(|id| !id.is_empty()).unwrap_or(&contest.id)
 }
 
-/// The LoggedLast station by these records, under the contest selected ('CL-010-51').
+/// The LoggedLast OtherStation by these records, under the contest selected ('CL-010-51').
 fn logged_last(
     records: &[ShackLogRecord],
     selected: Option<&(Contest, String)>,

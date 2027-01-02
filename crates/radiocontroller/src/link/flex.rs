@@ -17,7 +17,7 @@ impl Core {
         }
     }
 
-    /// The station of the shack with the letter of a slice, where the shack has one.
+    /// The OwnStation of the shack with the letter of a slice, where the shack has one.
     fn station_of(&self, letter: char) -> Option<StationLetter> {
         let offered = usize::try_from(self.slices_offered()).unwrap_or(1);
         letter_of(letter).filter(|l| index(*l) < offered)
@@ -63,7 +63,7 @@ impl Core {
             FlexReport::SliceGone(letter) => {
                 self.flex.there.retain(|l| *l != letter);
                 let own = self.flex.closing_slice == Some(letter);
-                // The close of a slice without a station does not let another be opened again.
+                // The close of a slice without an OwnStation does not let another be opened again.
                 self.flex.opens_none &= own;
                 match self.attached_by(letter) {
                     Some(letter) if own => self.slice_closed(letter),
@@ -295,8 +295,8 @@ impl Link {
         Ok(())
     }
 
-    /// Opens one slice and attaches it to the station of its letter. One without a station is
-    /// closed again.
+    /// Opens one slice and attaches it to the OwnStation of its letter. One without an OwnStation
+    /// is closed again.
     async fn open_slice(&self, until: Until) -> Result<(), Stop> {
         self.with(|core| core.flex.opened_slice = None);
         let opened = self.flex_command(FlexCommand::OpenSlice, until).await;
@@ -304,17 +304,17 @@ impl Link {
             return Err(Stop::Lost);
         }
         let letter = self.with(|core| core.flex.opened_slice.take());
-        let station = self.with(|core| {
-            let station = letter.and_then(|l| core.station_of(l));
-            let station = station.filter(|l| opened.is_ok() && !core.slice_of(*l).attached);
-            match station {
-                Some(station) => core.slice(station).attached = true,
+        let own_station = self.with(|core| {
+            let own_station = letter.and_then(|l| core.station_of(l));
+            let own_station = own_station.filter(|l| opened.is_ok() && !core.slice_of(*l).attached);
+            match own_station {
+                Some(own_station) => core.slice(own_station).attached = true,
                 None => core.flex.opens_none = true,
             }
             core.follow_transmitter_slice();
-            station
+            own_station
         });
-        if let (Some(letter), None) = (letter, station) {
+        if let (Some(letter), None) = (letter, own_station) {
             self.close_slice(letter, until).await?;
         }
         Ok(())

@@ -30,18 +30,18 @@ const MADE_NAMES: [&str; 2] = [STRATEGY_NAMES, CONTEST_NAMES];
 enum Tool {
     Read,
     Shack,
-    Station,
+    OwnStation,
 }
 
 /// Every tool, readTool first.
-const TOOLS: [Tool; 3] = [Tool::Read, Tool::Shack, Tool::Station];
+const TOOLS: [Tool; 3] = [Tool::Read, Tool::Shack, Tool::OwnStation];
 
 impl Tool {
     fn name(self) -> &'static str {
         match self {
             Tool::Read => READ_TOOL,
             Tool::Shack => SHACK_TOOL,
-            Tool::Station => STATION_TOOL,
+            Tool::OwnStation => STATION_TOOL,
         }
     }
 
@@ -50,7 +50,7 @@ impl Tool {
         match self {
             Tool::Read => &[(VIEW_ARGUMENT, true), (STATION_ARGUMENT, false)],
             Tool::Shack => &[(REQUEST_ARGUMENT, true), (BODY_ARGUMENT, true)],
-            Tool::Station => &[
+            Tool::OwnStation => &[
                 (STATION_ARGUMENT, true),
                 (REQUEST_ARGUMENT, true),
                 (BODY_ARGUMENT, true),
@@ -63,7 +63,7 @@ impl Tool {
         match self {
             Tool::Read => shack_views().chain(station_views()).collect(),
             Tool::Shack => ShackActName::ALL.iter().map(|name| name.as_str()).collect(),
-            Tool::Station => StationActName::ALL
+            Tool::OwnStation => StationActName::ALL
                 .iter()
                 .map(|name| name.as_str())
                 .collect(),
@@ -74,7 +74,7 @@ impl Tool {
         match self {
             Tool::Read => "Read a value of the shack",
             Tool::Shack => "Give a request of the shack",
-            Tool::Station => "Give a request of a station",
+            Tool::OwnStation => "Give a request of a station",
         }
     }
 
@@ -97,7 +97,7 @@ impl Tool {
                  goes in parts, each a log_import, its bytes as base64 text. The requests: {}.",
                 list(&mut self.names().into_iter()),
             ),
-            Tool::Station => format!(
+            Tool::OwnStation => format!(
                 "Gives a request in one station, as the operator would, and returns its answer; \
                  some make the station transmit. {BODY_ARGUMENT} has v, the constant 1, and the \
                  members of the request. The requests: {}.",
@@ -138,7 +138,7 @@ impl Tool {
     }
 }
 
-/// The views that name no station.
+/// The views that name no OwnStation.
 fn shack_views() -> impl Iterator<Item = &'static str> {
     ShackValueName::ALL
         .iter()
@@ -147,7 +147,7 @@ fn shack_views() -> impl Iterator<Item = &'static str> {
         .chain([RADIO_LIST])
 }
 
-/// The views of a station: its values, then its items.
+/// The views of an OwnStation: its values, then its items.
 fn station_views() -> impl Iterator<Item = &'static str> {
     StationValueName::ALL
         .iter()
@@ -272,7 +272,7 @@ enum View {
     RadioList,
     MadeNames(&'static str),
     Shack(ShackValueName),
-    Station(StationLetter, StationValueName),
+    OwnStation(StationLetter, StationValueName),
     Items(StationLetter, StationItemName),
 }
 
@@ -308,7 +308,7 @@ fn read_call(tool: Tool, arguments: &[(String, Json)]) -> Result<Call, String> {
         Some(Json::String(text)) if given(name) == 1 => Ok(text.as_str()),
         _ => Err(wrong(name)),
     };
-    let station = || letter(text(STATION_ARGUMENT)?).ok_or_else(|| wrong(STATION_ARGUMENT));
+    let own_station = || letter(text(STATION_ARGUMENT)?).ok_or_else(|| wrong(STATION_ARGUMENT));
     let request = || text(REQUEST_ARGUMENT);
     let body = || match of(BODY_ARGUMENT) {
         Some(body @ Json::Object(_)) if given(BODY_ARGUMENT) == 1 => Ok(body.clone()),
@@ -321,15 +321,17 @@ fn read_call(tool: Tool, arguments: &[(String, Json)]) -> Result<Call, String> {
             let item = StationItemName::from_link(view);
             let view = match (ShackValueName::from_link(view), value, item) {
                 (Some(name), _, _) => View::Shack(name),
-                (_, Some(name), _) => return Ok(Call::Read(View::Station(station()?, name))),
-                (_, _, Some(name)) => return Ok(Call::Read(View::Items(station()?, name))),
+                (_, Some(name), _) => {
+                    return Ok(Call::Read(View::OwnStation(own_station()?, name)))
+                }
+                (_, _, Some(name)) => return Ok(Call::Read(View::Items(own_station()?, name))),
                 _ if view == RADIO_LIST => View::RadioList,
                 _ => match MADE_NAMES.into_iter().find(|name| *name == view) {
                     Some(name) => View::MadeNames(name),
                     None => return Err(wrong(VIEW_ARGUMENT)),
                 },
             };
-            // No station has a value of the shack.
+            // No OwnStation has a value of the shack.
             if given(STATION_ARGUMENT) > 0 {
                 return Err(wrong(STATION_ARGUMENT));
             }
@@ -340,16 +342,16 @@ fn read_call(tool: Tool, arguments: &[(String, Json)]) -> Result<Call, String> {
                 ShackActName::from_link(request()?).ok_or_else(|| wrong(REQUEST_ARGUMENT))?;
             Ok(Call::Act(ActName::Shack(name), body()?))
         }
-        Tool::Station => {
-            let station = letter_text(station()?).to_owned();
+        Tool::OwnStation => {
+            let own_station = letter_text(own_station()?).to_owned();
             let name =
                 StationActName::from_link(request()?).ok_or_else(|| wrong(REQUEST_ARGUMENT))?;
-            Ok(Call::Act(ActName::Station(station, name), body()?))
+            Ok(Call::Act(ActName::OwnStation(own_station, name), body()?))
         }
     }
 }
 
-/// The value of a view; `None` where it was not given yet or its station is not there.
+/// The value of a view; `None` where it was not given yet or its OwnStation is not there.
 fn read(uis: &Arc<dyn UisSeam>, view: View) -> Option<Json> {
     match view {
         View::RadioList => {
@@ -366,24 +368,26 @@ fn read(uis: &Arc<dyn UisSeam>, view: View) -> Option<Json> {
             UiChange::ShackValue(value) if value.name() == name => Some(value.json()),
             _ => None,
         }),
-        View::Station(station, name) => {
-            if !uis.has_station(station) {
+        View::OwnStation(own_station, name) => {
+            if !uis.has_station(own_station) {
                 return None;
             }
             shown(uis).iter().find_map(|change| match &**change {
-                UiChange::StationValue(of, value) if *of == station && value.name() == name => {
+                UiChange::StationValue(of, value) if *of == own_station && value.name() == name => {
                     Some(value.json())
                 }
                 _ => None,
             })
         }
-        View::Items(station, name) => {
-            if !uis.has_station(station) {
+        View::Items(own_station, name) => {
+            if !uis.has_station(own_station) {
                 return None;
             }
             let shown = shown(uis);
             let items = shown.iter().filter_map(|change| match &**change {
-                UiChange::StationItem(of, item) if *of == station && item.item.name() == name => {
+                UiChange::StationItem(of, item)
+                    if *of == own_station && item.item.name() == name =>
+                {
                     Some(Json::Object(item.json()))
                 }
                 _ => None,

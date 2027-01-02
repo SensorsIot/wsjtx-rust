@@ -30,7 +30,7 @@ enum Job {
 
 impl Core {
     /// WSJT-X leaves a radio alone that transmits without its PTT command. Here such a key is
-    /// released, since nobody may be at the station to notice it.
+    /// released, since nobody may be at the radio to notice it.
     fn next_job(&self) -> Option<Job> {
         let transmitter = &self.transmitter;
         let can_key = self.can(RadioAbility::KeyOverLink);

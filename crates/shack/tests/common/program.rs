@@ -7,8 +7,8 @@
 //!   names an address in its place, the list holds MADE_UP_PORT alone, and Hamlib gets the address.
 //! - The FlexRadio is the stand-in at FlexSessionSeam ('flex-waits'): as many slices as the test
 //!   gives it, and no keyOverLink, as the model's link reports while CL-013-09 is NotStated, so
-//!   nothing transmits on it. It proves the stations, not the FlexRadio's link. A tuning its slice
-//!   does not take ends with readbackMismatch ('CL-013-07').
+//!   nothing transmits on it. It proves the OwnStations, not the FlexRadio's link. A tuning its
+//!   slice does not take ends with readbackMismatch ('CL-013-07').
 //! - The settings are the product's files in the test's dataDirectory. Only the listener's
 //!   port is the test's: a stand-in in front of the files gives a free one at each read.
 //! - The dataDirectory is a folder of the test: no test reaches the user's own.
@@ -97,7 +97,7 @@ pub const CALLSIGN: &str = "K1ABC";
 pub const GRID: &str = "FN42";
 /// The callsign the operator gives the shack in place of CALLSIGN.
 pub const NEW_CALLSIGN: &str = "K2DEF";
-/// The station that answers on the band.
+/// The OtherStation that answers on the band.
 pub const OTHER: &str = "W9XYZ";
 pub const OTHER_GRID: &str = "EN37";
 pub const COM4: &str = "COM4";
@@ -743,12 +743,12 @@ impl SerialPortsSeam for PcPorts {
 // The band: the audio the radio hears, by period.
 
 /// What each period brings on the band, at the 12000 Hz of the signals, by its start; a period of
-/// either OperatingMode without audio is still. The stations' audio is made from it at the rate of
-/// the AudioEndpoint.
+/// either OperatingMode without audio is still. The OtherStations' audio is made from it at the
+/// rate of the AudioEndpoint.
 #[derive(Clone, Default)]
 pub struct Band {
     periods: Arc<Mutex<BTreeMap<i64, Arc<PeriodAudio>>>>,
-    /// How far the time of day of the other stations is ahead of the PC clock, in ms.
+    /// How far the time of day of the OtherStations is ahead of the PC clock, in ms.
     ahead_ms: Arc<AtomicI64>,
 }
 
@@ -784,12 +784,12 @@ impl PeriodAudio {
 }
 
 impl Band {
-    /// The other stations' time of day is this far ahead of the PC clock from now on.
+    /// The OtherStations' time of day is this far ahead of the PC clock from now on.
     pub fn is_ahead(&self, ms: i64) {
         self.ahead_ms.store(ms, Ordering::SeqCst);
     }
 
-    /// Every station stops at once, also one in the middle of its message.
+    /// Every OtherStation stops at once, also one in the middle of its message.
     pub fn falls_quiet(&self) {
         lock(&self.periods).clear();
     }
@@ -857,9 +857,9 @@ impl Band {
     }
 }
 
-/// Another station's calls, as on the air: the same signals again in every second period, which
-/// keeps their parity, until it is answered. A call the decoder has lost, as where the DecoderRuns
-/// of its period are cut short or not made ('CL-007-05'), so ends no test.
+/// Another OtherStation's calls, as on the air: the same signals again in every second period,
+/// which keeps their parity, until it is answered. A call the decoder has lost, as where the
+/// DecoderRuns of its period are cut short or not made ('CL-007-05'), so ends no test.
 pub struct Calls<'a> {
     band: &'a Band,
     mode: OperatingMode,
@@ -1584,9 +1584,9 @@ pub struct TestPace {
     changed: Condvar,
     rounds: Arc<Rounds>,
     /// The DecoderRuns at work: each from its order until its end is given, but for the time it
-    /// waits at a hold. Those of several stations may agree in period and run, and any of them stands
-    /// for the others. Nobody waits while holding it, so that neither a station nor a decoder ever
-    /// waits for a step of the clock.
+    /// waits at a hold. Those of several OwnStations may agree in period and run, and any of them
+    /// stands for the others. Nobody waits while holding it, so that neither an OwnStation nor a
+    /// decoder ever waits for a step of the clock.
     decoding: Mutex<Vec<DecoderStep>>,
     /// Before a DecoderRun decodes ('TestPace::hold_run').
     run_hold: RunHold,
@@ -3067,7 +3067,7 @@ pub fn kept_record(directory: &Path, letter: &str) -> Option<StationRecord> {
 /// The radio the program meets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RadioSetup {
-    /// The IC-7300 stand-in over CAT on COM4, one station.
+    /// The IC-7300 stand-in over CAT on COM4, one OwnStation.
     Cat,
     /// The stand-in FlexRadio with this many slices offered.
     Flex(i64),
@@ -3387,7 +3387,7 @@ impl TestProgram {
     }
 
     /// Starts the program over settings, those of `first_settings` where there are none, names the
-    /// radio and waits until every station it offers is active.
+    /// radio and waits until every OwnStation it offers is active.
     pub fn start_active(start: &Start) -> TestProgram {
         start.settings_there();
         let program = Self::start(start);
@@ -3503,8 +3503,8 @@ impl TestProgram {
         format!("{waits_for}; the radio has the link {link}")
     }
 
-    /// Another station gives these signals from the next period on ('Calls'), and the clock goes on
-    /// until `holds`, which is given the starts of the periods called in so far.
+    /// Another OtherStation gives these signals from the next period on ('Calls'), and the clock
+    /// goes on until `holds`, which is given the starts of the periods called in so far.
     #[track_caller]
     pub fn called_until(
         &self,
@@ -3575,8 +3575,8 @@ impl TestProgram {
         })
     }
 
-    /// The stations of the shack, as the UIs show them now.
-    pub fn stations(&self) -> Vec<StationLetter> {
+    /// The OwnStations of the shack, as the UIs show them now.
+    pub fn own_stations(&self) -> Vec<StationLetter> {
         LETTERS
             .into_iter()
             .filter(|&l| self.uis.has_station(l))
@@ -3658,7 +3658,7 @@ impl TestProgram {
         }
     }
 
-    /// The other station of the QSO.
+    /// The OtherStation of the QSO.
     pub fn other_callsign(&self, letter: StationLetter) -> Option<String> {
         match self.station_value(letter, StationValueName::OtherCallsign) {
             Some(StationValue::OtherCallsign(callsign)) => callsign,
@@ -3730,7 +3730,7 @@ impl TestProgram {
     }
 
     pub fn station_act(&self, letter: StationLetter, act: StationAct) -> ActAnswer {
-        self.act(UiAct::Station(letter, act))
+        self.act(UiAct::OwnStation(letter, act))
     }
 
     pub fn shack_act(&self, act: ShackAct) -> ActAnswer {
@@ -3795,7 +3795,7 @@ impl TestProgram {
         })
     }
 
-    /// Names this radio with as many slices as it has stations.
+    /// Names this radio with as many slices as it has OwnStations.
     ///
     /// A sliceCount is judged against the slices of the radio the radio controller gives now
     /// ('CL-005-02'): more slices than shown follow once the radio named is the controller's. Like
@@ -3886,12 +3886,12 @@ impl TestProgram {
         });
     }
 
-    /// Waits until each station the radio offers is there and active.
+    /// Waits until each OwnStation the radio offers is there and active.
     pub fn wait_stations_active(&self) {
         self.wait_stations_active_of(self.radio);
     }
 
-    /// Waits until the stations of this radio are there, as many as it offers slices, and those
+    /// Waits until the OwnStations of this radio are there, as many as it offers slices, and those
     /// of the SliceCount `name_radio_as` gives are active and no other ('CL-005-09').
     pub fn wait_stations_active_of(&self, radio: RadioSetup) {
         self.wait_stations_live_of(radio);
@@ -3913,14 +3913,14 @@ impl TestProgram {
     }
 
     /// Waits until the transmitter twin's audioDrives are kept: a band without an entry takes
-    /// commonAudioDrive when a station's band becomes it, and the twin asks the settings to keep
-    /// each change ('CL-044-12'), its own request, which leaves the revision as it is
-    /// ('CL-005-07'). Kept: the shown audioDrives hold the band of each active station, the
+    /// commonAudioDrive when an OwnStation's band becomes it, and the twin asks the settings to
+    /// keep each change ('CL-044-12'), its own request, which leaves the revision as it is
+    /// ('CL-005-07'). Kept: the shown audioDrives hold the band of each active OwnStation, the
     /// directory keeps those bands, and the revision shown is the one kept, so that a radio found,
     /// which raises it, is kept too.
     pub fn wait_audio_drives_kept(&self) {
         let directory = self.data_directory.clone();
-        self.run_until("the audioDrives of the stations' bands kept", |p| {
+        self.run_until("the audioDrives of the OwnStations' bands kept", |p| {
             let shown: BTreeSet<String> = match p.shack_value(ShackValueName::AudioDrives) {
                 Some(ShackValue::AudioDrives(levels)) => {
                     levels.into_iter().map(|l| l.band).collect()
@@ -3928,7 +3928,7 @@ impl TestProgram {
                 _ => return false,
             };
             let bands: BTreeSet<String> = p
-                .stations()
+                .own_stations()
                 .into_iter()
                 .filter(|&l| p.slice_live(l))
                 .filter_map(|l| p.band_of(l))
@@ -3970,12 +3970,12 @@ impl TestProgram {
         found.expect("the settings files read")
     }
 
-    /// Waits until the stations are the first `offered` letters, at most six, and the first
+    /// Waits until the OwnStations are the first `offered` letters, at most six, and the first
     /// `live` of them are active and the others in startup.
     pub fn wait_stations_live(&self, offered: i64, live: i64) {
         let letters = &LETTERS[..offered.min(6) as usize];
-        self.run_until("the stations, active as many as the slice count", |p| {
-            p.stations() == letters
+        self.run_until("the OwnStations, active as many as the slice count", |p| {
+            p.own_stations() == letters
                 && letters
                     .iter()
                     .enumerate()
@@ -3983,11 +3983,12 @@ impl TestProgram {
         });
     }
 
-    // --- What a station does.
+    // --- What an OwnStation does.
 
-    /// The station calls CQ, and the clock goes on until its transmission has started: the
-    /// approval holds (onAir) and the audio plays from the confirmed key, which the station shows
-    /// as its sentMessage ('CL-009-03', 'CL-009-06'). onAir alone is the approval, before the audio.
+    /// The OwnStation calls CQ, and the clock goes on until its transmission has started: the
+    /// approval holds (onAir) and the audio plays from the confirmed key, which the OwnStation
+    /// shows as its sentMessage ('CL-009-03', 'CL-009-06'). onAir alone is the approval, before the
+    /// audio.
     pub fn calls_cq_on_air(&self, letter: StationLetter) {
         let sent = self.sent_messages(letter);
         let answer = self.station_act(letter, StationAct::StartCq(StartCQ));
@@ -3997,18 +3998,18 @@ impl TestProgram {
         });
     }
 
-    /// How many sentMessages the station has shown: one at the start of each transmission.
+    /// How many sentMessages the OwnStation has shown: one at the start of each transmission.
     pub fn sent_messages(&self, letter: StationLetter) -> usize {
         self.sent(letter).len()
     }
 
-    /// The contents of the sentMessages the station has shown, in order.
+    /// The contents of the sentMessages the OwnStation has shown, in order.
     pub fn sent(&self, letter: StationLetter) -> Vec<String> {
         let sent = self.sent_items(letter).into_iter();
         sent.map(|message| message.content).collect()
     }
 
-    /// The sentMessages the station has shown, in order.
+    /// The sentMessages the OwnStation has shown, in order.
     pub fn sent_items(&self, letter: StationLetter) -> Vec<Message> {
         let shown = self.seen();
         shown
@@ -4023,8 +4024,8 @@ impl TestProgram {
             .collect()
     }
 
-    /// The station calls CQ and is not on the air: over CAT it has sent the CQ and listens in the
-    /// period after it, the next CQ still to send. The stand-in FlexRadio keys nothing
+    /// The OwnStation calls CQ and is not on the air: over CAT it has sent the CQ and listens in
+    /// the period after it, the next CQ still to send. The stand-in FlexRadio keys nothing
     /// ('CL-013-09'), so there the CQ is to send and nothing goes out.
     pub fn calls_cq(&self, letter: StationLetter) {
         match self.radio {
@@ -4040,8 +4041,8 @@ impl TestProgram {
         self.run_until("the CQ to send", |p| p.message_to_send(letter).is_some());
     }
 
-    /// The station calls CQ, OTHER answers it, and the operator double-clicks the answer: the QSO
-    /// has started, with OTHER's report to send.
+    /// The OwnStation calls CQ, OTHER answers it, and the operator double-clicks the answer: the
+    /// QSO has started, with OTHER's report to send.
     pub fn qso_started(&self, letter: StationLetter) {
         self.calls_cq_on_air(letter);
         let own = self.own_callsign();
@@ -4074,7 +4075,7 @@ impl TestProgram {
     }
 
     /// The clock goes on until a message that `is_it` is on the air. A reply decoded late finds
-    /// the station's message before it on the air again: that one is not awaited.
+    /// the OwnStation's message before it on the air again: that one is not awaited.
     #[track_caller]
     pub fn on_air_with(&self, letter: StationLetter, what: &str, is_it: impl Fn(&str) -> bool) {
         self.run_until(what, |p| {
@@ -4121,7 +4122,7 @@ impl TestProgram {
         self.station_act(letter, StationAct::HaltQso(HaltQSO))
     }
 
-    /// OTHER calls CQ from the next period on, and the clock goes on until the station ranks it;
+    /// OTHER calls CQ from the next period on, and the clock goes on until the OwnStation ranks it;
     /// the RankedMessage as an act names it.
     pub fn hears_cq(&self, letter: StationLetter) -> RankedMessageRef {
         let mode = self.operating_mode(letter).unwrap_or(OperatingMode::Ft8);
@@ -4135,7 +4136,7 @@ impl TestProgram {
         found.expect("the ranked CQ")
     }
 
-    /// The last RankedMessage of the station whose content is `content`.
+    /// The last RankedMessage of the OwnStation whose content is `content`.
     pub fn ranked(&self, letter: StationLetter, content: &str) -> Option<RankedMessageRef> {
         let shown = self.seen();
         shown.iter().rev().find_map(|change| match &**change {
@@ -4153,7 +4154,7 @@ impl TestProgram {
         })
     }
 
-    /// The last message of this content the station has decoded and ranked.
+    /// The last message of this content the OwnStation has decoded and ranked.
     pub fn heard(&self, letter: StationLetter, content: &str) -> Option<DecodedMessage> {
         let shown = self.seen();
         shown.iter().rev().find_map(|change| match &**change {
@@ -4167,7 +4168,7 @@ impl TestProgram {
         })
     }
 
-    /// What Band Activity of the station shows now, as a BrowserPage that opens is given it
+    /// What Band Activity of the OwnStation shows now, as a BrowserPage that opens is given it
     /// ('CL-003-08'): the contents of its messages. One that Rx Frequency shows too stays in what is
     /// given when Band Activity is empty.
     pub fn band_activity(&self, letter: StationLetter) -> Vec<String> {
@@ -4183,7 +4184,7 @@ impl TestProgram {
         ranked.collect()
     }
 
-    /// The last ranking of this message, with what is known of the station that sent it.
+    /// The last ranking of this message, with what is known of the OtherStation that sent it.
     pub fn ranking_of(&self, letter: StationLetter, content: &str) -> Option<RankedMessage> {
         let shown = self.seen();
         shown.iter().rev().find_map(|change| match &**change {
@@ -4225,7 +4226,7 @@ impl TestProgram {
         class.is_some_and(RankingClass::may_be_called)
     }
 
-    /// Whether the station has shown the list of the period that starts then.
+    /// Whether the OwnStation has shown the list of the period that starts then.
     pub fn is_listed(&self, letter: StationLetter, period_start_ms: i64) -> bool {
         let shown = self.seen();
         shown.iter().any(|change| {
@@ -4263,7 +4264,7 @@ impl TestProgram {
         tops.collect()
     }
 
-    /// The operator clicks once on a row of station A of this callsign.
+    /// The operator clicks once on a row of OwnStation A of this callsign.
     pub fn click(&self, callsign: &str) -> ActAnswer {
         let given = DXCallGiven {
             station_letter: "A".into(),
@@ -4272,7 +4273,7 @@ impl TestProgram {
         self.station_act(StationLetter::A, StationAct::DxCallGiven(given))
     }
 
-    /// Whether the station was given a QsoKept: a QSO of it was logged.
+    /// Whether the OwnStation was given a QsoKept: a QSO of it was logged.
     pub fn logged(&self, letter: StationLetter) -> bool {
         let shown = self.seen();
         shown.iter().any(|change| {
@@ -4281,7 +4282,7 @@ impl TestProgram {
         })
     }
 
-    /// The callsigns of the station's QSOs logged, one for each QsoKept, in order.
+    /// The callsigns of the OwnStation's QSOs logged, one for each QsoKept, in order.
     pub fn logged_calls(&self, letter: StationLetter) -> Vec<String> {
         let shown = self.seen();
         let kept = shown.iter().filter_map(|change| match &**change {
@@ -4294,7 +4295,7 @@ impl TestProgram {
         kept.collect()
     }
 
-    /// The callsigns the station's controls were told are in the log already, one for each
+    /// The callsigns the OwnStation's controls were told are in the log already, one for each
     /// QSOInLogAlready, in order.
     pub fn in_log_already(&self, letter: StationLetter) -> Vec<String> {
         let shown = self.seen();
@@ -4308,7 +4309,7 @@ impl TestProgram {
         told.collect()
     }
 
-    /// The station's Tune is switched on or off.
+    /// The OwnStation's Tune is switched on or off.
     pub fn tune(&self, letter: StationLetter, enabled: bool) -> ActAnswer {
         let set_tune = SetTune {
             enabled,
@@ -4353,7 +4354,7 @@ impl TestProgram {
         wait_for("the operating strategies", shown)
     }
 
-    /// The operating strategy the station works by.
+    /// The operating strategy the OwnStation works by.
     pub fn selected_strategy(&self, letter: StationLetter) -> OperatingStrategy {
         *wait_for("the selected strategy", || {
             match self.station_value(letter, StationValueName::SelectedStrategy) {
@@ -4363,7 +4364,7 @@ impl TestProgram {
         })
     }
 
-    /// The operator selects this operating strategy for the station.
+    /// The operator selects this operating strategy for the OwnStation.
     #[track_caller]
     pub fn strategy_selected(&self, letter: StationLetter, name: &str) {
         let set = SetOperatingStrategy { name: name.into() };
@@ -4374,7 +4375,8 @@ impl TestProgram {
         });
     }
 
-    /// The operator changes the operating strategy the station works by, as the settings page does.
+    /// The operator changes the operating strategy the OwnStation works by, as the settings page
+    /// does.
     #[track_caller]
     pub fn strategy_changed(
         &self,
@@ -4398,7 +4400,7 @@ impl TestProgram {
         };
         let answer = self.shack_act(ShackAct::UpdateEntry(Box::new(update)));
         assert!(taken(&answer), "the strategy changed: {answer:?}");
-        self.run_until("the strategy at the station", |p| {
+        self.run_until("the strategy at the OwnStation", |p| {
             p.selected_strategy(letter) == strategy
         });
     }
@@ -4452,7 +4454,7 @@ impl TestProgram {
     }
 
     /// The operator closes the program, and it starts again on the same directory a minute later,
-    /// its stations active again.
+    /// its OwnStations active again.
     pub fn restart(&mut self, start: &Start) -> TestProgram {
         self.close();
         self.started_again(start)
@@ -4595,7 +4597,7 @@ impl TestProgram {
         }
     }
 
-    /// The callsign the shack has now, by which the other stations answer it.
+    /// The callsign the shack has now, by which the OtherStations answer it.
     #[track_caller]
     fn own_callsign(&self) -> String {
         self.callsign().expect("the shack's callsign")

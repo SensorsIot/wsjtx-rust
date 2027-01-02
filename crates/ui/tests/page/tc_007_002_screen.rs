@@ -10,7 +10,7 @@ use wsjt_rust_ui::{
     AnswerItem, SetAuto, StationAct, StationItem, StationValueName, TransmitCondition,
 };
 
-/// The box of an element of station A's StationUI in the window it stands in.
+/// The box of an element of OwnStation A's StationUI in the window it stands in.
 fn place_in(page: &mut Page, window: Window, inside: &str) -> [f64; 4] {
     let found = window.run(
         page,
@@ -121,7 +121,7 @@ fn the_smallest_window_shows_everything_whole_and_smaller() {
     assert_whole_and_smaller(Window::Smallest);
 }
 
-// A detached station must remain operable when its window shrinks.
+// A detached OwnStation must remain operable when its window shrinks.
 // Proves: TC-007-002
 #[test]
 fn the_window_of_a_detached_station_ui_shows_everything_whole_and_smaller() {
@@ -130,8 +130,8 @@ fn the_window_of_a_detached_station_ui_shows_everything_whole_and_smaller() {
 
 /// Every line, result and problem comes, one after the other, and goes again: no row of Band Activity
 /// moves and everything keeps its size, the lists alone become lower. With all of them there each stands
-/// whole and each control is met by its click. Else the operator calls another station than the one he
-/// aims at, or cannot halt.
+/// whole and each control is met by its click. Else the operator calls another OtherStation than
+/// the one he aims at, or cannot halt.
 #[track_caller]
 fn assert_all_lines_change_no_size(window: Window) {
     let mut page = window.open();
@@ -155,7 +155,7 @@ fn assert_all_lines_change_no_size(window: Window) {
         "{window:?}: the list gives the room: {lower} of {height}"
     );
     // With Auto off every control that Auto holds can be pressed too.
-    page.station(A, vec![StationValue::AutoOn(false)]);
+    page.own_station(A, vec![StationValue::AutoOn(false)]);
     page.settle();
     page.eval("__wsjtRust.records.posts.length = 0");
     assert_each_control_met_by_its_click(&mut page, window);
@@ -185,12 +185,13 @@ fn assert_all_lines_change_no_size(window: Window) {
 }
 
 /// The operator has scrolled Band Activity to its end while a line or the problems stand. As they go the
-/// list becomes higher and no row moves, else his DoubleClick calls another station. The empty room
-/// this leaves below the last row is gone once he scrolls up and down again, and at the next period.
+/// list becomes higher and no row moves, else his DoubleClick calls another OtherStation. The empty
+/// room this leaves below the last row is gone once he scrolls up and down again, and at the next
+/// period.
 #[track_caller]
 fn assert_rows_stay_at_the_end(page: &mut Page, window: Window) {
     let leave_count = |page: &mut Page, count| {
-        page.station(A, vec![StationValue::LeaveCount(count)]);
+        page.own_station(A, vec![StationValue::LeaveCount(count)]);
         page.settle();
     };
     let four_left = LeaveCount { remaining: 4 };
@@ -268,7 +269,7 @@ fn every_line_shown_in_the_smallest_window_changes_the_size_of_nothing() {
     assert_all_lines_change_no_size(Window::Smallest);
 }
 
-// A detached station needs steady controls while its status changes.
+// A detached OwnStation needs steady controls while its status changes.
 // Proves: TC-007-002
 #[test]
 fn every_line_shown_in_a_detached_window_changes_the_size_of_nothing() {
@@ -353,7 +354,8 @@ fn a_mark_that_comes_or_goes_moves_and_cuts_no_field_of_a_row_in_any_window() {
         page.items(A, period(T0, messages));
         let before = cell_places(&mut page, window);
 
-        // All rows are in FN42: one receiver marks each, and the station of row 2 is a receiver itself.
+        // All rows are in FN42: one receiver marks each, and the OtherStation of row 2 is a
+        // receiver itself.
         let heard = |callsign: &str| wsjt_rust_bandpicture::SpotReceiver {
             callsign: callsign.into(),
             grid_square: Some("FN42".into()),
@@ -361,7 +363,7 @@ fn a_mark_that_comes_or_goes_moves_and_cuts_no_field_of_a_row_in_any_window() {
             snr_db: Some(-12),
         };
         let receivers = vec![heard("W1AW"), heard("K2AA")];
-        page.station(A, vec![StationValue::HeardByReceivers(receivers)]);
+        page.own_station(A, vec![StationValue::HeardByReceivers(receivers)]);
         page.settle();
         let wrong = window.run(
             &mut page,
@@ -387,7 +389,7 @@ fn a_mark_that_comes_or_goes_moves_and_cuts_no_field_of_a_row_in_any_window() {
             "{window:?}: a mark that comes moves a field of its row"
         );
 
-        page.station(A, vec![StationValue::HeardByReceivers(Vec::new())]);
+        page.own_station(A, vec![StationValue::HeardByReceivers(Vec::new())]);
         page.settle();
         assert_eq!(
             cell_places(&mut page, window),
@@ -488,12 +490,12 @@ fn a_line_that_needs_more_room_than_is_kept_is_shown_whole_too() {
 
         let not_logged = (10..40).map(|n| logged(&format!("K{n}ABC"))).collect();
         page.shack(vec![ShackValue::NotLoggedQsos(not_logged)]);
-        page.station(A, vec![failed_logs(30)]);
+        page.own_station(A, vec![failed_logs(30)]);
         page.settle();
         assert_eq!(page.count(&a(".problems [data-entry]")), 60);
         assert_all_whole(&mut page, window, "very many problems");
         page.shack(vec![ShackValue::NotLoggedQsos(Vec::new())]);
-        page.station(A, vec![failed_logs(0)]);
+        page.own_station(A, vec![failed_logs(0)]);
         page.settle();
         let after = heights(&mut page, window);
         assert_same_size(&after, &before, "with the problems gone");
@@ -526,7 +528,7 @@ fn high_waterfall(px: i64) -> ShackValue {
     display_with(|d| d.signal_height_px = Some(px))
 }
 
-// With a tall waterfall the operator must still be able to scroll to a station.
+// With a tall waterfall the operator must still be able to scroll to an OtherStation.
 // Proves: TC-007-002
 #[test]
 fn a_waterfall_that_leaves_no_row_makes_the_page_of_a_touch_device_scroll() {
@@ -595,7 +597,7 @@ fn a_touch_device_one_pixel_lower_than_the_least_high_stacks_the_parts() {
     assert_stacked(&mut page);
 }
 
-// A receive fault must explain itself without suggesting other station failures.
+// A receive fault must explain itself without suggesting other failures of the OwnStation.
 // Proves: TC-007-002
 #[test]
 fn receive_not_ready_shows_with_its_reason_and_no_other_readiness_follows() {
@@ -603,7 +605,7 @@ fn receive_not_ready_shows_with_its_reason_and_no_other_readiness_follows() {
     assert_eq!(
         page.shown_text(&a(&line("not_ready"))),
         "Receive not ready · no slice audio",
-        "the operator sees that his station hears nothing"
+        "the operator sees that his OwnStation hears nothing"
     );
     for other in ["receiver_not_ready", "audio_not_ready", "tx_refused"] {
         assert!(
@@ -629,16 +631,16 @@ fn a_readiness_not_given_yet_shows_as_not_known_and_never_as_ready() {
     );
 }
 
-/// The band selector of station A.
+/// The band selector of OwnStation A.
 fn band_selector() -> String {
     a(&act("choose_band"))
 }
 
-/// The one request the page gave: a ChooseBand of station A, as the operator link reads it.
+/// The one request the page gave: a ChooseBand of OwnStation A, as the operator link reads it.
 #[track_caller]
 fn assert_one_choose_band(page: &mut Page, band: &str, dial_frequency_hz: i64) {
     let post = page.one_post();
-    assert_eq!(post.station.as_deref(), Some("A"));
+    assert_eq!(post.own_station.as_deref(), Some("A"));
     let expected = ChooseBand {
         band: Some(band.into()),
         dial_frequency_hz: Some(dial_frequency_hz),
@@ -658,7 +660,7 @@ fn closed_band(page: &mut Page) -> String {
     page.shown_text(&a("[data-closed=\"band\"]"))
 }
 
-/// The field of the DialFrequency of station A.
+/// The field of the DialFrequency of OwnStation A.
 fn dial_field() -> String {
     a("[data-act=\"choose_band\"][data-choice=\"dial_frequency\"]")
 }
@@ -696,7 +698,7 @@ fn press_enter(page: &mut Page) {
     page.press_key("Enter", "Enter", 13);
 }
 
-/// The acts the page gave are these DialFrequencies typed for station A, each without a band.
+/// The acts the page gave are these DialFrequencies typed for OwnStation A, each without a band.
 #[track_caller]
 fn assert_dials_sent(page: &mut Page, dials_hz: &[i64], when: &str) {
     page.settle();
@@ -712,8 +714,8 @@ fn assert_dials_sent(page: &mut Page, dials_hz: &[i64], when: &str) {
     assert_eq!(sent, expected, "what the radio is asked for {when}");
     let of_a = posts
         .iter()
-        .all(|post| post.station.as_deref() == Some("A"));
-    assert!(of_a, "asked for station A: {posts:?}");
+        .all(|post| post.own_station.as_deref() == Some("A"));
+    assert!(of_a, "asked for OwnStation A: {posts:?}");
 }
 
 // The operator's Enter sends the frequency he typed, to the Hz and once, and a report of the radio
@@ -772,7 +774,7 @@ fn escape_or_leaving_the_field_sends_nothing_and_brings_back_the_radios_frequenc
 }
 
 // A text that is no number sends nothing and the page says what it needs, and a frequency refused
-// shows why: else the operator believes his station is where it is not.
+// shows why: else the operator believes his OwnStation is where it is not.
 // Proves: TC-007-002
 #[test]
 fn a_frequency_not_taken_says_why_and_the_field_shows_the_radios() {
@@ -821,7 +823,7 @@ fn a_band_chosen_asks_the_slice_twin_and_shows_the_band_only_once_given() {
         offer("20m", 14_074_000),
         offer("15m", 21_074_000),
     ];
-    page.station(
+    page.own_station(
         A,
         vec![
             StationValue::Band(Some("40m".into())),
@@ -838,7 +840,7 @@ fn a_band_chosen_asks_the_slice_twin_and_shows_the_band_only_once_given() {
     );
 }
 
-/// The station on 20 m with two offers of 20 m and of 40 m and one of 15 m, in an order that is
+/// The OwnStation on 20 m with two offers of 20 m and of 40 m and one of 15 m, in an order that is
 /// neither that of the frequencies nor that of the bands; the offer of this dial is desired.
 fn several_offers(desired_hz: i64) -> StationValue {
     let offers = [
@@ -878,7 +880,7 @@ fn a_frequency_chosen_asks_the_slice_twin_and_shows_as_selected_only_once_given(
     assert_one_choose_band(&mut page, "20m", 14_090_000);
     assert_eq!(chosen_text(&mut page, &band_selector()), before);
     // The offer desired decides, not the dial the slice still has.
-    page.station(A, vec![several_offers(14_090_000)]);
+    page.own_station(A, vec![several_offers(14_090_000)]);
     page.settle();
     assert_eq!(chosen_text(&mut page, &band_selector()), "20m · 14.090 MHz");
     assert_eq!(option_texts(&mut page, &band_selector()), SEVERAL_ENTRIES);
@@ -932,7 +934,7 @@ fn a_frequency_refused_leaves_the_entry_before_and_shows_why_in_words() {
         let mut page = open(base_with(several_offers(14_074_000)));
         pick(&mut page, &band_selector(), "20m · 14.090 MHz");
         assert_one_choose_band(&mut page, "20m", 14_090_000);
-        page.station(A, vec![StationValue::BandRefusal(Some(refusal))]);
+        page.own_station(A, vec![StationValue::BandRefusal(Some(refusal))]);
         page.settle();
         let words = in_words(&mut page, "band_refusal", literal);
         assert_ne!(words, literal);
@@ -954,7 +956,7 @@ fn an_operating_mode_chosen_asks_the_station_and_shows_only_once_given() {
         control_value(&mut page, &a(&act("set_operating_mode"))).as_deref(),
         Some("ft8")
     );
-    page.station(A, vec![StationValue::OperatingMode(OperatingMode::Ft4)]);
+    page.own_station(A, vec![StationValue::OperatingMode(OperatingMode::Ft4)]);
     page.settle();
     assert_eq!(
         control_value(&mut page, &a(&act("set_operating_mode"))).as_deref(),
@@ -968,7 +970,7 @@ fn an_operating_mode_chosen_asks_the_station_and_shows_only_once_given() {
 fn a_band_refused_shows_in_words_in_the_result_line_until_the_next_request() {
     let mut page = open_base();
     page.choose(&a(&act("choose_band")), ENTRY_40M);
-    page.station(
+    page.own_station(
         A,
         vec![StationValue::BandRefusal(Some(BandRefusal::QsoActive))],
     );
@@ -990,19 +992,20 @@ fn a_band_refused_shows_in_words_in_the_result_line_until_the_next_request() {
     );
 }
 
-/// The operator chooses this entry of the band list in the StationUI of the station.
-fn choose_band(page: &mut Page, station: StationLetter, entry: &str) {
-    page.choose(&at(station, &act("choose_band")), entry);
+/// The operator chooses this entry of the band list in the StationUI of the OwnStation.
+fn choose_band(page: &mut Page, own_station: StationLetter, entry: &str) {
+    page.choose(&at(own_station, &act("choose_band")), entry);
 }
 
-/// The result line of a station's StationUI, empty where it shows nothing.
-fn result_of(page: &mut Page, station: StationLetter) -> String {
-    page.text(&at(station, &line("result"))).unwrap_or_default()
+/// The result line of an OwnStation's StationUI, empty where it shows nothing.
+fn result_of(page: &mut Page, own_station: StationLetter) -> String {
+    page.text(&at(own_station, &line("result")))
+        .unwrap_or_default()
 }
 
-/// The slice twin of the station gives its refusal, or none.
-fn give_refusal(page: &mut Page, station: StationLetter, refusal: Option<BandRefusal>) {
-    page.station(station, vec![StationValue::BandRefusal(refusal)]);
+/// The slice twin of the OwnStation gives its refusal, or none.
+fn give_refusal(page: &mut Page, own_station: StationLetter, refusal: Option<BandRefusal>) {
+    page.own_station(own_station, vec![StationValue::BandRefusal(refusal)]);
     page.settle();
 }
 
@@ -1040,7 +1043,7 @@ fn a_band_taken_after_a_refusal_leaves_the_result_line_empty() {
         StationValue::BandRefusal(None),
         StationValue::Band(Some("15m".into())),
     ];
-    page.station(A, taken);
+    page.own_station(A, taken);
     page.settle();
     assert_eq!(result_of(&mut page, A), "");
 }
@@ -1114,7 +1117,7 @@ fn at_a_new_socket_the_line_is_empty_until_the_next_band_chosen_there() {
     let words = refusal_words(&mut page, "qso_active");
     let stands = StationValue::BandRefusal(Some(BandRefusal::QsoActive));
     choose_band(&mut page, A, ENTRY_40M);
-    page.station(A, vec![stands.clone()]);
+    page.own_station(A, vec![stands.clone()]);
     page.settle();
     assert_eq!(result_of(&mut page, A), words);
     let opening = Opening::new(shack_base(), base_with(stands));
@@ -1149,7 +1152,7 @@ fn the_band_refusal_stands_over_a_loss_until_the_whole_opening_has_come() {
     assert_eq!(result_of(&mut page, A), words, "after station.status");
     let other = StationValue::BandRefusal(Some(BandRefusal::OutsideRadio));
     page.shack(shack_base());
-    page.station(A, base_with(other));
+    page.own_station(A, base_with(other));
     page.settle();
     assert_eq!(result_of(&mut page, A), words, "after the first values");
     page.push(&bare_message("values.whole"));
@@ -1157,14 +1160,14 @@ fn the_band_refusal_stands_over_a_loss_until_the_whole_opening_has_come() {
     assert_eq!(result_of(&mut page, A), "", "the whole opening has come");
 }
 
-// A request at one station must not erase the reason another station refused a call.
+// A request at one OwnStation must not erase the reason another OwnStation refused a call.
 // Proves: TC-007-002
 #[test]
 fn two_station_uis_on_a_page_have_each_its_own_result_line() {
     const B: StationLetter = StationLetter::B;
     let letters = ShackValue::AttachedLetters(vec!["A".into(), "B".into()]);
     let mut opening = Opening::new(with_shack(shack_base(), letters), station_base(A));
-    opening.stations.push((B, station_base(B), Vec::new()));
+    opening.own_stations.push((B, station_base(B), Vec::new()));
     let mut page = Page::open(opening);
     let of_a = refusal_words(&mut page, "qso_active");
     let of_b = refusal_words(&mut page, "outside_radio");
@@ -1250,7 +1253,7 @@ fn a_start_refused_again_for_the_same_reason_shows_it_again() {
     }
 }
 
-// A mode refusal must explain why the station kept its operating mode.
+// A mode refusal must explain why the OwnStation kept its operating mode.
 // Proves: TC-007-002
 #[test]
 fn an_operating_mode_refused_shows_its_refusal_in_the_result_line() {
@@ -1340,7 +1343,7 @@ struct Look {
     has_mark: bool,
 }
 
-/// The look of the button of station A that gives this act.
+/// The look of the button of OwnStation A that gives this act.
 #[track_caller]
 fn look_of(page: &mut Page, name: &str) -> Look {
     let shown = page.eval(&format!(
@@ -1361,9 +1364,9 @@ fn look_of(page: &mut Page, name: &str) -> Look {
     }
 }
 
-/// The station reports these values, and the page has shown them.
+/// The OwnStation reports these values, and the page has shown them.
 fn report(page: &mut Page, values: Vec<StationValue>) {
-    page.station(A, values);
+    page.own_station(A, values);
     page.settle();
 }
 
@@ -1391,7 +1394,7 @@ fn auto_and_tune_are_filled_only_while_on_and_a_click_leaves_no_mark() {
     assert_eq!(
         look_of(&mut page, "set_auto"),
         off,
-        "Auto clicked looks off until the station reports it on"
+        "Auto clicked looks off until the OwnStation reports it on"
     );
     report(&mut page, vec![StationValue::AutoOn(true)]);
     let on = look_of(&mut page, "set_auto");
@@ -1413,7 +1416,7 @@ fn auto_and_tune_are_filled_only_while_on_and_a_click_leaves_no_mark() {
     assert_eq!(
         look_of(&mut page, "set_auto"),
         on,
-        "Auto stays filled until the station reports it off"
+        "Auto stays filled until the OwnStation reports it off"
     );
     report(&mut page, vec![StationValue::AutoOn(false)]);
     assert_eq!(look_of(&mut page, "set_auto"), off, "Auto off again");
@@ -1495,7 +1498,7 @@ fn auto_and_tune_are_filled_only_while_on_and_a_click_leaves_no_mark() {
     }
 }
 
-/// The CQ button of station A looks like this and is `pressed` to a screen reader.
+/// The CQ button of OwnStation A looks like this and is `pressed` to a screen reader.
 #[track_caller]
 fn assert_cq_shown(page: &mut Page, look: &Look, pressed: &str, when: &str) {
     assert_eq!(&look_of(page, "start_cq"), look, "the CQ button {when}");
@@ -1506,8 +1509,8 @@ fn assert_cq_shown(page: &mut Page, look: &Look, pressed: &str, when: &str) {
     );
 }
 
-// The operator must see at the CQ button that his station calls CQ, and stop the calls there, or it
-// calls without his noticing.
+// The operator must see at the CQ button that his OwnStation calls CQ, and stop the calls there, or
+// it calls without his noticing.
 // Proves: TC-007-002
 #[test]
 fn cq_is_filled_as_auto_only_while_the_station_calls_cq_and_a_press_then_ends_it() {
@@ -1523,7 +1526,7 @@ fn cq_is_filled_as_auto_only_while_the_station_calls_cq_and_a_press_then_ends_it
     assert_eq!(page.one_post().station_act(), StationAct::StartCq(StartCQ));
     assert_cq_shown(&mut page, &off, "false", "until the CQ is reported");
     report(&mut page, vec![StationValue::CallsCq(true)]);
-    assert_cq_shown(&mut page, &on, "true", "while the station calls CQ");
+    assert_cq_shown(&mut page, &on, "true", "while the OwnStation calls CQ");
 
     press_cq(&mut page);
     let posts = page.posts();
@@ -1538,7 +1541,7 @@ fn cq_is_filled_as_auto_only_while_the_station_calls_cq_and_a_press_then_ends_it
     assert_cq_shown(&mut page, &off, "false", "after the CQ");
 }
 
-/// Station A with one row in Rx Frequency and one period in Band Activity.
+/// OwnStation A with one row in Rx Frequency and one period in Band Activity.
 fn with_rows() -> Page {
     let cqs = three_cqs(T0, 1);
     let mut page = Page::open(Opening::new(shack_base(), station_base(A)).items(period(T0, cqs)));
@@ -1564,7 +1567,7 @@ fn with_rows() -> Page {
     page
 }
 
-// A single Erase must leave the stations available for selection in Band Activity.
+// A single Erase must leave the OtherStations available for selection in Band Activity.
 // Proves: TC-007-002
 #[test]
 fn erase_empties_rx_frequency_alone() {
@@ -1590,7 +1593,7 @@ fn erase_empties_rx_frequency_alone() {
     page.assert_no_post();
 }
 
-// A double Erase must clear both local lists without sending a station command.
+// A double Erase must clear both local lists without sending a command to the OwnStation.
 // Proves: TC-007-002
 #[test]
 fn a_double_click_on_erase_empties_band_activity_too() {
@@ -1607,7 +1610,7 @@ fn a_double_click_on_erase_empties_band_activity_too() {
     page.assert_no_post();
 }
 
-/// The text of the tab of station A: '<letter> · <band> · <whether it may transmit>'.
+/// The text of the tab of OwnStation A: '<letter> · <band> · <whether it may transmit>'.
 fn tab_label(condition: TransmitCondition, cause: Option<HaltCause>) -> String {
     let mut values = base_with(StationValue::TransmitCondition(condition));
     values = with_station(values, StationValue::EmergencyHaltCause(cause));
@@ -1615,7 +1618,7 @@ fn tab_label(condition: TransmitCondition, cause: Option<HaltCause>) -> String {
     page.shown_text(&format!("{}[data-station=\"A\"]", control("tab")))
 }
 
-// The operator needs to see which station has Auto and transmit permission.
+// The operator needs to see which OwnStation has Auto and transmit permission.
 // Proves: TC-007-002
 #[test]
 fn the_tab_label_shows_tx_on_auto() {
@@ -1623,7 +1626,7 @@ fn the_tab_label_shows_tx_on_auto() {
     assert_eq!(shown, "A · 20m · Tx on · Auto");
 }
 
-// The tab must warn the operator when a station cannot transmit.
+// The tab must warn the operator when an OwnStation cannot transmit.
 // Proves: TC-007-002
 #[test]
 fn the_tab_label_shows_tx_off() {
@@ -1631,7 +1634,7 @@ fn the_tab_label_shows_tx_off() {
     assert_eq!(shown, "A · 20m · Tx off");
 }
 
-// The tab must tell that the station is halted; the cause stands once, in the field of problems.
+// The tab must tell that the OwnStation is halted; the cause stands once, in the field of problems.
 // Proves: TC-007-002
 #[test]
 fn the_tab_label_shows_halted_without_its_cause() {
@@ -1639,7 +1642,7 @@ fn the_tab_label_shows_halted_without_its_cause() {
     assert_eq!(shown, "A · 20m · Tx off · halted");
 }
 
-// The tab must distinguish a station without a receiver from one ready to transmit.
+// The tab must distinguish an OwnStation without a receiver from one ready to transmit.
 // Proves: TC-007-002
 #[test]
 fn the_tab_label_shows_receiver_not_ready() {

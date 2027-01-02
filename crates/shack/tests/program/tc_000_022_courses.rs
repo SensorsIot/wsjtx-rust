@@ -49,13 +49,13 @@ impl Lines {
         Lines(text.lines().map(str::to_owned).collect())
     }
 
-    /// The place of the first line from `from` on that is of this station, `-` for none, and has all
-    /// these words.
+    /// The place of the first line from `from` on that is of this OwnStation, `-` for none, and has
+    /// all these words.
     #[track_caller]
-    fn told(&self, from: usize, station: &str, words: &[&str]) -> usize {
+    fn told(&self, from: usize, own_station: &str, words: &[&str]) -> usize {
         let is_it = |line: &String| {
             let mut parts = line.splitn(4, ' ').skip(2);
-            let is_of_it = parts.next() == Some(station);
+            let is_of_it = parts.next() == Some(own_station);
             let text = parts.next().unwrap_or_default();
             is_of_it && words.iter().all(|word| text.contains(word))
         };
@@ -63,7 +63,8 @@ impl Lines {
         let found = found.unwrap_or_else(|| {
             let all = self.0.join("\n");
             panic!(
-                "no line of {station} with {words:?} from line {from} on, counted from 0:\n{all}"
+                "no line of {own_station} with {words:?} from line {from} on, counted from \
+                 0:\n{all}"
             )
         });
         from + found
@@ -71,10 +72,10 @@ impl Lines {
 
     /// The same for several lines, one behind the other; the place of the last.
     #[track_caller]
-    fn told_in_order(&self, from: usize, station: &str, lines: &[&[&str]]) -> usize {
+    fn told_in_order(&self, from: usize, own_station: &str, lines: &[&[&str]]) -> usize {
         let mut next = from;
         for words in lines {
-            next = self.told(next, station, words) + 1;
+            next = self.told(next, own_station, words) + 1;
         }
         next - 1
     }
@@ -255,9 +256,9 @@ fn the_journal_tells_autos_calls_the_double_clicks_and_the_emergency_halt_in_ord
         assert_eq!(lines.with(call).len(), 1, "each is called once: {call}");
     }
 
-    // The station and the transmitter are halted on two threads: either line can stand first.
+    // The OwnStation and the transmitter are halted on two threads: either line can stand first.
     let halt = lines.told(last_sent, "-", &["asked", "emergency halt"]);
-    let station = lines.told(
+    let own_station = lines.told(
         halt,
         "A",
         &["station halted", "emergency halt", "operator asked"],
@@ -268,7 +269,7 @@ fn the_journal_tells_autos_calls_the_double_clicks_and_the_emergency_halt_in_ord
         ended.iter().all(|line| !line.contains("refused")),
         "the halt is no fault of the radio: {ended:?}"
     );
-    let end = lines.told(station.max(transmission), "-", &["program ended"]);
+    let end = lines.told(own_station.max(transmission), "-", &["program ended"]);
     assert_eq!(end, lines.0.len() - 1, "the program's end is the last line");
 
     let heard = lines.with("heard: ");

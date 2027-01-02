@@ -55,19 +55,24 @@ fn shows_chosen(program: &TestProgram, input: &str, output: &str) -> bool {
         && is_there(output)
 }
 
-/// The station receives, may transmit, and has these sound devices chosen on the page.
+/// The OwnStation receives, may transmit, and has these sound devices chosen on the page.
 #[track_caller]
 fn in_operation_with(course: &Course, input: &str, output: &str) {
-    course.run_until("the station with the radio's sound", 2 * PERIOD_MS, |p| {
-        shows_chosen(p, input, output)
-            && p.slice_live(A)
-            && p.receive_ready(A)
-            && p.radio_not_ready().is_empty()
-    });
+    course.run_until(
+        "the OwnStation with the radio's sound",
+        2 * PERIOD_MS,
+        |p| {
+            shows_chosen(p, input, output)
+                && p.slice_live(A)
+                && p.receive_ready(A)
+                && p.radio_not_ready().is_empty()
+        },
+    );
 }
 
-/// The operator plugs the radio in, into any socket, and operates: else the station neither hears nor
-/// transmits until he finds the right one of several sound devices with nearly the same name.
+/// The operator plugs the radio in, into any socket, and operates: else the OwnStation neither
+/// hears nor transmits until he finds the right one of several sound devices with nearly the same
+/// name.
 // Proves: TC-000-024
 #[test]
 fn the_radio_in_another_socket_is_found_with_its_port_and_sound_and_a_restart_keeps_them() {

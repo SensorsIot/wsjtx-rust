@@ -27,8 +27,8 @@ pub struct StartAccepted {
     pub other_callsign: Option<String>,
     /// None: a CQ.
     pub qso_counts: Option<QSOCounts>,
-    /// The parity the shack transmits in from this start on. The station may still give the former
-    /// one.
+    /// The parity the shack transmits in from this start on. The OwnStation may still give the
+    /// former one.
     pub own_parity: PeriodParity,
     /// The operator's Tx=Rx goes on holding the Tx offset ('CL-010-53').
     pub tx_offset_kept: bool,
@@ -49,7 +49,7 @@ pub enum StartRefusal {
     CallsignsNotSendable,
 }
 
-/// WsjtRustQSO::WaitingCaller: a station that waits for an answer ('CL-010-55').
+/// WsjtRustQSO::WaitingCaller: an OtherStation that waits for an answer ('CL-010-55').
 #[derive(Debug, Clone, PartialEq)]
 pub struct WaitingCaller {
     pub callsign: String,
@@ -91,7 +91,7 @@ pub enum QSOEnd {
     Halted,
 }
 
-/// WsjtRustQSO::QSOInLogAlready: a QSO completed with the LoggedLast station, which gave no
+/// WsjtRustQSO::QSOInLogAlready: a QSO completed with the LoggedLast OtherStation, which gave no
 /// CompletedQSO ('CL-085-02').
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct QSOInLogAlready {
@@ -110,7 +110,7 @@ pub struct QSOCounts {
     pub change_points: i64,
 }
 
-/// WsjtRustQSO::QSOStage: how far the QSO with a station is ('CL-010-56').
+/// WsjtRustQSO::QSOStage: how far the QSO with an OtherStation is ('CL-010-56').
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum QSOStage {
     BeforeRunningQSO,
@@ -129,7 +129,7 @@ pub struct Leaving {
 pub enum LeaveReason {
     Repetitions,
     TxChangesUsed,
-    /// He began with another station.
+    /// He began with another OtherStation.
     WorksAnother,
     /// HaltQSO ended his QSO.
     HaltQsoGiven,
@@ -153,7 +153,7 @@ pub enum QSOEndCause {
     Completed,
     GivenUp,
     CqCallsMade,
-    /// By the operator's Halt QSO or by a halt of the station.
+    /// By the operator's Halt QSO or by a halt of the OwnStation.
     HaltQsoGiven,
     ReceiveNotReady,
     HoundLimit,
@@ -179,8 +179,8 @@ pub struct CQAnswered {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LogHandover {
     HandedOver,
-    /// It was complete and gave no record: a QSO with the LoggedLast station, of which the controls
-    /// get `QSOInLogAlready`, or a further answer in a logged QSO.
+    /// It was complete and gave no record: a QSO with the LoggedLast OtherStation, of which the
+    /// controls get `QSOInLogAlready`, or a further answer in a logged QSO.
     LoggedAlready,
     NotCompleted,
 }
@@ -190,7 +190,7 @@ pub struct LeaveCount {
     pub remaining: i64,
 }
 
-/// WsjtRustBandPicture::Message: a message of the station as it goes on the air.
+/// WsjtRustBandPicture::Message: a message of the OwnStation as it goes on the air.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Message {
     pub content: String,

@@ -1,5 +1,5 @@
-//! The CodeSeams of Receive: its ports, the attributes the station binds, the passed time and the
-//! pace of its decoder.
+//! The CodeSeams of Receive: its ports, the attributes the OwnStation binds, the passed time and
+//! the pace of its decoder.
 //!
 //! The filler of a seam calls no operation of Receive while Receive calls it: an item whose
 //! reader reads Receive is handed on after the call.
@@ -27,8 +27,8 @@ pub enum SliceAudioAttribute {
     ActualDialFrequency,
 }
 
-/// Receive::receiveShackTimePort (~WsjtRustShackTime::ReceiveShackTimePort), the station's own end
-/// of the connection.
+/// Receive::receiveShackTimePort (~WsjtRustShackTime::ReceiveShackTimePort), the OwnStation's own
+/// end of the connection.
 pub trait ShackTimeSeam {
     /// ReceiveShackTimePort::currentTimeMs and clockCorrection, read now, both of one moment.
     /// Receive has the PC clock's time of day from no other place: it is the first less the
@@ -56,7 +56,8 @@ pub trait SettingsSeam {
     fn flatten(&self) -> bool;
 }
 
-/// The attributes of Receive the station binds (WsjtRustShack, the station's binds of receive).
+/// The attributes of Receive the OwnStation binds (WsjtRustShack, the OwnStation's binds of
+/// receive).
 pub trait StationSeam {
     fn operating_mode(&self) -> OperatingMode;
     fn activity_in_force(&self) -> Activity;
@@ -86,8 +87,8 @@ pub trait QsoSeam {
     fn a_priori_context(&self) -> APrioriContext;
 }
 
-/// What the station's band picture is given: the items and the attribute of
-/// Receive::decodingPort (DecodingPort), and Receive::decoderRunInWork, to which the station
+/// What the OwnStation's band picture is given: the items and the attribute of
+/// Receive::decodingPort (DecodingPort), and Receive::decoderRunInWork, to which the OwnStation
 /// binds StationStatus::decoding. The calls come in the order in which the things happen.
 pub trait BandPictureSeam {
     /// A change of DecodingPort::receiveReady, with the new value.

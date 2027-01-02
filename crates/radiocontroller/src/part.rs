@@ -142,7 +142,7 @@ impl RadioController {
         }
     }
 
-    /// RadioHaltPort::haltTransmitter. After it each station's requests are refused until its
+    /// RadioHaltPort::haltTransmitter. After it each OwnStation's requests are refused until its
     /// `release_transmitter` with `at_halt` true, also after a halt that comes before the shack is
     /// in service ('CL-008-09').
     pub fn halt_transmitter(&mut self, halt_transmitter: HaltTransmitter) {
@@ -161,7 +161,8 @@ impl RadioController {
         self.change(|core| core.slice_lost_answer(slice_lost_answer));
     }
 
-    /// A change of the out attributes of SlicePort; the first one gives the station its slice twin.
+    /// A change of the out attributes of SlicePort; the first one gives the OwnStation its slice
+    /// twin.
     pub fn station_changed(&mut self, letter: StationLetter, values: StationValues) {
         self.change(|core| core.station_changed(letter, values));
     }
@@ -195,7 +196,7 @@ impl RadioController {
     }
 
     /// TransmitterSlicePort::releaseTransmitter. One with `at_halt` true comes at every halt of the
-    /// station, also when it holds nothing; only that one ends the refusals a halt of the
+    /// OwnStation, also when it holds nothing; only that one ends the refusals a halt of the
     /// transmitter began ('CL-008-09').
     pub fn release_transmitter(
         &mut self,
@@ -301,7 +302,7 @@ impl RadioController {
         &self.shown.serial_ports
     }
 
-    /// The slice twin of the station; none before the station's first `station_changed`.
+    /// The slice twin of the OwnStation; none before the OwnStation's first `station_changed`.
     pub fn slice_twin(&self, letter: StationLetter) -> Option<SliceTwinValues> {
         self.core.borrow().slice_twin(letter)
     }

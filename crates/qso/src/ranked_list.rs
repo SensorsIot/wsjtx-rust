@@ -1,12 +1,12 @@
-//! Who sent a decoded message, and the messages of a station in a RankedList.
+//! Who sent a decoded message, and the messages of an OtherStation in a RankedList.
 
 use wsjt_rust_ranking::band_picture::{
     CallsignField, CallsignFieldKind, DecodedMessage, PayloadFields,
 };
 use wsjt_rust_ranking::RankedList;
 
-/// The callsign of the station that sends a message, as ranking names it ('CL-039-02'): in capitals
-/// and without the angle brackets of a hashed one.
+/// The callsign of the OtherStation that sends a message, as ranking names it ('CL-039-02'): in
+/// capitals and without the angle brackets of a hashed one.
 pub fn sender(message: &DecodedMessage) -> Option<String> {
     match message.fields.as_ref()? {
         PayloadFields::FreeText(_) | PayloadFields::Telemetry(_) => None,
@@ -22,8 +22,8 @@ pub fn sender(message: &DecodedMessage) -> Option<String> {
     }
 }
 
-/// The decoded messages a station sent in the period of a list, without one of an earlier period by
-/// which it waits; both RankedMessages of a DXpedition message give it.
+/// The decoded messages an OtherStation sent in the period of a list, without one of an earlier
+/// period by which it waits; both RankedMessages of a DXpedition message give it.
 pub fn messages_of<'a>(
     list: &'a RankedList,
     callsign: &'a str,

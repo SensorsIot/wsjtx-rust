@@ -25,7 +25,7 @@ pub struct Problem {
     pub text: String,
 }
 
-/// The problems seen in the document of this window: those in the field of station A, and those
+/// The problems seen in the document of this window: those in the field of OwnStation A, and those
 /// anywhere else.
 pub fn problems_seen(page: &mut Page, window: Window) -> (Vec<Problem>, Vec<Problem>) {
     let mut read = |is_in_field: bool| {
@@ -51,9 +51,9 @@ pub fn problems_seen(page: &mut Page, window: Window) -> (Vec<Problem>, Vec<Prob
     (read(true), read(false))
 }
 
-/// The field of station A tells these problems, each once and nothing else, by the names of their
-/// entries and what their texts say, errors before warnings and right of the special activity. No
-/// other place of the window tells one.
+/// The field of OwnStation A tells these problems, each once and nothing else, by the names of
+/// their entries and what their texts say, errors before warnings and right of the special
+/// activity. No other place of the window tells one.
 #[track_caller]
 fn assert_told(page: &mut Page, window: Window, when: &str, expected: &[(&str, &str)]) {
     page.settle();
@@ -148,18 +148,19 @@ fn halt_gone() -> Vec<StationValue> {
     ]
 }
 
-/// The course in one window: the radio off while the station transmits and on again, the clock, the
-/// halts, a fault of the slice, the refusals, a LevelFinding that ended, the lost link, all clear.
+/// The course in one window: the radio off while the OwnStation transmits and on again, the clock,
+/// the halts, a fault of the slice, the refusals, a LevelFinding that ended, the lost link, all
+/// clear.
 fn assert_course(window: Window) {
     let mut page = window.open();
     assert_told(&mut page, window, "at first", &[]);
 
-    // The radio is switched off while the station transmits: its slice stays live.
-    page.station(A, vec![StationValue::OnAir(true)]);
+    // The radio is switched off while the OwnStation transmits: its slice stays live.
+    page.own_station(A, vec![StationValue::OnAir(true)]);
     page.shack(vec![ShackValue::RadioNotReady(vec![
         RadioNotReady::LinkMissing,
     ])]);
-    page.station(
+    page.own_station(
         A,
         vec![
             StationValue::OnAir(false),
@@ -170,9 +171,9 @@ fn assert_course(window: Window) {
     );
     let radio_off = [RECEIVER, NO_LINK_TO_RADIO];
     assert_told(&mut page, window, "the radio off, slice live", &radio_off);
-    page.station(A, vec![StationValue::SliceLive(false)]);
+    page.own_station(A, vec![StationValue::SliceLive(false)]);
     assert_told(&mut page, window, "the radio off, no slice", &radio_off);
-    page.station(A, vec![StationValue::SliceLive(true)]);
+    page.own_station(A, vec![StationValue::SliceLive(true)]);
     page.shack(vec![ShackValue::RadioNotReady(Vec::new())]);
     assert_told(
         &mut page,
@@ -181,13 +182,13 @@ fn assert_course(window: Window) {
         &[],
     );
 
-    // The clock, with a warning of the station, which comes first where nothing is put in order.
+    // The clock, with a warning of the OwnStation, which comes first where nothing is put in order.
     let log = ("external_log_failed", "192.168.1.10");
     let clock = ("shack_time_off", "not synchronized");
     page.shack(vec![ShackValue::TimeCondition(
         ShackTimeCondition::Unsynchronized,
     )]);
-    page.station(
+    page.own_station(
         A,
         vec![
             StationValue::SliceLive(false),
@@ -215,7 +216,7 @@ fn assert_course(window: Window) {
         "the clock right, its refusal still given",
         &[RECEIVER, log],
     );
-    page.station(
+    page.own_station(
         A,
         vec![
             StationValue::SliceLive(true),
@@ -227,7 +228,7 @@ fn assert_course(window: Window) {
 
     // The emergency halts, each with its exact cause.
     let asked = in_words(&mut page, "emergency_halt_cause", "operator_asked");
-    page.station(A, halted_by(HaltCause::OperatorAsked));
+    page.own_station(A, halted_by(HaltCause::OperatorAsked));
     assert_halt_told(&mut page, window, "halted by the operator", &asked);
     let general = in_words(&mut page, "emergency_halt_cause", "radio_error");
     for (reason, literal) in [
@@ -236,7 +237,7 @@ fn assert_course(window: Window) {
     ] {
         let exact = in_words(&mut page, "radio_not_ready", literal);
         page.shack(vec![ShackValue::RadioNotReady(vec![reason])]);
-        page.station(A, halted_by(HaltCause::RadioError));
+        page.own_station(A, halted_by(HaltCause::RadioError));
         assert_halt_told(&mut page, window, literal, &exact);
         if exact != general {
             assert_eq!(
@@ -250,8 +251,8 @@ fn assert_course(window: Window) {
         ShackValue::RadioNotReady(Vec::new()),
         ShackValue::Warnings(vec![LevelWarning::SwrFault]),
     ]);
-    page.station(A, halted_by(HaltCause::SwrFault));
-    page.station(
+    page.own_station(A, halted_by(HaltCause::SwrFault));
+    page.own_station(
         A,
         vec![StationValue::TransmitterRefusal(Some(
             TransmitterRefusal::SwrFaultLasts,
@@ -259,36 +260,36 @@ fn assert_course(window: Window) {
     );
     assert_halt_told(&mut page, window, "halted by an SWR fault", "SWR fault");
     page.shack(vec![ShackValue::Warnings(Vec::new())]);
-    page.station(A, halt_gone());
+    page.own_station(A, halt_gone());
     assert_told(
         &mut page,
         window,
         "the SWR fault gone, its refusal still given",
         &[],
     );
-    page.station(A, vec![StationValue::TransmitterRefusal(None)]);
+    page.own_station(A, vec![StationValue::TransmitterRefusal(None)]);
 
-    // A setting of the station's slice cannot be set back: the fault outlasts the halt.
+    // A setting of the OwnStation's slice cannot be set back: the fault outlasts the halt.
     let Json::String(slice) = page.words("SLICE_NOT_SET_BACK") else {
         panic!("words.mjs has SLICE_NOT_SET_BACK");
     };
-    page.station(A, vec![StationValue::ValueNotSetBack(true)]);
-    page.station(A, halted_by(HaltCause::RadioDiffers));
+    page.own_station(A, vec![StationValue::ValueNotSetBack(true)]);
+    page.own_station(A, halted_by(HaltCause::RadioDiffers));
     assert_halt_told(&mut page, window, "halted by the slice", &slice);
-    page.station(A, halt_gone());
+    page.own_station(A, halt_gone());
     assert_told(
         &mut page,
         window,
         "the halt gone, the fault of the slice not",
         &[("slice_value_not_set_back", &slice)],
     );
-    page.station(A, vec![StationValue::ValueNotSetBack(false)]);
+    page.own_station(A, vec![StationValue::ValueNotSetBack(false)]);
     assert_told(&mut page, window, "the slice set back", &[]);
 
     // The refusals of transmit and of the transmitter twin, until transmit clears each.
     let pack = in_words(&mut page, "refusal", "pack_refused");
     let other = in_words(&mut page, "transmitter_refusal", "other_station_transmits");
-    page.station(
+    page.own_station(
         A,
         vec![
             StationValue::Refusal(Some(TransmissionRefusal::PackRefused)),
@@ -301,14 +302,14 @@ fn assert_course(window: Window) {
         "two refusals",
         &[("tx_refused", &pack), ("tx_refused", &other)],
     );
-    page.station(A, vec![StationValue::Refusal(None)]);
+    page.own_station(A, vec![StationValue::Refusal(None)]);
     assert_told(
         &mut page,
         window,
         "transmit has cleared its own",
         &[("tx_refused", &other)],
     );
-    page.station(
+    page.own_station(
         A,
         vec![StationValue::TransmitterRefusal(Some(
             TransmitterRefusal::FindingEnded,
@@ -317,7 +318,7 @@ fn assert_course(window: Window) {
     assert_told(&mut page, window, "a level finding has ended", &[]);
 
     // The connection to the program is lost while the receiver is missing, and comes back.
-    page.station(A, vec![StationValue::SliceLive(false)]);
+    page.own_station(A, vec![StationValue::SliceLive(false)]);
     assert_told(&mut page, window, "no receiver", &[RECEIVER]);
     page.eval("__wsjtRust.lose()");
     assert_told(
@@ -338,8 +339,8 @@ fn assert_course(window: Window) {
     assert_told(&mut page, window, "connected again, all clear", &[]);
 }
 
-// The operator must learn from one field why his station does not work or send, and be told of no fault
-// that is gone, or he looks for it in the wrong place.
+// The operator must learn from one field why his OwnStation does not work or send, and be told of
+// no fault that is gone, or he looks for it in the wrong place.
 // Proves: TC-010-059
 #[test]
 fn each_problem_stands_once_in_the_one_field_while_it_lasts_in_the_tab_and_in_a_detached_window() {

@@ -1,4 +1,4 @@
-//! The radio thread: the RadioController and the Transmit of every station.
+//! The radio thread: the RadioController and the Transmit of every OwnStation.
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -28,8 +28,8 @@ use super::Filler;
 use crate::data_directory;
 use crate::journal;
 use crate::operating_system::RadioLinkLogFolder;
+use crate::own_station::{letter_name, ActDone, ActOutcome};
 use crate::shack::STATION_LETTERS;
-use crate::station::{letter_name, ActDone, ActOutcome};
 use crate::threads::{
     RadioEvent, ShackEvent, ShackThread, StationEvent, TransmitEvent, TransmitValues,
 };
@@ -73,7 +73,7 @@ fn halts_first(mut events: Vec<RadioEvent>) -> Vec<RadioEvent> {
 }
 
 /// Whether the radio thread, which has counted `counted` emergency halts, hands the event on: none
-/// that starts something and was given by a station that had taken fewer.
+/// that starts something and was given by an OwnStation that had taken fewer.
 fn handed_on(event: &TransmitEvent, counted: u64) -> bool {
     match event {
         TransmitEvent::TransmitAllowed { allowed, halts } => !allowed || *halts >= counted,
@@ -110,11 +110,12 @@ enum Leaving {
     ToStation(StationLetter, StationEvent),
 }
 
-/// The Transmit of a station, with the station it was made for.
+/// The Transmit of an OwnStation, with the OwnStation it was made for.
 struct StationTransmit {
     place: Arc<StationPlace>,
     transmit: Transmit,
-    /// The values of the station's slice twin, and the radio's abilities, as the station knows them.
+    /// The values of the OwnStation's slice twin, and the radio's abilities, as the OwnStation
+    /// knows them.
     slice_told: Option<(SliceTwinValues, Vec<RadioAbility>)>,
 }
 
@@ -128,7 +129,7 @@ struct RadioThread {
     /// The emergency halts: each HaltTransmitter taken and each HaltCauseSeen given.
     halts: u64,
     shack_ends_taken: bool,
-    /// The attenuatorRefusal of each station of which the journal has its line.
+    /// The attenuatorRefusal of each OwnStation of which the journal has its line.
     attenuator_refusals: [Option<AttenuatorRefusal>; STATION_LETTERS.len()],
 }
 
@@ -288,19 +289,19 @@ impl RadioThread {
     }
 
     fn at_transmit(&mut self, letter: StationLetter, call: impl FnOnce(&mut Transmit)) {
-        if let Some(station) = &mut self.transmits[index_of(letter)] {
-            call(&mut station.transmit);
+        if let Some(own_station) = &mut self.transmits[index_of(letter)] {
+            call(&mut own_station.transmit);
         }
     }
 
-    /// The first change of a station makes its Transmit.
+    /// The first change of an OwnStation makes its Transmit.
     fn station_changed(&mut self, letter: StationLetter, values: StationValues) {
         self.controller.station_changed(letter, values);
-        let Some(place) = self.shared.stations.get(letter) else {
+        let Some(place) = self.shared.own_stations.get(letter) else {
             return;
         };
         let kept = &mut self.transmits[index_of(letter)];
-        if matches!(kept, Some(station) if Arc::ptr_eq(&station.place, &place)) {
+        if matches!(kept, Some(own_station) if Arc::ptr_eq(&own_station.place, &place)) {
             return;
         }
         let tx_offset_hz = self
@@ -327,7 +328,7 @@ impl RadioThread {
             ),
             slice_told: None,
         });
-        // The letter's slice may have been live before this station was there.
+        // The letter's slice may have been live before this OwnStation was there.
         if let Some(twin) = self.controller.slice_twin(letter) {
             let values = SliceAudioValues {
                 slice_live: twin.slice_live,
@@ -355,19 +356,19 @@ impl RadioThread {
         if changed {
             self.shared.radio.publish(Some(values.clone()));
         }
-        for (station, twin) in self.transmits.iter_mut().zip(&values.slice_twins) {
-            let Some(station) = station else {
+        for (own_station, twin) in self.transmits.iter_mut().zip(&values.slice_twins) {
+            let Some(own_station) = own_station else {
                 continue;
             };
-            let transmit = transmit_values(&station.transmit, self.halts);
-            if *station.place.transmit.read() != transmit {
-                station.place.transmit.publish(transmit);
-                let _ = station.place.events.send(StationEvent::TransmitChanged);
+            let transmit = transmit_values(&own_station.transmit, self.halts);
+            if *own_station.place.transmit.read() != transmit {
+                own_station.place.transmit.publish(transmit);
+                let _ = own_station.place.events.send(StationEvent::TransmitChanged);
             }
             let slice = twin.clone().map(|twin| (twin, values.abilities.clone()));
-            if station.slice_told != slice {
-                station.slice_told = slice;
-                let _ = station.place.events.send(StationEvent::SliceChanged);
+            if own_station.slice_told != slice {
+                own_station.slice_told = slice;
+                let _ = own_station.place.events.send(StationEvent::SliceChanged);
             }
         }
         for leaving in self.leaving.drain(..) {
@@ -375,7 +376,7 @@ impl RadioThread {
                 Leaving::ToShack(event) => {
                     let _ = self.shared.to_shack.send(event);
                 }
-                Leaving::ToStation(letter, event) => self.shared.stations.send(letter, event),
+                Leaving::ToStation(letter, event) => self.shared.own_stations.send(letter, event),
             }
         }
         if changed {
@@ -410,7 +411,7 @@ impl RadioThread {
     }
 }
 
-/// Gives the Transmit what its station gave it.
+/// Gives the Transmit what its OwnStation gave it.
 fn give(transmit: &mut Transmit, event: TransmitEvent) {
     match event {
         TransmitEvent::OperatingMode(operating_mode) => {
@@ -504,7 +505,7 @@ impl wsjt_rust_radiocontroller::SettingsSeam for Given {
     }
 }
 
-/// The ends of the Transmit of the station.
+/// The ends of the Transmit of the OwnStation.
 struct TransmitEnds(StationLetter, Given);
 
 impl TransmitEnds {
@@ -543,13 +544,13 @@ struct AudioJournalEnd(Arc<Shared>);
 
 impl wsjt_rust_radiocontroller::AudioJournalSeam for AudioJournalEnd {
     fn audio_break(&mut self, audio_break: AudioBreak) {
-        let station = Some(audio_break.station_letter);
+        let own_station = Some(audio_break.station_letter);
         self.0
-            .to_journal(station, journal::audio_break(audio_break.kind));
+            .to_journal(own_station, journal::audio_break(audio_break.kind));
     }
 }
 
-/// The end of the journalPort of the station's Transmit.
+/// The end of the journalPort of the OwnStation's Transmit.
 struct JournalEnds(StationLetter, Arc<Shared>);
 
 impl wsjt_rust_transmit::JournalSeam for JournalEnds {

@@ -1,5 +1,5 @@
-//! What stays of the stations beside the QSO in progress: the unlogged QSOs that go on
-//! ('CL-010-34'), which QSOs are logged, and of each station whether it waits for an answer
+//! What stays of the OtherStations beside the QSO in progress: the unlogged QSOs that go on
+//! ('CL-010-34'), which QSOs are logged, and of each OtherStation whether it waits for an answer
 //! ('CL-010-55') and what has been counted for it ('CL-010-44').
 
 use std::collections::BTreeMap;
@@ -39,7 +39,7 @@ struct Unlogged {
 }
 
 /// WSJT-X keeps reports for one DX call and resets the start on Tx1. Keep several
-/// full callsigns briefly so going back to one station cannot borrow another's reports.
+/// full callsigns briefly so going back to one OtherStation cannot borrow another's reports.
 #[derive(Debug, Clone, Default)]
 pub struct UnloggedQSOs(Vec<Unlogged>);
 
@@ -63,7 +63,7 @@ impl UnloggedQSOs {
             .map(|kept| &kept.qso)
     }
 
-    /// The same, for a message of its station that comes meanwhile.
+    /// The same, for a message of its OtherStation that comes meanwhile.
     pub fn get_mut(&mut self, alike: &Alike, now_ms: i64) -> Option<&mut Active> {
         self.0
             .iter_mut()
@@ -79,7 +79,7 @@ impl UnloggedQSOs {
     }
 }
 
-/// The logged QSOs to which the R and report, RR73, RRR and 73 of their station still belong
+/// The logged QSOs to which the R and report, RR73, RRR and 73 of their OtherStation still belong
 /// ('CL-010-34').
 #[derive(Debug, Default)]
 pub struct LoggedQSOs(Vec<Alike>);
@@ -109,7 +109,7 @@ pub struct Place {
     pub operating_mode: &'static OperatingModeProperties,
 }
 
-/// What a decoded message of a station means for its waiting.
+/// What a decoded message of an OtherStation means for its waiting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Heard {
     /// To the shack, with the answer it asks for; None: none.
@@ -130,7 +130,7 @@ impl Heard {
     }
 }
 
-/// The counts of a station that is not the QSO's.
+/// The counts of an OtherStation that is not the QSO's.
 #[derive(Debug, Clone)]
 pub struct LeftCounts {
     pub counts: Counts,
@@ -150,7 +150,7 @@ impl LeftCounts {
     }
 }
 
-/// The message by which a station waits.
+/// The message by which an OtherStation waits.
 #[derive(Debug, Clone)]
 struct Call {
     message: DecodedMessage,
@@ -168,7 +168,7 @@ struct Exclusion {
 }
 
 #[derive(Debug, Default)]
-struct Station {
+struct OtherStation {
     /// His newest message; of one period the furthest to the shack.
     last: Option<(DecodedMessage, Heard)>,
     /// The period and the kind of his newest message to the shack.
@@ -178,14 +178,14 @@ struct Station {
     left: Option<LeftCounts>,
 }
 
-/// The stations heard at the present place.
+/// The OtherStations heard at the present place.
 #[derive(Debug, Default)]
-pub struct Stations {
+pub struct OtherStations {
     place: Option<Place>,
-    by_callsign: BTreeMap<String, Station>,
+    by_callsign: BTreeMap<String, OtherStation>,
 }
 
-impl Stations {
+impl OtherStations {
     /// Takes the present place; None: its band is unknown, which is no change.
     pub fn follow(&mut self, place: Option<Place>) {
         let Some(place) = place else {
@@ -201,25 +201,25 @@ impl Stations {
         self.by_callsign.clear();
     }
 
-    /// Takes a decoded message of a station. The same one a second time changes nothing.
+    /// Takes a decoded message of an OtherStation. The same one a second time changes nothing.
     pub fn heard(&mut self, callsign: &str, message: &DecodedMessage, heard: Heard) {
-        let station = self.of(callsign);
+        let other_station = self.of(callsign);
         let period_ms = message.period_start_ms;
-        let is_newer = station.last.as_ref().is_none_or(|(last, before)| {
+        let is_newer = other_station.last.as_ref().is_none_or(|(last, before)| {
             (last.period_start_ms, before.progress()) < (period_ms, heard.progress())
         });
         if is_newer {
-            station.last = Some((message.clone(), heard));
+            other_station.last = Some((message.clone(), heard));
         }
         match heard {
             Heard::Shack(answer) => {
-                let is_newer = station.to_shack.is_none_or(|(before_ms, before)| {
+                let is_newer = other_station.to_shack.is_none_or(|(before_ms, before)| {
                     (before_ms, before.progress()) < (period_ms, heard.progress())
                 });
                 if is_newer {
-                    station.to_shack = Some((period_ms, heard));
-                    station.call = answer
-                        .filter(|answer| station.lets_wait(period_ms, *answer))
+                    other_station.to_shack = Some((period_ms, heard));
+                    other_station.call = answer
+                        .filter(|answer| other_station.lets_wait(period_ms, *answer))
                         .map(|answer| Call {
                             message: message.clone(),
                             answer,
@@ -227,7 +227,7 @@ impl Stations {
                 }
             }
             Heard::Another => {
-                station
+                other_station
                     .call
                     .take_if(|call| call.message.period_start_ms < period_ms);
             }
@@ -235,32 +235,32 @@ impl Stations {
         }
     }
 
-    /// The message that decides the answer to a station chosen by `given` ('CL-010-01'): the one he
-    /// waits with, else his last one.
+    /// The message that decides the answer to an OtherStation chosen by `given` ('CL-010-01'): the
+    /// one he waits with, else his last one.
     pub fn deciding_message<'a>(
         &'a self,
         callsign: &str,
         given: &'a DecodedMessage,
     ) -> &'a DecodedMessage {
-        let Some(station) = self.by_callsign.get(callsign) else {
+        let Some(other_station) = self.by_callsign.get(callsign) else {
             return given;
         };
-        if let Some(call) = &station.call {
+        if let Some(call) = &other_station.call {
             return &call.message;
         }
-        match &station.last {
+        match &other_station.last {
             Some((last, _)) if last.period_start_ms >= given.period_start_ms => last,
             _ => given,
         }
     }
 
-    /// The message a station waits with.
+    /// The message an OtherStation waits with.
     pub fn waiting_message(&self, callsign: &str) -> Option<&DecodedMessage> {
         let call = self.by_callsign.get(callsign)?.call.as_ref()?;
         Some(&call.message)
     }
 
-    /// QSO::waitingCallers at `place`; `other`: the QSO's station.
+    /// QSO::waitingCallers at `place`; `other`: the QSO's OtherStation.
     pub fn waiting_callers(
         &self,
         place: Option<&Place>,
@@ -272,19 +272,22 @@ impl Stations {
         self.by_callsign
             .iter()
             .filter(|(callsign, _)| Some(callsign.as_str()) != other)
-            .filter_map(|(callsign, station)| {
+            .filter_map(|(callsign, other_station)| {
                 Some(WaitingCaller {
                     callsign: callsign.clone(),
-                    received_message: station.call.as_ref()?.message.clone(),
+                    received_message: other_station.call.as_ref()?.message.clone(),
                 })
             })
             .collect()
     }
 
-    /// A message to a station goes on the air: he has his answer if it is the one he waits for.
+    /// A message to an OtherStation goes on the air: he has his answer if it is the one he waits
+    /// for.
     pub fn sent(&mut self, callsign: &str, number: Number) {
-        if let Some(station) = self.by_callsign.get_mut(callsign) {
-            station.call.take_if(|call| call.answer.message() == number);
+        if let Some(other_station) = self.by_callsign.get_mut(callsign) {
+            other_station
+                .call
+                .take_if(|call| call.answer.message() == number);
         }
     }
 
@@ -300,13 +303,13 @@ impl Stations {
 
     /// He is given up at the limit or halted ('CL-010-55').
     pub fn exclude(&mut self, callsign: &str, newest_period_ms: i64) {
-        let station = self.of(callsign);
-        station.call = None;
-        station.left = None;
-        station.exclusion = Some(Exclusion {
+        let other_station = self.of(callsign);
+        other_station.call = None;
+        other_station.left = None;
+        other_station.exclusion = Some(Exclusion {
             after_ms: newest_period_ms,
             until_ms: newest_period_ms + RankingLimits::RETRY_PAUSE_MINUTES * MS_PER_MINUTE,
-            asked: station.to_shack.and_then(|(_, heard)| match heard {
+            asked: other_station.to_shack.and_then(|(_, heard)| match heard {
                 Heard::Shack(answer) => answer,
                 Heard::Another | Heard::Everybody => None,
             }),
@@ -321,24 +324,24 @@ impl Stations {
         self.by_callsign.get_mut(callsign)?.left.take()
     }
 
-    /// The stations to which a transmission started in this period while they were the QSO's.
+    /// The OtherStations to which a transmission started in this period while they were the QSO's.
     pub fn left_after(&self, sent_ms: i64) -> Vec<String> {
         self.by_callsign
             .iter()
-            .filter(|(_, station)| {
-                let left = station.left.as_ref();
+            .filter(|(_, other_station)| {
+                let left = other_station.left.as_ref();
                 left.is_some_and(|left| left.counts.has_transmitted_in(sent_ms))
             })
             .map(|(callsign, _)| callsign.clone())
             .collect()
     }
 
-    /// The counts of each station that has some, with its callsign.
+    /// The counts of each OtherStation that has some, with its callsign.
     pub fn counts_left(&mut self) -> impl Iterator<Item = (&str, &mut Counts)> {
         self.by_callsign
             .iter_mut()
-            .filter_map(|(callsign, station)| {
-                Some((callsign.as_str(), &mut station.left.as_mut()?.counts))
+            .filter_map(|(callsign, other_station)| {
+                Some((callsign.as_str(), &mut other_station.left.as_mut()?.counts))
             })
     }
 
@@ -348,12 +351,12 @@ impl Stations {
         }
     }
 
-    fn of(&mut self, callsign: &str) -> &mut Station {
+    fn of(&mut self, callsign: &str) -> &mut OtherStation {
         self.by_callsign.entry(callsign.to_string()).or_default()
     }
 }
 
-impl Station {
+impl OtherStation {
     /// Whether a message of this period that asks for `answer` makes him wait.
     fn lets_wait(&self, period_start_ms: i64, answer: Step) -> bool {
         self.exclusion.is_none_or(|exclusion| {

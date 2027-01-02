@@ -14,7 +14,7 @@ pub enum Activity {
     Hound,
 }
 
-/// A station that waits for an answer of the shack ('CL-010-55').
+/// An OtherStation that waits for an answer of the shack ('CL-010-55').
 #[derive(Debug, Clone, PartialEq)]
 pub struct WaitingCaller {
     pub callsign: String,

@@ -1,6 +1,6 @@
 //! TC-010-055 "Invented messages sent and received".
 //!
-//! The real Transmit makes the audio of each message and the real Receive of another station reads
+//! The real Transmit makes the audio of each message and the real Receive of an OtherStation reads
 //! it, many messages in one period. A message is made from its number, so every run sends the same
 //! ones. One that does not come back is cut down until nothing about it can be made simpler.
 //!
@@ -24,7 +24,7 @@ use wsjt_rust_transmit::tx_offset_range::{MAXIMUM_HZ, MINIMUM_HZ};
 
 const MESSAGES: u64 = 3200;
 
-const RULE: &str = "what a station sends, another station receives with the same text";
+const RULE: &str = "what an OwnStation sends, an OtherStation receives with the same text";
 
 /// The noise of a period, in steps of full scale: FT4 loses messages in pure silence.
 const NOISE_STEPS: f64 = 30.0;
@@ -47,7 +47,7 @@ use Says::*;
 
 const ALL_SAYS: [Says; 7] = [Cq, Grid, Exchange, RogerExchange, Rrr, Rr73, SeventyThree];
 
-/// Those a station sends CQ in; the Hound sends none.
+/// Those an OwnStation sends CQ in; the Hound sends none.
 const CALLING: [Activity; 7] = [
     Activity::None,
     Activity::NaVhf,
@@ -79,7 +79,7 @@ struct Message {
     grid: String,
     /// The report, or what the contest sends in its place, without the R.
     exchange: String,
-    /// "TU; " to the station before.
+    /// "TU; " to the OtherStation before.
     thanks: bool,
 }
 
@@ -179,7 +179,7 @@ impl Message {
         text.contains("/R") && !nonstandard.any(|callsign| in_full(&callsign))
     }
 
-    /// The activity in force at the station that reads it ('CL-010-52'): the sender's, but no
+    /// The activity in force at the OtherStation that reads it ('CL-010-52'): the sender's, but no
     /// Hound, and a contest where FT8 gives the message only under an activity.
     fn read_under(&self) -> Activity {
         let no_activity = matches!(self.activity, Activity::None | Activity::Hound);
@@ -668,7 +668,7 @@ fn report(periods: &[Period], lost: &[(usize, usize)]) -> String {
 }
 
 // A callsign, a report or an offset that we send and nobody can read makes a QSO fail, and neither
-// station learns why. So whatever the QSO asks to send, another station with this program must read.
+// side learns why. So whatever the QSO asks to send, an OtherStation with this program must read.
 // Proves: TC-010-055
 #[test]
 fn every_message_the_program_can_send_can_also_be_received() {

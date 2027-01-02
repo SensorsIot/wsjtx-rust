@@ -1,6 +1,6 @@
-//! TC-039-064: a station double-clicked while Auto is on is worked to the end though he repeats his
-//! report, on the assembled program with the IC-7300 simulator over CAT and the FT-8 Band Simulator
-//! in FT4 (the frame in `simulators`).
+//! TC-039-064: an OtherStation double-clicked while Auto is on is worked to the end though he
+//! repeats his report, on the assembled program with the IC-7300 simulator over CAT and the FT-8
+//! Band Simulator in FT4 (the frame in `simulators`).
 
 use crate::common::adif::{adif_records, field};
 use crate::common::program::{log_file, CALLSIGN};

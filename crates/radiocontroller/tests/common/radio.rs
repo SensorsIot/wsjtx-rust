@@ -212,7 +212,7 @@ pub fn capabilities() -> RigCapabilities {
 }
 
 impl FakeRadio {
-    /// A radio that answers on COM4 at 115200 baud and has every value a station on 20 m keeps.
+    /// A radio that answers on COM4 at 115200 baud and has every value an OwnStation on 20 m keeps.
     pub fn new(clock: Clock, events: Events) -> FakeRadio {
         let radio = Radio {
             capabilities: capabilities(),

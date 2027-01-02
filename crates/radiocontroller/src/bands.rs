@@ -1,4 +1,5 @@
-//! The bands of a station by the shack's working frequencies and the radio's ranges ('CL-008-11').
+//! The bands of an OwnStation by the shack's working frequencies and the radio's ranges
+//! ('CL-008-11').
 
 use wsjt_rust_settings::{
     amateur_band_at, default_frequency_kind, DefaultFrequencyKind, OperatingMode, WorkingFrequency,
@@ -8,7 +9,7 @@ use wsjt_rust_transmit::tx_offset_range;
 use crate::port::ChooseBand;
 use crate::values::{BandOffer, BandRefusal, FrequencyRange};
 
-/// The band a station takes up without a StationRecord that keeps one.
+/// The band an OwnStation takes up without a StationRecord that keeps one.
 pub(crate) const FIRST_BAND: &str = "20m";
 
 /// The working frequencies of an OperatingMode on a band, in their order.
@@ -57,7 +58,7 @@ pub(crate) fn usual_frequency(
         .map(|f| f.dial_frequency_hz)
 }
 
-/// How far above its DialFrequency the station can send, in Hz: at the highest Tx offset, in the
+/// How far above its DialFrequency the OwnStation can send, in Hz: at the highest Tx offset, in the
 /// OperatingMode with the widest signal.
 fn highest_sent_hz() -> f64 {
     let widths = OperatingMode::ALL.map(|mode| mode.properties().bandwidth_hz);
@@ -65,7 +66,7 @@ fn highest_sent_hz() -> f64 {
 }
 
 /// The amateur band of a DialFrequency in Hz that can be chosen: a working frequency of the
-/// OperatingMode, or one from which all the station can send stays inside the band.
+/// OperatingMode, or one from which all the OwnStation can send stays inside the band.
 fn band_of_dial(
     frequencies: &[WorkingFrequency],
     operating_mode: OperatingMode,
@@ -131,7 +132,7 @@ fn dials_offered(
     usual.into_iter().chain(beside).collect()
 }
 
-/// bandOffers for an OperatingMode, of a station with this band and desired DialFrequency.
+/// bandOffers for an OperatingMode, of an OwnStation with this band and desired DialFrequency.
 pub(crate) fn offers(
     frequencies: &[WorkingFrequency],
     operating_mode: OperatingMode,

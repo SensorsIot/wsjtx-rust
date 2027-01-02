@@ -67,7 +67,7 @@ fn most_wanted_list_is_fetched_from_club_log_and_taken() {
     assert_eq!(list.date, T0_DATE);
 }
 
-// A change at country-files.com must be caught before stations lose callsign lookup.
+// A change at country-files.com must be caught before the OwnStations lose callsign lookup.
 // Proves: TC-055-009
 #[test]
 #[ignore = "reaches the live country-files.com; runs in the TestSuite settings-live"]

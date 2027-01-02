@@ -253,8 +253,8 @@ impl Levels {
         powers
     }
 
-    /// The radio is being keyed for a station on the band: it has the band's OutputPower as it is
-    /// now, and gets a change only after the release.
+    /// The radio is being keyed for an OwnStation on the band: it has the band's OutputPower as it
+    /// is now, and gets a change only after the release.
     pub(crate) fn radio_keyed(&mut self, band: Option<&str>) {
         // A new target on the page can precede the actual power change by a whole
         // transmission. Correcting against it now could raise drive at the old power.
@@ -280,7 +280,7 @@ impl Levels {
         entry(&self.audio_drives, band)
     }
 
-    /// The level that counts for a station on the band, outside a tone.
+    /// The level that counts for an OwnStation on the band, outside a tone.
     pub(crate) fn counting_db(&self, band: Option<&str>) -> i64 {
         band.and_then(|band| self.tx_entry(band))
             .map_or(self.common_audio_drive, |e| e.drive_db)
@@ -290,8 +290,8 @@ impl Levels {
         self.tone.as_ref().map(|t| t.level_db)
     }
 
-    /// A station's band has become this one: a band without an entry takes commonAudioDrive as its
-    /// entry.
+    /// An OwnStation's band has become this one: a band without an entry takes commonAudioDrive as
+    /// its entry.
     pub(crate) fn band_became(&mut self, band: &str) {
         if self.tx_entry(band).is_none() {
             put(&mut self.audio_drives, band, self.common_audio_drive);
@@ -358,7 +358,7 @@ impl Levels {
         self.to_keep.tx_powers = true;
     }
 
-    /// The tone of a station on the band begins.
+    /// The tone of an OwnStation on the band begins.
     pub(crate) fn tone_begins(&mut self, of_finding: bool, band: Option<String>) {
         let own_db = self.tune_db(band.as_deref());
         let (level_db, up_to_db) = if of_finding {
@@ -416,8 +416,8 @@ impl Levels {
         fault
     }
 
-    /// The audio of a transmission of a station on the band starts at this level; gives the number by
-    /// which its readings are known.
+    /// The audio of a transmission of an OwnStation on the band starts at this level; gives the
+    /// number by which its readings are known.
     pub(crate) fn transmission_begins(&mut self, band: Option<String>, level_db: i64) -> u64 {
         self.transmissions += 1;
         self.transmission = Some(Transmission {

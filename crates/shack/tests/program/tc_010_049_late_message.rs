@@ -50,7 +50,7 @@ fn to(other: &Other, end: &str) -> String {
     format!("{} K1ABC {end}", other.callsign)
 }
 
-/// The station calls CQ, the operator double-clicks it, and Tx1 goes out.
+/// The OtherStation calls CQ, the operator double-clicks it, and Tx1 goes out.
 #[track_caller]
 fn called_on_the_cq(course: &mut Course, other: &Other) {
     let cq = other.cq("");
@@ -79,7 +79,7 @@ fn completed_and_logged(course: &mut Course, other: &Other) -> String {
     report
 }
 
-/// A whole QSO at a DoubleClick on the station's CQ, logged.
+/// A whole QSO at a DoubleClick on the OtherStation's CQ, logged.
 #[track_caller]
 fn worked_and_logged(course: &mut Course, other: &Other) -> String {
     called_on_the_cq(course, other);
@@ -137,10 +137,10 @@ fn never_in_the_log_already(course: &Course, why: &str) {
     assert!(told.is_empty(), "{why}: {told:?}");
 }
 
-/// A station that did not copy the shack's 73 sends its RR73 again, also after its next CQ was
-/// clicked. It gets its 73, but a record of that would be a false QSO, and one of a second whole QSO
-/// a double one; both go to LoTW. After a QSO with another station he is worked again like everybody,
-/// and that QSO must not be lost.
+/// An OtherStation that did not copy the shack's 73 sends its RR73 again, also after its next CQ
+/// was clicked. It gets its 73, but a record of that would be a false QSO, and one of a second
+/// whole QSO a double one; both go to LoTW. After a QSO with another OtherStation he is worked
+/// again like everybody, and that QSO must not be lost.
 // Proves: TC-010-049
 #[test]
 fn his_late_rr73_and_a_second_qso_in_a_row_give_no_record_and_after_another_station_he_is_logged_again(
@@ -177,7 +177,7 @@ fn his_late_rr73_and_a_second_qso_in_a_row_give_no_record_and_after_another_stat
     let told = course.program.in_log_already(A);
     worked_and_logged(&mut course, &ANOTHER);
     worked_and_logged(&mut course, &HE);
-    records_are(&course, 3, "after another station he is logged again");
+    records_are(&course, 3, "after another OtherStation he is logged again");
     let records = course.records();
     assert_eq!(
         field(&records[0], "qso_date"),
@@ -192,10 +192,10 @@ fn his_late_rr73_and_a_second_qso_in_a_row_give_no_record_and_after_another_stat
     course.ends();
 }
 
-/// A station that did not copy the shack's RR73 sends its R and SignalReport again, also after its
-/// next CQ was clicked, and also when somebody else was logged in between, so that the rule against
-/// two in a row does not catch it. It gets its RR73, but a record of that would be a false QSO in
-/// which the shack sent no SignalReport, and that goes to LoTW.
+/// An OtherStation that did not copy the shack's RR73 sends its R and SignalReport again, also
+/// after its next CQ was clicked, and also when somebody else was logged in between, so that the
+/// rule against two in a row does not catch it. It gets its RR73, but a record of that would be a
+/// false QSO in which the shack sent no SignalReport, and that goes to LoTW.
 // Proves: TC-010-049
 #[test]
 fn his_late_r_and_report_after_his_cq_gets_rr73_and_gives_no_record_also_after_another_was_logged()
@@ -221,14 +221,18 @@ fn his_late_r_and_report_after_his_cq_gets_rr73_and_gives_no_record_also_after_a
     worked_and_logged(&mut course, &ANOTHER);
     called_on_the_cq(&mut course, &HE);
     a_late_repeat_gets(&mut course, "R-10", RR73);
-    records_are(&course, 2, "nor is it after another station was logged");
+    records_are(
+        &course,
+        2,
+        "nor is it after another OtherStation was logged",
+    );
     never_in_the_log_already(&course, "no second QSO was made");
     course.ends();
 }
 
-/// A station that did not copy the shack's 73 goes back to its SignalReport. It gets its answer,
-/// but Auto must not answer it without end nor log him twice. When he then says RR73, the operator is
-/// told why the log does not grow.
+/// An OtherStation that did not copy the shack's 73 goes back to its SignalReport. It gets its
+/// answer, but Auto must not answer it without end nor log him twice. When he then says RR73, the
+/// operator is told why the log does not grow.
 // Proves: TC-010-049
 #[test]
 fn with_auto_on_his_repeated_signal_report_is_answered_up_to_the_limit_and_gives_no_second_record()
@@ -271,8 +275,9 @@ fn with_auto_on_his_repeated_signal_report_is_answered_up_to_the_limit_and_gives
     course.ends();
 }
 
-/// The operator clicks the station that still calls him, and makes a whole QSO with it. The log has
-/// it already, also when the shack was started anew in between and only the log still knows him.
+/// The operator clicks the OtherStation that still calls him, and makes a whole QSO with it. The
+/// log has it already, also when the shack was started anew in between and only the log still knows
+/// him.
 // Proves: TC-010-049
 #[test]
 fn a_qso_at_a_double_click_on_his_report_or_call_gives_no_second_record_also_after_a_new_start() {
@@ -329,8 +334,8 @@ fn auto_passes_over_the_station_just_logged_and_a_double_click_works_him_without
     course.ends();
 }
 
-/// The same station on another band, or in the other mode, is a QSO of its own that counts for
-/// awards: none may be missing in the log because he is also the LoggedLast station.
+/// The same OtherStation on another band, or in the other mode, is a QSO of its own that counts for
+/// awards: none may be missing in the log because he is also the LoggedLast OtherStation.
 // Proves: TC-010-049
 #[test]
 fn directly_after_a_qso_with_him_he_is_logged_on_another_band_and_then_in_the_other_mode() {
@@ -363,8 +368,9 @@ fn directly_after_a_qso_with_him_he_is_logged_on_another_band_and_then_in_the_ot
     course.ends();
 }
 
-/// A contest counts only the QSOs made in it, each with both QSO exchanges. A station worked just
-/// before it must count too, and after that he is the LoggedLast station as outside a contest.
+/// A contest counts only the QSOs made in it, each with both QSO exchanges. An OtherStation worked
+/// just before it must count too, and after that he is the LoggedLast OtherStation as outside a
+/// contest.
 // Proves: TC-010-049
 #[test]
 fn in_a_contest_the_station_logged_last_before_it_is_logged_once_more_and_then_not_again() {

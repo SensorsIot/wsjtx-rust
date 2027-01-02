@@ -36,7 +36,7 @@ pub(crate) enum KeyScope {
     BandAndMode,
 }
 
-/// What of a station a QSO with him is logged for.
+/// What of an OtherStation a QSO with him is logged for.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) enum Key {
     Callsign(String),

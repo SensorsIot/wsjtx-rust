@@ -21,7 +21,7 @@ pub enum LogFileRead {
 pub struct LogQSO {
     /// contactId: its 'app_wsjtrust_contact_id'.
     pub contact_id: String,
-    /// stationLetter: the letter of the station whose QSO handed it.
+    /// stationLetter: the letter of the OwnStation whose QSO handed it.
     pub station_letter: String,
     pub call: String,
     /// qsoDate: its 'qso_date'.
@@ -43,7 +43,7 @@ pub struct DXCallGiven {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct LogAgain {
-    /// stationLetter: the station whose controls asked.
+    /// stationLetter: the OwnStation whose controls asked.
     pub station_letter: String,
 }
 
@@ -236,7 +236,7 @@ pub enum ADIFaultKind {
     RepeatedField,
 }
 
-/// WsjtRustShackLog::StationLoggedLast: the other station of the last QSO in the present callsign
+/// WsjtRustShackLog::StationLoggedLast: the OtherStation of the last QSO in the present callsign
 /// log ('CL-010-51').
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct StationLoggedLast {
@@ -250,7 +250,7 @@ pub struct StationLoggedLast {
 }
 
 impl StationLoggedLast {
-    /// Whether it holds for the station of `callsign` on this band and in this OperatingMode.
+    /// Whether it holds for the OtherStation of `callsign` on this band and in this OperatingMode.
     /// `grid_locator`: his in the message or the QSO asked about; without one it holds for any.
     pub fn holds_for(
         &self,

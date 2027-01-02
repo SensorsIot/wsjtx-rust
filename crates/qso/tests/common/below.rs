@@ -20,7 +20,7 @@ use super::{SharedMs, Values};
 // ---------------------------------------------------------------------------------------------
 // Receive.
 
-/// The real Receive of the station; it reads the QSO's aPrioriContext from `context`.
+/// The real Receive of the OwnStation; it reads the QSO's aPrioriContext from `context`.
 pub fn receive(
     shack_time: &Rc<RefCell<sh::ShackTime>>,
     settings: &Rc<RealSettings>,
@@ -30,7 +30,7 @@ pub fn receive(
 ) -> rx::Receive {
     let (settings, values) = (settings.clone(), values.clone());
     let (context, passed) = (context.clone(), passed.clone());
-    let station = move || {
+    let own_station = move || {
         let values = values.borrow();
         StationNow {
             callsign: settings.values(|v| v.callsign.clone()),
@@ -55,7 +55,7 @@ pub fn receive(
             a_priori_context: context.borrow().clone(),
         }
     };
-    around_receive::receive(shack_time, move || passed.get(), station)
+    around_receive::receive(shack_time, move || passed.get(), own_station)
 }
 
 // ---------------------------------------------------------------------------------------------

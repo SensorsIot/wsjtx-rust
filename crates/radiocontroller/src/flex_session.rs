@@ -38,7 +38,8 @@ pub struct FlexSetup {
     pub slices_before: Vec<char>,
 }
 
-/// One command of the radio controller. A letter is the radio's, which can lie beyond the stations'.
+/// One command of the radio controller. A letter is the radio's, which can lie beyond the
+/// OwnStations'.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum FlexCommand {
     /// CatPort::openSlice. `SliceOpened` gives the letter before the command's end.

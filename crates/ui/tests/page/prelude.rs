@@ -7,30 +7,30 @@ pub use crate::page::*;
 pub use wsjt_rust_settings::{Json, StationLetter};
 pub use wsjt_rust_ui::{ShackValue, StationItem, StationValue};
 
-/// Station A, the one of the base shack.
+/// OwnStation A, the one of the base shack.
 pub const A: StationLetter = StationLetter::A;
 
-/// The page with the base shack and these values of station A.
+/// The page with the base shack and these values of OwnStation A.
 pub fn open(values: Vec<StationValue>) -> Page {
     Page::open(Opening::new(shack_base(), values))
 }
 
-/// The page with the base shack and station A, and these values of the shack.
+/// The page with the base shack and OwnStation A, and these values of the shack.
 pub fn open_shack(shack: Vec<ShackValue>) -> Page {
     Page::open(Opening::new(shack, station_base(A)))
 }
 
-/// The page of the base shack and station.
+/// The page of the base shack and OwnStation.
 pub fn open_base() -> Page {
     open(station_base(A))
 }
 
-/// The base station with one value given anew.
+/// The base OwnStation with one value given anew.
 pub fn base_with(value: StationValue) -> Vec<StationValue> {
     with_station(station_base(A), value)
 }
 
-/// A selector inside station A's StationUI.
+/// A selector inside OwnStation A's StationUI.
 pub fn a(inside: &str) -> String {
     at(A, inside)
 }
@@ -75,7 +75,7 @@ pub fn rows_of(kind: &str) -> String {
     format!("[data-row=\"{kind}\"]")
 }
 
-/// The result line of station A.
+/// The result line of OwnStation A.
 pub fn result_a() -> String {
     a(&line("result"))
 }
@@ -311,12 +311,12 @@ pub mod fit {
             matches!(self, Phone | TouchAtMin | TouchLow | TouchNarrow)
         }
 
-        /// The base shack and station in this window.
+        /// The base shack and OwnStation in this window.
         pub fn open(self) -> Page {
             self.open_with(shack_base())
         }
 
-        /// The base station in this window, with these values of the shack.
+        /// The base OwnStation in this window, with these values of the shack.
         pub fn open_with(self, shack: Vec<ShackValue>) -> Page {
             if self == Window::Detached {
                 return detached_and_kept();
@@ -608,7 +608,8 @@ pub mod fit {
 
     // --- Band Activity's rows.
 
-    /// More messages of one period than Band Activity shows at once, each CQ of its own station.
+    /// More messages of one period than Band Activity shows at once, each CQ of its own
+    /// OtherStation.
     pub fn many_messages(start: i64, first: u32) -> Vec<RankedMessage> {
         (0..60)
             .map(|n| {
@@ -696,8 +697,8 @@ pub mod fit {
         assert!(
             shows_every_row || room.abs() <= 1.0,
             "{window:?}, {when}: at the end of Band Activity its last row must stand at the lower edge \
-             of the list, or the operator looks at empty room instead of stations: {room} px below it, \
-             scrolled by {scrolled}"
+             of the list, or the operator looks at empty room instead of OtherStations: {room} px \
+             below it, scrolled by {scrolled}"
         );
     }
 
@@ -725,7 +726,7 @@ pub mod fit {
         assert_eq!(
             found,
             Json::Bool(true),
-            "{window:?}, {when}: Band Activity is at its top, where the best stations stand"
+            "{window:?}, {when}: Band Activity is at its top, where the best OtherStations stand"
         );
     }
 
@@ -779,7 +780,7 @@ pub mod fit {
         assert!(
             moved.is_empty(),
             "{window:?}, {when}: {} rows moved under the pointer, so a double-click calls another \
-             station; the first: {:?}",
+             OtherStation; the first: {:?}",
             moved.len(),
             moved.first()
         );
@@ -792,7 +793,7 @@ pub mod fit {
 
     // --- Every line and problem that can stand in the layout.
 
-    /// External logs that are not reached, each a problem of the station.
+    /// External logs that are not reached, each a problem of the OwnStation.
     pub fn failed_logs(count: usize) -> StationValue {
         let target = |n| UDPTargetCondition {
             address: format!("192.168.1.{n}"),
@@ -820,7 +821,7 @@ pub mod fit {
                 not_sent: 125,
             }]),
         ]);
-        page.station(
+        page.own_station(
             A,
             vec![
                 StationValue::SliceLive(false),
@@ -839,7 +840,7 @@ pub mod fit {
             ShackValue::LogsWithoutStationLocation(Vec::new()),
             ShackValue::LotwUploadFailures(Vec::new()),
         ]);
-        page.station(
+        page.own_station(
             A,
             vec![
                 StationValue::SliceLive(true),
@@ -865,7 +866,7 @@ pub mod fit {
         sourced(StationItem::QsoKept(QSOKept { qso: logged(call) }))
     }
 
-    /// A request of station A is refused with this text, which its result line then shows.
+    /// A request of OwnStation A is refused with this text, which its result line then shows.
     pub fn refuse_a_mode(page: &mut Page, window: Window, text: &str) {
         page.refuse("set_operating_mode", 409, "qsoActive", text);
         window.run(
@@ -884,8 +885,8 @@ pub mod fit {
         page.settle();
     }
 
-    /// The values of station A by which each line above the lists has a text: whom it calls, what the band
-    /// picture says of the reception, and the attenuator and a preamp on.
+    /// The values of OwnStation A by which each line above the lists has a text: whom it calls,
+    /// what the band picture says of the reception, and the attenuator and a preamp on.
     fn values_of_the_heads() -> Vec<StationValue> {
         vec![
             StationValue::OtherCallsign(Some("K1ABC".into())),
@@ -913,7 +914,7 @@ pub mod fit {
             ShackValue::SelectedContest(Box::new(Some(contest))),
             ShackValue::ContestSelectedAt(Some("2026-12-20T11:00:00Z".into())),
         ]);
-        page.station(A, values_of_the_heads());
+        page.own_station(A, values_of_the_heads());
         // Their numbers are none of those of `give_many_rows`.
         let messages = many_messages(start, 101);
         let mut list = ranked_list(start, messages.clone());
@@ -934,17 +935,18 @@ pub mod fit {
     /// What comes and goes beside the lists: its name, and what makes it come.
     pub type Coming = (&'static str, fn(&mut Page, Window));
 
-    /// Every line below the buttons, a result of the station and one of the shack, and the six problems.
+    /// Every line below the buttons, a result of the OwnStation and one of the shack, and the six
+    /// problems.
     pub const COMING: [Coming; 6] = [
         ("the notice of a QSO logged", |page, _| {
             page.item(A, logged_item("K1ABC"));
         }),
         // Before Auto is on, which holds the choice of the mode.
-        ("a result of the station", |page, window| {
+        ("a result of the OwnStation", |page, window| {
             refuse_a_mode(page, window, "Refused: a QSO runs");
         }),
         ("a result of the shack", |page, window| {
-            // It stands on the page itself, in no window of a station.
+            // It stands on the page itself, in no window of an OwnStation.
             if window != Window::Detached {
                 page.refuse("emergency_halt_request", 409, "notNow", "Refused once");
                 halt_on_the_bar(page);
@@ -957,7 +959,7 @@ pub mod fit {
         (
             "why Auto waits, the calls left and the CQ pause",
             |page, _| {
-                page.station(
+                page.own_station(
                     A,
                     vec![
                         StationValue::AutoOn(true),
@@ -969,7 +971,7 @@ pub mod fit {
             },
         ),
         ("the limit of the Hound", |page, _| {
-            page.station(A, vec![StationValue::HoundLimitReached(true)]);
+            page.own_station(A, vec![StationValue::HoundLimitReached(true)]);
         }),
         ("six problems at once", |page, _| give_six_problems(page)),
     ];
@@ -986,7 +988,7 @@ pub mod fit {
     /// All of `COMING` goes again, but for the notice of the QSO logged, which goes by its time.
     pub fn end_what_came(page: &mut Page, window: Window) {
         end_six_problems(page);
-        page.station(
+        page.own_station(
             A,
             vec![
                 StationValue::AutoOn(false),

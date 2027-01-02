@@ -1,4 +1,4 @@
-//! What the retained spots tell the station ('CL-039-20').
+//! What the retained spots tell the OwnStation ('CL-039-20').
 //!
 //! Of the spots of one receiver on one band and in one OperatingMode only the newest is held:
 //! while an older one counts, the newest does too, and only the newest is ever given out.
@@ -24,7 +24,7 @@ pub(crate) struct Heard {
 pub(crate) struct KeptSpots {
     /// The spots of the shack's callsign, by receiver.
     of_shack: HashMap<String, HashMap<Place, Heard>>,
-    /// The times of the spots of other callsigns that the QSO's other station received.
+    /// The times of the spots of other callsigns that the QSO's OtherStation received.
     of_others_at_other_station: HashMap<Place, i64>,
 }
 
@@ -89,7 +89,7 @@ impl KeptSpots {
         *self = Self::default();
     }
 
-    /// Forgets what the QSO's other station received of other stations.
+    /// Forgets what the QSO's OtherStation received of others.
     pub(crate) fn forget_other_station(&mut self) {
         self.of_others_at_other_station.clear();
     }
@@ -117,7 +117,7 @@ impl KeptSpots {
         (counts_at(place) && is_recent(heard.seconds, now_seconds)).then_some(heard)
     }
 
-    /// A spot of another callsign counts at the QSO's other station.
+    /// A spot of another callsign counts at the QSO's OtherStation.
     pub(crate) fn other_station_hears_others(&self, place: &Place, now_seconds: i64) -> bool {
         counts_at(place)
             && self

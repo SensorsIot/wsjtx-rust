@@ -4,14 +4,14 @@ use crate::prelude::*;
 use wsjt_rust_radiocontroller::{AttenuatorRefusal, SetAttenuator};
 use wsjt_rust_ui::StationAct;
 
-/// The button of the attenuator of station A.
+/// The button of the attenuator of OwnStation A.
 fn button() -> String {
     a(&act("set_attenuator"))
 }
 
 /// The radio reports these, and the page has shown them.
 fn report(page: &mut Page, values: Vec<StationValue>) {
-    page.station(A, values);
+    page.own_station(A, values);
     page.settle();
 }
 
@@ -38,8 +38,8 @@ fn filling(page: &mut Page) -> Json {
     ))
 }
 
-// The operator must see whether the attenuator or a preamp is on, since it alters which stations are
-// heard, and must find no button where the radio does not tell its attenuator.
+// The operator must see whether the attenuator or a preamp is on, since it alters which
+// OtherStations are heard, and must find no button where the radio does not tell its attenuator.
 // Proves: TC-010-057
 #[test]
 fn the_button_and_the_sign_show_what_the_radio_has_and_nothing_it_does_not_tell() {

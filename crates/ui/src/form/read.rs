@@ -232,10 +232,10 @@ pub(super) fn shack_act(name: ShackActName, given: Features) -> Read<ShackAct> {
     })
 }
 
-/// The act at the station.
+/// The act at the OwnStation.
 pub(super) fn station_act(
     name: StationActName,
-    station: StationLetter,
+    own_station: StationLetter,
     given: Features,
 ) -> Read<StationAct> {
     let none = |given| Body::of(given, &[]);
@@ -265,7 +265,7 @@ pub(super) fn station_act(
             let mut body = Body::of(given, &["station_letter", "callsign"])?;
             let (station_letter, callsign) = (body.must("station_letter")?, body.must("callsign")?);
             StationAct::DxCallGiven(DXCallGiven {
-                station_letter: own_letter(station_letter, station)?,
+                station_letter: own_letter(station_letter, own_station)?,
                 callsign,
             })
         }
@@ -358,7 +358,7 @@ pub(super) fn station_act(
             let mut body = Body::of(given, &["station_letter"])?;
             let station_letter = body.must("station_letter")?;
             StationAct::LogAgain(LogAgain {
-                station_letter: own_letter(station_letter, station)?,
+                station_letter: own_letter(station_letter, own_station)?,
             })
         }
         StationActName::SaveShack => StationAct::SaveShack(save_shack(given)?),
@@ -389,8 +389,8 @@ pub(super) fn station_act(
 }
 
 /// The letter in a body, which is that of its route.
-fn own_letter(given: String, station: StationLetter) -> Read<String> {
-    if given == format!("{station:?}") {
+fn own_letter(given: String, own_station: StationLetter) -> Read<String> {
+    if given == format!("{own_station:?}") {
         Ok(given)
     } else {
         Err(fault("station_letter"))

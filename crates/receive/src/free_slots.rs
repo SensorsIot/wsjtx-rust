@@ -34,7 +34,7 @@ struct Period {
     /// For each bin the sum of its powers over the rows of the period.
     powers: Vec<f64>,
     rows: u32,
-    /// The frequencies of the decoded stations.
+    /// The frequencies of the decoded OtherStations.
     decoded_hz: Vec<f64>,
     /// Its complete PeriodDecoded is given.
     complete: bool,
@@ -97,7 +97,7 @@ impl FreeSlots {
         period.rows += 1;
     }
 
-    /// A station is decoded in a period.
+    /// An OtherStation is decoded in a period.
     pub fn station_decoded(&mut self, period_start_ms: i64, frequency_hz: f64) {
         self.period(period_start_ms).decoded_hz.push(frequency_hz);
     }
@@ -180,8 +180,9 @@ impl FreeSlots {
         self.status_of(&self.counted(build), None)
     }
 
-    /// Builds the free slots of the parity received in alone. Who reads them may transmit at once: a
-    /// station decoded in the period in progress closes his place before that period counts.
+    /// Builds the free slots of the parity received in alone. Who reads them may transmit at once:
+    /// an OtherStation decoded in the period in progress closes his place before that period
+    /// counts.
     pub fn build_of_parity(&self, build: &Build<'_>) -> FreeSlotStatus {
         let in_progress = period_start_ms(build.now_ms, self.mode);
         let in_progress = (parity(in_progress, self.mode) == build.receives_in
@@ -191,8 +192,8 @@ impl FreeSlots {
         self.status_of(&self.counting(build.receives_in, build), in_progress)
     }
 
-    /// The free slots by the periods counted; of `in_progress` only the stations decoded close their
-    /// places.
+    /// The free slots by the periods counted; of `in_progress` only the OtherStations decoded close
+    /// their places.
     fn status_of(&self, counted: &[&Period], in_progress: Option<&Period>) -> FreeSlotStatus {
         let mode = self.mode.properties();
         let range = mode.lowest_slot_offset_hz..=mode.highest_slot_offset_hz;

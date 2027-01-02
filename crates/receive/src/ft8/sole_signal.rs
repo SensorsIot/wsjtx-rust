@@ -1,4 +1,4 @@
-//! The decoding of what the QSO's other station is likely to send at the Rx offset (a8;
+//! The decoding of what the QSO's OtherStation is likely to send at the Rx offset (a8;
 //! Protocol.md 3.5.11, lib/ft8/ft8_a8d.f90).
 
 use super::channel::{Channels, CHANNEL_RATE, CHANNEL_SAMPLES, NOMINAL_START, SYMBOL_SAMPLES};
@@ -49,7 +49,7 @@ impl SoleSignal {
         }
     }
 
-    /// The message at the Rx offset, where the knowledge has the other station and a text fits.
+    /// The message at the Rx offset, where the knowledge has the OtherStation and a text fits.
     pub fn find(
         &mut self,
         channels: &mut Channels,
@@ -260,7 +260,7 @@ fn texts<'a>(
             .filter(sent)
             .map(|number| likely_text(number, &pair))
     });
-    // A portable station may also be named as one with a callsign that is not standard.
+    // A portable OtherStation may also be named as one with a callsign that is not standard.
     let is_portable = pair.from_plain && without_portable(other).is_some();
     let as_nonstandard = Pair {
         from_plain: false,

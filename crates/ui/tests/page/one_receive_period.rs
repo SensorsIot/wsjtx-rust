@@ -1,7 +1,7 @@
 //! Band Activity shows on top who waits for an answer, below them one receive period, the last one,
 //! and a transmission takes nothing from it.
-//! Why: the operator looks for whom to call. The top line is the station Auto calls; an older period
-//! beside it would give a second order.
+//! Why: the operator looks for whom to call. The top line is the OtherStation Auto calls; an older
+//! period beside it would give a second order.
 
 use crate::links::{opened_now, ForThePage, Nobody};
 use crate::prelude::*;
@@ -12,7 +12,7 @@ use wsjt_rust_ui::{StationAct, StationUI, StationUISeams};
 
 const PERIOD_MS: i64 = 15_000;
 
-/// The period of this number after T0, with one CQ of its own station, or without a decode.
+/// The period of this number after T0, with one CQ of its own OtherStation, or without a decode.
 fn give(page: &mut Page, number: u32, callsign: Option<&str>) {
     let content = callsign.map(|call| format!("CQ {call} FN42"));
     let heard: Vec<_> = content.iter().map(|cq| (number + 1, cq.as_str())).collect();
@@ -39,7 +39,7 @@ fn give_ranked(page: &mut Page, number: u32, heard: &[(u32, &str)]) {
     page.settle();
 }
 
-/// The station transmits in the period of this number.
+/// The OwnStation transmits in the period of this number.
 fn transmits(page: &mut Page, number: u32) {
     let mut list = ranked_list(T0 + PERIOD_MS * i64::from(number), Vec::new());
     list.period_decoded.transmit_period = true;
@@ -68,11 +68,11 @@ fn assert_all_shown(page: &mut Page, messages: &[&str], transmitted: usize) {
     let sent = page.count(&rows("tx_period"));
     assert_eq!(
         sent, transmitted,
-        "Band Activity shows whether the station transmitted since"
+        "Band Activity shows whether the OwnStation transmitted since"
     );
 }
 
-/// The messages whose stations the DoubleClicks so far asked to call.
+/// The messages whose OtherStations the DoubleClicks so far asked to call.
 fn called(page: &mut Page) -> Vec<u32> {
     let posts = page.posts();
     let chosen = posts.iter().filter(|post| post.name == "station_chosen");
@@ -83,7 +83,7 @@ fn called(page: &mut Page) -> Vec<u32> {
     chosen.map(number).collect()
 }
 
-// The operator needs the last receive period in Auto's order even while the station transmits.
+// The operator needs the last receive period in Auto's order even while the OwnStation transmits.
 // Proves: TC-010-044
 #[test]
 fn band_activity_shows_the_last_receive_period_alone_also_through_a_transmission() {
@@ -110,7 +110,8 @@ fn band_activity_shows_the_last_receive_period_alone_also_through_a_transmission
         text.contains("No stations decoded"),
         "a period without a decode says so: {text}"
     );
-    // The top line is the first of the RankedList, the station Auto calls, not the first decoded.
+    // The top line is the first of the RankedList, the OtherStation Auto calls, not the first
+    // decoded.
     let heard = [
         (12, "CQ DL1XYZ JO62"),
         (10, "CQ K1ABC FN42"),
@@ -123,7 +124,7 @@ fn band_activity_shows_the_last_receive_period_alone_also_through_a_transmission
     assert_all_shown(&mut page, &in_order, 1);
 }
 
-// A new period between clicks must not redirect the call to the station now under the pointer.
+// A new period between clicks must not redirect the call to the OtherStation now under the pointer.
 // Proves: TC-010-044
 #[test]
 fn a_double_click_calls_the_station_of_its_first_click_when_a_new_period_comes_between() {
@@ -137,7 +138,7 @@ fn a_double_click_calls_the_station_of_its_first_click_when_a_new_period_comes_b
     assert_eq!(
         called(&mut page),
         [1],
-        "the station of the first click is called"
+        "the OtherStation of the first click is called"
     );
 }
 
@@ -165,7 +166,7 @@ fn with_auto_on_a_click_starts_nothing_and_a_double_click_chooses_once() {
     assert_eq!(
         called(&mut page),
         [2],
-        "the station of the first click is chosen, once"
+        "the OtherStation of the first click is chosen, once"
     );
 }
 
@@ -186,17 +187,17 @@ fn cq(message_number: u32, callsign: &str, number: u32) -> RankedMessage {
 
 /// Ranking gives the StationUI the list of the period of this number, in this order, and before it
 /// each message of that period by itself.
-fn ranks(station: &mut StationUI, number: u32, list: &[RankedMessage]) {
+fn ranks(own_station: &mut StationUI, number: u32, list: &[RankedMessage]) {
     let start = T0 + PERIOD_MS * i64::from(number);
     let of_the_period = |m: &&RankedMessage| m.decoded_message.period_start_ms == start;
     for message in list.iter().filter(of_the_period) {
-        station.item(StationItem::RankedMessage(Box::new(message.clone())));
+        own_station.item(StationItem::RankedMessage(Box::new(message.clone())));
     }
-    ranks_again(station, number, list);
+    ranks_again(own_station, number, list);
 }
 
 /// The list of the period of this number alone, its ranks counted from the top.
-fn ranks_again(station: &mut StationUI, number: u32, list: &[RankedMessage]) {
+fn ranks_again(own_station: &mut StationUI, number: u32, list: &[RankedMessage]) {
     let mut messages = list.to_vec();
     for (rank, message) in (0..).zip(&mut messages) {
         message.rank = Some(rank);
@@ -208,7 +209,7 @@ fn ranks_again(station: &mut StationUI, number: u32, list: &[RankedMessage]) {
     let mut list = ranked_list(start, messages);
     // The callers of earlier periods are not counted in it.
     list.period_decoded.first_number = first.unwrap_or(list.period_decoded.next_number);
-    station.item(StationItem::RankedList(Box::new(list)));
+    own_station.item(StationItem::RankedList(Box::new(list)));
 }
 
 /// These messages from the top down, and of them those marked as of an earlier period.
@@ -226,11 +227,11 @@ fn assert_waiting(page: &mut Page, messages: &[&str], earlier: &[&str]) {
 #[test]
 fn a_caller_of_an_earlier_period_stays_on_top_and_marked_until_he_is_answered() {
     let given = ForThePage::default();
-    let mut station = given.station(station_base(A));
+    let mut own_station = given.own_station(station_base(A));
     let mut page = open_base();
 
     ranks(
-        &mut station,
+        &mut own_station,
         0,
         &[caller(1, "K1ABC", 0), cq(2, "DL1XYZ", 0)],
     );
@@ -244,14 +245,14 @@ fn a_caller_of_an_earlier_period_stays_on_top_and_marked_until_he_is_answered() 
         caller(1, "K1ABC", 0),
         cq(4, "JA1AAA", 2),
     ];
-    ranks(&mut station, 2, &second);
+    ranks(&mut own_station, 2, &second);
     given.hand_on(&mut page);
     let three = ["HB9BLA W9XYZ FN42", "HB9BLA K1ABC FN42", "CQ JA1AAA JO62"];
     assert_waiting(&mut page, &three, &["HB9BLA K1ABC FN42"]);
 
     // A period without a decode takes neither away.
     ranks(
-        &mut station,
+        &mut own_station,
         4,
         &[caller(3, "W9XYZ", 2), caller(1, "K1ABC", 0)],
     );
@@ -259,11 +260,11 @@ fn a_caller_of_an_earlier_period_stays_on_top_and_marked_until_he_is_answered() 
     let two = ["HB9BLA W9XYZ FN42", "HB9BLA K1ABC FN42"];
     assert_waiting(&mut page, &two, &two);
 
-    ranks_again(&mut station, 4, &[caller(1, "K1ABC", 0)]);
+    ranks_again(&mut own_station, 4, &[caller(1, "K1ABC", 0)]);
     given.hand_on(&mut page);
     let last = ["HB9BLA K1ABC FN42"];
     assert_waiting(&mut page, &last, &last);
-    ranks_again(&mut station, 4, &[]);
+    ranks_again(&mut own_station, 4, &[]);
     given.hand_on(&mut page);
     assert_waiting(&mut page, &[], &[]);
 }
@@ -274,24 +275,27 @@ fn a_caller_of_an_earlier_period_stays_on_top_and_marked_until_he_is_answered() 
 #[test]
 fn the_last_caller_who_leaves_the_period_shown_stands_behind_a_station_auto_may_call() {
     let given = ForThePage::default();
-    let mut station = given.station(station_base(A));
+    let mut own_station = given.own_station(station_base(A));
     let mut page = open_base();
     let busy = of_class(3, "G4XYZ F5AAA -10", RankingClass::Wait);
     let list = [caller(1, "K1ABC", 0), cq(2, "DL1XYZ", 0), busy];
-    ranks(&mut station, 0, &list);
+    ranks(&mut own_station, 0, &list);
     given.hand_on(&mut page);
     let all = ["HB9BLA K1ABC FN42", "CQ DL1XYZ JO62", "G4XYZ F5AAA -10"];
     assert_waiting(&mut page, &all, &[]);
 
     // He has left, and ranking has dropped the messages of the period.
-    ranks_again(&mut station, 0, &[]);
+    ranks_again(&mut own_station, 0, &[]);
     given.hand_on(&mut page);
     let shown = page.texts(&format!("{} [data-column=\"message\"]", rows("received")));
     assert_eq!(shown.len(), 3, "the period keeps its rows: {shown:?}");
-    assert_eq!(shown[0], all[1], "the station Auto calls stands above his");
+    assert_eq!(
+        shown[0], all[1],
+        "the OtherStation Auto calls stands above his"
+    );
 }
 
-/// A message of the first period whose station Auto does not call, in this class.
+/// A message of the first period whose OtherStation Auto does not call, in this class.
 fn of_class(message_number: u32, content: &str, class: RankingClass) -> RankedMessage {
     let mut message = ranked(message_number, content, T0);
     message.ranking_class = Some(class);
@@ -335,17 +339,17 @@ fn every_decoded_station_has_its_row_and_only_those_ranking_gives_grey_are_grey(
 }
 
 // After receive began anew two rows can have the same message number: the DoubleClick must call the
-// station of the row clicked, not the other one.
+// OtherStation of the row clicked, not the other one.
 // Proves: TC-010-044
 #[test]
 fn a_double_click_names_the_row_clicked_where_two_sources_gave_the_same_message_number() {
     let given = ForThePage::default();
-    let mut station = given.station(station_base(A));
+    let mut own_station = given.own_station(station_base(A));
     let mut page = open_base();
-    ranks(&mut station, 0, &[caller(1, "K1ABC", 0)]);
-    station.new_source();
+    ranks(&mut own_station, 0, &[caller(1, "K1ABC", 0)]);
+    own_station.new_source();
     ranks(
-        &mut station,
+        &mut own_station,
         2,
         &[caller(1, "K1ABC", 0), cq(1, "DL1XYZ", 2)],
     );
@@ -368,24 +372,24 @@ fn a_double_click_names_the_row_clicked_where_two_sources_gave_the_same_message_
     assert_eq!(named.collect::<Vec<_>>(), [(1, 1), (2, 1)]);
 }
 
-// A later page needs the same stations to call after an empty update and a transmission.
+// A later page needs the same OtherStations to call after an empty update and a transmission.
 // Proves: TC-010-044
 #[test]
 fn a_page_opened_later_shows_the_last_receive_period_through_an_empty_list_and_a_transmission() {
-    let mut station = StationUI::new(StationUISeams {
+    let mut own_station = StationUI::new(StationUISeams {
         owners: Box::new(Nobody),
         links: Box::new(Nobody),
     });
     for item in period(T0, vec![ranked(1, "CQ K1ABC FN42", T0)]) {
-        station.item(item.item);
+        own_station.item(item.item);
     }
-    station.new_source();
+    own_station.new_source();
     let again = ranked_list(T0, Vec::new());
-    station.item(StationItem::RankedList(Box::new(again.clone())));
+    own_station.item(StationItem::RankedList(Box::new(again.clone())));
     let mut sent = ranked_list(T0 + PERIOD_MS, Vec::new());
     sent.period_decoded.transmit_period = true;
-    station.item(StationItem::RankedList(Box::new(sent)));
-    let items = station.shown().1.into_iter().cloned().collect();
+    own_station.item(StationItem::RankedList(Box::new(sent)));
+    let items = own_station.shown().1.into_iter().cloned().collect();
     let mut page = Page::open(Opening::new(shack_base(), station_base(A)).items(items));
     assert_shown(&mut page, "CQ K1ABC FN42", 1);
     let mut given_again = sourced(StationItem::RankedList(Box::new(again)));
@@ -422,7 +426,7 @@ fn after_a_change_of_band_in_a_contest_an_open_and_a_new_page_show_the_tally_alo
     let shack = with_shack(shack_base(), ShackValue::SelectedContest(contest));
     let shack = with_shack(shack, ShackValue::ContestSelectedAt(selected_at));
     let given = ForThePage::default();
-    let mut station = given.station(station_base(A));
+    let mut own_station = given.own_station(station_base(A));
     let mut open = Page::open(Opening::new(shack.clone(), station_base(A)));
 
     let heard = ranked(1, "CQ K1ABC FN42", T0);
@@ -434,15 +438,15 @@ fn after_a_change_of_band_in_a_contest_an_open_and_a_new_page_show_the_tally_alo
         points: 34,
         score: 306,
     });
-    station.item(StationItem::RankedMessage(Box::new(heard)));
-    station.item(StationItem::RankedList(Box::new(list)));
+    own_station.item(StationItem::RankedMessage(Box::new(heard)));
+    own_station.item(StationItem::RankedList(Box::new(list)));
     given.hand_on(&mut open);
     assert_contest_shown(&mut open, "the open page before the change", 1, true);
 
-    station.value(StationValue::Band(Some("40m".into())));
+    own_station.value(StationValue::Band(Some("40m".into())));
     given.hand_on(&mut open);
     assert_contest_shown(&mut open, "the open page", 0, false);
 
-    let mut new = opened_now(shack, &station);
+    let mut new = opened_now(shack, &own_station);
     assert_contest_shown(&mut new, "a page opened now", 0, false);
 }

@@ -114,7 +114,7 @@ impl Core {
                 audio.start_anew();
             }
         }
-        if slice.station.is_some() {
+        if slice.own_station.is_some() {
             self.seams.receive.slice_audio_changed(letter, values);
         }
     }
@@ -124,7 +124,7 @@ impl Core {
         let (rate_hz, channels) = format;
         let now = self.seams.slice_twin_time.time_of_day();
         let slice = self.slice(letter);
-        if !slice.given.audio_ready || slice.station.is_none() {
+        if !slice.given.audio_ready || slice.own_station.is_none() {
             return;
         }
         if slice.audio.as_ref().map(SliceAudio::rate_hz) != Some(rate_hz) {

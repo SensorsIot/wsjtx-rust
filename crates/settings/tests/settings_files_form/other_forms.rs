@@ -5,17 +5,18 @@
 //! station location of the shack, form-3 with the list of station locations and the former names of
 //! the kept AudioDrives, form-4 without the highlights, form-5 with a whole operating strategy in
 //! each StationRecord, form-6 with an operating strategy that gives up by time, form-7 without the
-//! setting to leave a station that works another one, form-8 with the former names of the three "Move
-//! every" settings, form-9 without "Answer callers", form-10 with two criteria for a new DXCCEntity on
-//! the band and without those that came with form 11, form-11 without the ignoreList, form-12 with
-//! settings that left stations out beside the order, form-13 the present form. All hold the values of
-//! `json_files(0)`, a value for each a file of its form can hold; forms 1 and 2 hold the station
-//! location of the callsign they keep, forms 1 to 6 give up by time where the present form has a limit
-//! of 10 calls, and the order of forms 1 to 12 becomes that of `Lacks::order_of_strategy`. All hold
-//! former members too (`BAND_LISTS`, and the present form also `FORMER_MEMBERS`), which the form passes
-//! over, but for a `psk_spots_used` that is false: it turns `psk_spots_read` off, which is off in all
-//! of them. Beside them stands the list an earlier version kept (`LIST_OF_AN_EARLIER_VERSION`), which
-//! is no part of the settings and stays as it is.
+//! setting to leave an OtherStation that works another one, form-8 with the former names of the
+//! three "Move every" settings, form-9 without "Answer callers", form-10 with two criteria for a
+//! new DXCCEntity on the band and without those that came with form 11, form-11 without the
+//! ignoreList, form-12 with settings that left OtherStations out beside the order, form-13 the
+//! present form. All hold the values of `json_files(0)`, a value for each a file of its form can
+//! hold; forms 1 and 2 hold the station location of the callsign they keep, forms 1 to 6 give up by
+//! time where the present form has a limit of 10 calls, and the order of forms 1 to 12 becomes that
+//! of `Lacks::order_of_strategy`. All hold former members too (`BAND_LISTS`, and the present form
+//! also `FORMER_MEMBERS`), which the form passes over, but for a `psk_spots_used` that is false: it
+//! turns `psk_spots_read` off, which is off in all of them. Beside them stands the list an earlier
+//! version kept (`LIST_OF_AN_EARLIER_VERSION`), which is no part of the settings and stays as it
+//! is.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -92,7 +93,7 @@ const BAND_LISTS: [(&str, &[&str]); 3] = [
 /// The forms before the present one.
 const EARLIER_FORMS: [i64; 12] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
-/// The forms without the setting to leave a station that works another one.
+/// The forms without the setting to leave an OtherStation that works another one.
 const FORMS_WITHOUT_LEAVING_AT_ANOTHER: [i64; 7] = [1, 2, 3, 4, 5, 6, 7];
 
 /// The forms whose StationRecords hold a whole operating strategy.
@@ -113,10 +114,10 @@ const FIRST_FORM_WITH_ANSWER_CALLERS: i64 = 10;
 /// The first form with one name for a new DXCCEntity on the band and with every present criterion.
 const FIRST_FORM_WITH_EVERY_CRITERION: i64 = 11;
 
-/// The first form that keeps the ignoreList of a station.
+/// The first form that keeps the ignoreList of an OwnStation.
 const FIRST_FORM_WITH_IGNORE_LIST: i64 = 12;
 
-/// The last form that leaves stations out by settings beside the order.
+/// The last form that leaves OtherStations out by settings beside the order.
 const LAST_FORM_BEFORE_THE_CLASSES: i64 = 12;
 
 /// What the set of this form lacks.
@@ -380,7 +381,7 @@ fn giving_up_by_time_in_a_strategy_contest_keys_and_a_contest_becomes_ten_calls_
     assert_eq!(read_json(&set.settings, SHACK_SETTINGS), expected);
 }
 
-/// The member that says whether a station is left as soon as it works another one.
+/// The member that says whether an OtherStation is left as soon as it works another one.
 const LEAVE_WHEN_WORKING_ANOTHER: &str = "leave_when_working_another";
 
 /// The entry of the array under this member of a file of the set, changed.
@@ -393,8 +394,9 @@ fn with_entry(set: &Set, file: &str, array: &str, at: usize, change: impl FnOnce
     fs::write(set.path(file), json.write()).unwrap();
 }
 
-// After the update the operator must find a busy station left in Default and nowhere else, or a rare
-// one is lost under his DXCC strategies and in his contests; what he saves from then on must stay.
+// After the update the operator must find a busy OtherStation left in Default and nowhere else, or
+// a rare one is lost under his DXCC strategies and in his contests; what he saves from then on must
+// stay.
 // Proves: TC-022-014
 #[test]
 fn leaving_a_station_that_works_another_is_on_in_default_alone_in_each_form_without_it_and_then_as_saved(
@@ -669,8 +671,8 @@ fn a_kept_default_gets_the_new_order_only_where_he_had_left_the_former_one_and_k
 }
 
 // What "Skip stations worked" and "Not worked before" left out must stay uncalled after the update, and
-// a criterion that only sorted must not become one that decides: else Auto transmits to stations the
-// operator had excluded, or falls silent without telling him why.
+// a criterion that only sorted must not become one that decides: else Auto transmits to
+// OtherStations the operator had excluded, or falls silent without telling him why.
 // Proves: TC-022-014
 #[test]
 fn what_left_worked_stations_out_becomes_the_first_criteria_and_one_that_would_call_them_goes() {
@@ -1618,7 +1620,7 @@ fn highlights_in_a_form_without_them_are_passed_over_whatever_their_value_and_go
     }
 }
 
-/// The form-5 fixtures still hold the entire strategy in each station record.
+/// The form-5 fixtures still hold the entire strategy in each StationRecord.
 const LAST_FORM_WITH_COPIES: i64 = 5;
 /// The member that holds it, in the place of STRATEGY_NAME.
 const STRATEGY_COPY: &str = "selected_strategy";
@@ -1678,7 +1680,7 @@ fn assert_taken_with_the_name(set: &Set, name: &str, row: &str) {
     assert!(!record.contains_key(STRATEGY_COPY), "{row}");
 }
 
-// Invalid stale strategy details must not cost a station its selection or other settings.
+// Invalid stale strategy details must not cost an OwnStation its selection or other settings.
 // Proves: TC-022-014
 #[test]
 fn kept_strategy_outside_its_rules_gives_the_record_its_name_and_every_other_value_stays() {
@@ -1695,7 +1697,7 @@ fn kept_strategy_outside_its_rules_gives_the_record_its_name_and_every_other_val
     }
 }
 
-// A saved strategy name alone must be enough to restore the station's selection.
+// A saved strategy name alone must be enough to restore the OwnStation's selection.
 // Proves: TC-022-014
 #[test]
 fn kept_strategy_of_its_name_alone_gives_the_record_that_name() {
@@ -1709,7 +1711,7 @@ fn kept_strategy_of_its_name_alone_gives_the_record_that_name() {
     }
 }
 
-// A station with no saved strategy name must have a usable default after upgrade.
+// An OwnStation with no saved strategy name must have a usable default after upgrade.
 // Proves: TC-022-014
 #[test]
 fn kept_strategy_without_a_name_gives_the_record_that_of_default() {
@@ -1754,14 +1756,14 @@ fn assert_other_strategy_member_passed_over(form: i64) {
     assert_taken_with_the_name(&set, default, &format!("form {form} without {own}"));
 }
 
-// An obsolete strategy object must not change a current station's selection.
+// An obsolete strategy object must not change a current OwnStation's selection.
 // Proves: TC-022-014
 #[test]
 fn whole_strategy_in_a_record_of_the_present_form_is_passed_over_whatever_its_value() {
     assert_other_strategy_member_passed_over(FORM_NUMBER);
 }
 
-// Older stations must take their strategy from the field their version saved.
+// An OwnStation of an older version must take its strategy from the field that version saved.
 // Proves: TC-022-014
 #[test]
 fn strategy_name_beside_or_without_the_whole_one_in_an_earlier_form_is_passed_over() {
@@ -1770,7 +1772,7 @@ fn strategy_name_beside_or_without_the_whole_one_in_an_earlier_form_is_passed_ov
     }
 }
 
-// An unusual station strategy name must survive so the station can resolve it.
+// An unusual name of an operating strategy must survive so the OwnStation can resolve it.
 // Proves: TC-022-014
 #[test]
 fn strategy_name_outside_the_rule_of_a_strategys_name_is_taken_as_it_is() {
@@ -1783,7 +1785,7 @@ fn strategy_name_outside_the_rule_of_a_strategys_name_is_taken_as_it_is() {
     }
 }
 
-// A strategy of the wrong type must not silently change a station's selection.
+// A strategy of the wrong type must not silently change an OwnStation's selection.
 // Proves: TC-022-014
 #[test]
 fn strategy_or_its_name_of_another_kind_makes_the_shack_settings_unusable() {
@@ -1810,7 +1812,7 @@ fn strategy_or_its_name_of_another_kind_makes_the_shack_settings_unusable() {
     }
 }
 
-// Duplicate strategy fields must not let an ambiguous station record take effect.
+// Duplicate strategy fields must not let an ambiguous StationRecord take effect.
 // Proves: TC-022-014
 #[test]
 fn member_twice_in_or_beside_the_strategy_of_a_record_makes_the_shack_settings_unusable() {

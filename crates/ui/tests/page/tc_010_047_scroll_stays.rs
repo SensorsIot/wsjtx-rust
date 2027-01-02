@@ -20,7 +20,8 @@ fn has_focus(page: &mut Page, row: &str) -> bool {
     page.eval(&script) == Json::Bool(true)
 }
 
-// A changed highlight must preserve focus and scroll so the next tap reaches the intended station.
+// A changed highlight must preserve focus and scroll so the next tap reaches the intended
+// OtherStation.
 // Proves: TC-010-047
 #[test]
 fn on_a_phone_the_page_stays_when_the_tapped_row_scrolled_out_of_sight_changes() {
@@ -79,6 +80,6 @@ fn on_a_phone_the_page_stays_when_the_tapped_row_scrolled_out_of_sight_changes()
     assert_eq!(
         after, before,
         "the page must stay where the operator scrolled it when the row he tapped before changes out of \
-         sight, or it moves under his finger and he calls a station he did not choose"
+         sight, or it moves under his finger and he calls an OtherStation he did not choose"
     );
 }

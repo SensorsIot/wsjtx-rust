@@ -12,7 +12,7 @@ use crate::messages::exchanges_grids;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Party {
     /// A callsign, without the angle brackets of a hashed one.
-    Station {
+    Callsign {
         /// The callsign.
         callsign: String,
         /// It is sent as a hash.
@@ -62,7 +62,7 @@ pub enum Class {
 pub struct Reading {
     /// Who sends it.
     pub from: Party,
-    /// To whom it says what; a multi-message speaks to two stations.
+    /// To whom it says what; a multi-message speaks to two callsigns.
     pub to: Vec<(Party, Said)>,
     /// It is a DXpedition message.
     pub multi_message: bool,
@@ -78,7 +78,7 @@ impl Party {
                 if callsign == "..." {
                     return Self::Unresolved;
                 }
-                Self::Station {
+                Self::Callsign {
                     callsign,
                     hashed: kind == CallsignFieldKind::IsHash,
                 }
@@ -86,15 +86,15 @@ impl Party {
         }
     }
 
-    /// Whether it is the station of this callsign.
+    /// Whether it is this callsign.
     pub fn is(&self, other: &str) -> bool {
-        matches!(self, Self::Station { callsign, .. } if callsign == other)
+        matches!(self, Self::Callsign { callsign, .. } if callsign == other)
     }
 
     /// Its callsign.
     pub fn callsign(&self) -> Option<&str> {
         match self {
-            Self::Station { callsign, .. } => Some(callsign),
+            Self::Callsign { callsign, .. } => Some(callsign),
             _ => None,
         }
     }
@@ -104,11 +104,11 @@ impl Party {
         let shown = match self {
             Self::Everybody => return None,
             Self::Unresolved => "<...>".to_string(),
-            Self::Station {
+            Self::Callsign {
                 callsign,
                 hashed: true,
             } => format!("<{callsign}>"),
-            Self::Station { callsign, .. } => callsign.clone(),
+            Self::Callsign { callsign, .. } => callsign.clone(),
         };
         Some(shown.chars().take(13).collect())
     }
@@ -198,7 +198,7 @@ impl Said {
         }
     }
 
-    /// Whether it gives the station it is sent to a QSO exchange.
+    /// Whether it gives the OtherStation it is sent to a QSO exchange.
     pub fn carries_exchange(&self) -> bool {
         matches!(
             self,
@@ -225,7 +225,7 @@ pub fn within_report_range(report_db: i32) -> i32 {
 }
 
 impl Reading {
-    /// The message taken apart; None where it names no station that sends it.
+    /// The message taken apart; None where it names no OtherStation that sends it.
     pub fn of(message: &DecodedMessage) -> Option<Self> {
         let one = |from: &CallsignField, to: &CallsignField, said: Said| Self {
             from: Party::of(from),
@@ -318,7 +318,7 @@ impl Reading {
         })
     }
 
-    /// What it says to the station of this callsign.
+    /// What it says to the OtherStation of this callsign.
     pub fn said_to(&self, callsign: &str) -> Option<&Said> {
         self.to
             .iter()

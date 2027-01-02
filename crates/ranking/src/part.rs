@@ -30,8 +30,8 @@ pub struct RankingSeams {
     pub band_picture: Box<dyn BandPictureSeam>,
     /// Ranking::workedBeforePort.
     pub worked_before: Box<dyn WorkedBeforeSeam>,
-    /// The attributes of Ranking the station binds.
-    pub station: Box<dyn StationSeam>,
+    /// The attributes of Ranking the OwnStation binds.
+    pub own_station: Box<dyn StationSeam>,
     /// Ranking::rankedListPort.
     pub auto: Box<dyn AutoSeam>,
     /// Ranking::rankingPort.
@@ -50,8 +50,8 @@ struct Kept {
     latest: Vec<RankedMessage>,
 }
 
-/// What of the selection decides the class and the order of the stations: its RankingKeys, and under
-/// a contest which one and the moment of its selection ('CL-039-02').
+/// What of the selection decides the class and the order of the OtherStations: its RankingKeys, and
+/// under a contest which one and the moment of its selection ('CL-039-02').
 #[derive(Debug, Clone, PartialEq)]
 struct SelectionBasis {
     ranking_keys: RankingKeys,
@@ -76,7 +76,7 @@ impl SelectionBasis {
     }
 }
 
-/// The station's QSO with a station, as long as it is active.
+/// The OwnStation's QSO with an OtherStation, as long as it is active.
 struct ActiveQSO {
     other_callsign: String,
     /// The band and the OperatingMode read last while it is active.
@@ -90,12 +90,12 @@ pub struct Ranking {
     own_continent: Option<Continent>,
     alert_history: Vec<OperatorAlertEntry>,
     last_alert_id: u64,
-    /// Of each callsign and station band, the latest period start of an OperatorAlert.
+    /// Of each callsign and band of the OwnStation, the latest period start of an OperatorAlert.
     alerted: HashMap<(String, Option<String>), i64>,
     active_qso: Option<ActiveQSO>,
     /// The band known last.
     band: Option<String>,
-    /// Ranking::retryPauses, in the order in which they began; at most one of a station.
+    /// Ranking::retryPauses, in the order in which they began; at most one of an OtherStation.
     retry_pauses: Vec<RetryPause>,
     /// Of each callsign, as it was sent, the grid square of its newest message with a grid locator
     /// ('CL-055-02').
@@ -122,7 +122,7 @@ impl Ranking {
     /// WsjtRustRanking::Ranking, at the shack's start, with an empty ignoreList.
     pub fn new(seams: RankingSeams) -> Self {
         let sets = Sets::new(&seams.settings.country_file_in_use());
-        let band = seams.station.band();
+        let band = seams.own_station.band();
         let selection = selection_in_force(&seams);
         let mut ranking = Self {
             seams,
@@ -148,7 +148,7 @@ impl Ranking {
         ranking
     }
 
-    /// Ranking::ignoreList as the record of its station kept it ('CL-045-01').
+    /// Ranking::ignoreList as the record of its OwnStation kept it ('CL-045-01').
     pub fn with_ignore_list(mut self, ignore_list: Vec<String>) -> Self {
         self.ignore_list = ignore_list;
         self
@@ -236,7 +236,7 @@ impl Ranking {
         self.rank_again();
     }
 
-    /// A change of an attribute of Ranking the station binds.
+    /// A change of an attribute of Ranking the OwnStation binds.
     pub fn station_changed(&mut self, changed: StationAttribute) {
         match changed {
             StationAttribute::SelectedStrategy => self.selection_changed(),
@@ -258,10 +258,10 @@ impl Ranking {
     /// Gives the latest period again where a caller of its list waits no more ('CL-039-02'). One who
     /// has come since waits for the list of his period.
     fn follow_waiting_callers(&mut self) {
-        if self.seams.station.activity_in_force() == Activity::Hound {
+        if self.seams.own_station.activity_in_force() == Activity::Hound {
             return;
         }
-        let waiting = self.seams.station.waiting_callers();
+        let waiting = self.seams.own_station.waiting_callers();
         let waits = |ranked: &RankedMessage| {
             waiting
                 .iter()
@@ -288,15 +288,15 @@ impl Ranking {
 
     fn follow_band_and_mode(&mut self) {
         if let Some(active) = &mut self.active_qso {
-            active.band = self.seams.station.band();
-            active.mode = self.seams.station.operating_mode();
+            active.band = self.seams.own_station.band();
+            active.mode = self.seams.own_station.operating_mode();
         }
     }
 
     /// Begins the ranking anew on another band ('CL-039-02'). A band that is unknown for a time and
     /// comes back the same is no change.
     fn follow_band(&mut self) {
-        let Some(band) = self.seams.station.band() else {
+        let Some(band) = self.seams.own_station.band() else {
             return;
         };
         let before = self.band.replace(band);
@@ -305,12 +305,12 @@ impl Ranking {
         }
     }
 
-    /// Takes the other station of the station's QSO: another one, or none, ends the QSO with the
+    /// Takes the OtherStation of the OwnStation's QSO: another one, or none, ends the QSO with the
     /// one before ('CL-097-15').
     fn follow_qso(&mut self) {
         let other = self
             .seams
-            .station
+            .own_station
             .other_callsign()
             .map(|other| other.trim().to_ascii_uppercase());
         if self.active_qso.as_ref().map(|qso| &qso.other_callsign) == other.as_ref() {
@@ -326,8 +326,8 @@ impl Ranking {
                 .retain(|pause| pause.other_callsign != other_callsign);
             self.active_qso = Some(ActiveQSO {
                 other_callsign,
-                band: self.seams.station.band(),
-                mode: self.seams.station.operating_mode(),
+                band: self.seams.own_station.band(),
+                mode: self.seams.own_station.operating_mode(),
             });
         }
         if has_ended {
@@ -335,14 +335,14 @@ impl Ranking {
         }
     }
 
-    /// Starts the RetryPause of the station of a QSO that HaltQSO or the CallLimit has ended
+    /// Starts the RetryPause of the OtherStation of a QSO that HaltQSO or the CallLimit has ended
     /// ('CL-097-15').
     fn begin_retry_pause(&mut self, qso: ActiveQSO) {
-        // Before the first period no QSO with a station can have begun.
+        // Before the first period no QSO with an OtherStation can have begun.
         let Some(newest_period_ms) = self.newest_period_ms else {
             return;
         };
-        let is_to_wait = self.seams.station.left().is_some_and(|left| {
+        let is_to_wait = self.seams.own_station.left().is_some_and(|left| {
             let other = left.other_callsign.trim();
             left.leave_reason != LeaveReason::WorksAnother
                 && other.eq_ignore_ascii_case(&qso.other_callsign)
@@ -374,7 +374,7 @@ impl Ranking {
             .filter(|listed| !is_it(listed))
             .cloned()
             .collect();
-        let reason = if self.seams.station.auto_on() {
+        let reason = if self.seams.own_station.auto_on() {
             Some(RankingRefusalReason::AutoIsOn)
         } else if ignore_command.ignore && entity.is_none() && !has_entry_form(given) {
             Some(RankingRefusalReason::InvalidEntry)
@@ -401,7 +401,7 @@ impl Ranking {
         &mut self,
         clear_ignore_list: ClearIgnoreList,
     ) -> Result<(), RankingRefused> {
-        if self.seams.station.auto_on() {
+        if self.seams.own_station.auto_on() {
             return Err(RankingRefused {
                 request: RankingRequest::ClearIgnoreList(clear_ignore_list),
                 refusal_reason: RankingRefusalReason::AutoIsOn,
@@ -416,7 +416,7 @@ impl Ranking {
         &mut self,
         clear_operator_alerts: ClearOperatorAlerts,
     ) -> Result<(), RankingRefused> {
-        if self.seams.station.auto_on() {
+        if self.seams.own_station.auto_on() {
             return Err(RankingRefused {
                 request: RankingRequest::ClearOperatorAlerts(clear_operator_alerts),
                 refusal_reason: RankingRefusalReason::AutoIsOn,
@@ -456,17 +456,17 @@ impl Ranking {
     /// What ranking reads for an evaluation, at this moment.
     fn inputs(&self) -> Inputs {
         let settings = &self.seams.settings;
-        let station = &self.seams.station;
+        let own_station = &self.seams.own_station;
         let band_picture = &self.seams.band_picture;
         Inputs {
             my_call: self.my_call(),
             my_grid: settings.grid_locator(),
-            band: station.band(),
-            mode: station.operating_mode(),
+            band: own_station.band(),
+            mode: own_station.operating_mode(),
             selection: self.selection(),
             ignore: self.ignore_list.clone(),
-            activity: station.activity_in_force(),
-            waiting_callers: station.waiting_callers(),
+            activity: own_station.activity_in_force(),
+            waiting_callers: own_station.waiting_callers(),
             retry_pauses: self.retry_pauses.clone(),
             heard_by: band_picture.heard_by(),
             psk_spots_in_use: band_picture.psk_spots_in_use(),
@@ -512,8 +512,8 @@ impl Ranking {
     }
 
     // WSJT-X DisplayText looks up the log and colours the line when it prints it.
-    // Another station can log a QSO in our shared log during this period. Refresh the
-    // rows as well as the order so a worked station does not still look new.
+    // Another OwnStation can log a QSO in our shared log during this period. Refresh the
+    // rows as well as the order so a worked OtherStation does not still look new.
     fn rank_again(&mut self) {
         let selection = self.selection();
         self.selection_basis = SelectionBasis::of(&selection);
@@ -609,7 +609,7 @@ impl Ranking {
         Evaluation::new(
             inputs,
             &self.sets,
-            self.seams.station.as_ref(),
+            self.seams.own_station.as_ref(),
             &self.last_grid_squares,
         )
     }
@@ -729,7 +729,7 @@ impl Ranking {
         let sound = if entry.calls_station {
             let in_qso = self
                 .seams
-                .station
+                .own_station
                 .other_callsign()
                 .is_some_and(|other| other.trim().eq_ignore_ascii_case(&call));
             if in_qso || entry.is_ignored {
@@ -789,8 +789,8 @@ impl Ranking {
     }
 }
 
-/// The contest selected for the shack while there is one, else the station's operating strategy with
-/// its keys as the settings hold them.
+/// The contest selected for the shack while there is one, else the OwnStation's operating strategy
+/// with its keys as the settings hold them.
 fn selection_in_force(seams: &RankingSeams) -> Selection {
     let settings = &seams.settings;
     if let Some(contest) = settings.selected_contest() {
@@ -799,7 +799,7 @@ fn selection_in_force(seams: &RankingSeams) -> Selection {
             selected_at: settings.contest_selected_at(),
         };
     }
-    let strategy = seams.station.selected_strategy();
+    let strategy = seams.own_station.selected_strategy();
     let held = settings
         .operating_strategies()
         .into_iter()

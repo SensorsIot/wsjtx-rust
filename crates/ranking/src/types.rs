@@ -55,7 +55,7 @@ pub enum RankingClass {
 }
 
 impl RankingClass {
-    /// Auto may call a station of this class by its own choice ('FR-046').
+    /// Auto may call an OtherStation of this class by its own choice ('FR-046').
     pub fn may_be_called(self) -> bool {
         self <= RankingClass::Finishing
     }
@@ -147,7 +147,7 @@ impl WhyText {
     pub const BELOW_MIN_SNR: &str = "below min SNR";
     pub const WORKED_TEXT: &str = "worked before: ";
     pub const CONFIRMED_TEXT: &str = "confirmed: ";
-    /// Behind the name of what is not known of a station.
+    /// Behind the name of what is not known of an OtherStation.
     pub const UNKNOWN_TEXT: &str = " unknown";
     pub const CALLS_OWN_CALLSIGN_TEXT: &str = "calls my call";
     pub const CANNOT_BE_CALLED: &str = "cannot be called";
@@ -171,7 +171,7 @@ impl WhyText {
     pub const ON_TEXT: &str = " on ";
 }
 
-/// The names of what can be new, worked or confirmed of a station, in a reason.
+/// The names of what can be new, worked or confirmed of an OtherStation, in a reason.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct WorkedBeforeThingNames;
 
@@ -206,12 +206,12 @@ pub struct OperatorAlertEntry {
 pub struct RankingLimits;
 
 impl RankingLimits {
-    // Dropping an old entry to make room would let Auto call a station the operator excluded.
+    // Dropping an old entry to make room would let Auto call an OtherStation the operator excluded.
     pub const IGNORE_LIST_MAX: usize = 400;
     pub const OPERATOR_ALERT_HISTORY_MAX: usize = 100;
     // A shorter interval repeats alerts for a continuing CQ. A longer one can hide a return.
     pub const OPERATOR_ALERT_DEDUPE_MINUTES: i64 = 10;
-    /// How long a station halted or given up waits ('FR-064', class 3).
+    /// How long an OtherStation halted or given up waits ('FR-064', class 3).
     pub const RETRY_PAUSE_MINUTES: i64 = 10;
 }
 

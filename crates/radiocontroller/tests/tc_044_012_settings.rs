@@ -24,7 +24,7 @@ fn until_power(w: &mut World, pct: i64) {
     });
 }
 
-// The station must confirm the selected power at the radio even at either end of the allowed
+// The OwnStation must confirm the selected power at the radio even at either end of the allowed
 // range.
 // Proves: TC-044-012
 #[test]

@@ -106,7 +106,7 @@ pub mod radio_mode_limits {
 }
 
 pub mod reopen_wait {
-    /// Repeated opens on a missing device must leave time for the other stations.
+    /// Repeated opens on a missing device must leave time for the other OwnStations.
     pub const FIRST_RETRY_MS: i64 = 1000;
     pub const MAX_RETRY_MS: i64 = 8000;
 }

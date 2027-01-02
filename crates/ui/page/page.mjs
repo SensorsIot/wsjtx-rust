@@ -30,7 +30,7 @@
 //                                       in the controls; result, the result line of each UI. Those
 //                                       of the controls take no room while they have no text
 //   data-value="transmit_condition"     beside "Back to the tabs" of a detached window, whether its
-//                                       station may transmit; the tab says it in its label
+//                                       OwnStation may transmit; the tab says it in its label
 // Rows
 //   data-row="received | sent | tx_period | fox_result"   a row and its kind
 //   data-source="<source>" data-message="<message_number>"   on a received row: its message; beside
@@ -39,8 +39,8 @@
 //                                       before the period shown
 //   data-column="utc | db | dt | freq | message | dxcc | distance | heard_mark"   a cell
 //   data-heard="surroundings | station"   on the cell heard_mark, the mark it has: a receiver near the
-//                                       row's station, or that station itself, heard the own station;
-//                                       its title says why
+//                                       row's OtherStation, or that OtherStation itself, heard the
+//                                       OwnStation; its title says why
 //   data-highlight="<#rrggbb>"          on a received row and on the name of a HighlightClass in
 //                                       the editor, the highlight it stands on
 //   data-empty                          the line Band Activity shows in place of rows
@@ -50,8 +50,8 @@
 //                                       ShackUI itself only while the page shows no StationUI; a button
 //                                       where a press does something about it
 //   data-overlay="<name>"               an open overlay or question: settings (the ShackUI's or the
-//                                       station's, as the UI it stands in), help, ignored, alerts,
-//                                       shack_close, slice_lost with data-station,
+//                                       OwnStation's, as the UI it stands in), help, ignored,
+//                                       alerts, shack_close, slice_lost with data-station,
 //                                       row_choices (those on a row), factory_reset,
 //                                       settings_question (that for new settings, CL-010-40)
 //   data-section="<name>"               a section of Settings, the open tab for the ShackUI
@@ -128,7 +128,7 @@ import { SCREEN_LAYOUT } from "./words.mjs";
 /** What start takes from the browser beside the document and the window; a test gives its own.
  * @typedef {object} Browser
  * @property {(name: string) => void} playSound plays an OperatorAlertSound once, by its name in
- *   snake case; that of a station that calls the shack is old_phone
+ *   snake case; that of an OtherStation that calls the shack is old_phone
  * @property {(title: string, body: string) => void} notify shows a notification of the browser
  * @property {(letter: string, place: string|null) => Window|null} openWindow opens the window of a
  *   detached StationUI at its window_place, anywhere at null, or gives null where the browser
@@ -418,7 +418,7 @@ export function start(document, window, browser) {
   const now = () => window.performance.now();
   const ownBuild = document.body.dataset.build ?? "";
   const takeAway = [];
-  const stations = new Map();
+  const ownStations = new Map();
   /** The windows of detached StationUIs this page has open, by letter. */
   const windows = new Map();
   /** The layout of each document of the page. */
@@ -446,7 +446,7 @@ export function start(document, window, browser) {
   /** What every document of the page needs: the layout, Esc, the mark of and the help on focus. */
   function prepare(doc, win, last) {
     const layout = keepLayout(doc, win, last, () => {
-      for (const { place } of stations.values()) if (place.ownerDocument === doc) tell(place, "sized", {});
+      for (const { place } of ownStations.values()) if (place.ownerDocument === doc) tell(place, "sized", {});
     });
     layouts.set(doc, layout);
     const escape = closeByEscape(doc);
@@ -521,12 +521,12 @@ export function start(document, window, browser) {
       // Of the socket before nothing decides: the whole opening of the next one does.
       otherBuild = null;
       shackUI.stale(!isOpen);
-      for (const station of stations.values()) station.ui.stale(!isOpen);
+      for (const ownStation of ownStations.values()) ownStation.ui.stale(!isOpen);
     },
     opened(status) {
       otherBuild = status.build !== ownBuild ? status.build : null;
       shackUI.wsjtRustStatus = status;
-      for (const station of stations.values()) tell(station.place, "status", status);
+      for (const ownStation of ownStations.values()) tell(ownStation.place, "status", status);
       tellUpdated();
       maybeReload();
     },
@@ -534,7 +534,7 @@ export function start(document, window, browser) {
 
   const seconds = window.setInterval(() => {
     shackUI.tick();
-    for (const station of stations.values()) station.ui.tick();
+    for (const ownStation of ownStations.values()) ownStation.ui.tick();
     // What held the load of a new build can end without a value of the link.
     maybeReload();
   }, SECONDS_LOOK_MS);
@@ -543,35 +543,35 @@ export function start(document, window, browser) {
   function tellUpdated() {
     const isUpdated = otherBuild !== null;
     tell(shackPlace, "updated", { isUpdated });
-    for (const station of stations.values()) tell(station.place, "updated", { isUpdated });
+    for (const ownStation of ownStations.values()) tell(ownStation.place, "updated", { isUpdated });
   }
 
-  function changed({ station, names, item }) {
-    if (station === null) {
+  function changed({ ownStation, names, item }) {
+    if (ownStation === null) {
       shackShown = link.shown(null);
       shackUI.show(shackShown, names);
       showTheme(document);
       for (const open of windows.values()) showTheme(open.window.document);
       placeStations();
-      for (const one of stations.values()) one.ui.show(link.shown(one.letter), shackShown, names);
+      for (const one of ownStations.values()) one.ui.show(link.shown(one.letter), shackShown, names);
       // Also what waits of a StationUI that has been built anew since.
       if (orders.isStopping()) orders.close();
     } else {
-      const one = stations.get(station);
+      const one = ownStations.get(ownStation);
       if (one && item) tell(one.place, "item", { name: names[0], item });
       const isRow = ["spectrum_row", "detailed_spectrum_row", "qso_kept", "qso_in_log_already"].includes(names[0]);
-      if (one && shackShown && !(item && isRow)) one.ui.show(link.shown(station), shackShown, names);
+      if (one && shackShown && !(item && isRow)) one.ui.show(link.shown(ownStation), shackShown, names);
     }
     maybeReload();
   }
 
   // --- The StationUIs ---------------------------------------------------------------------------
   function takeStationAway(letter) {
-    stations.get(letter)?.place.replaceChildren();
-    stations.delete(letter);
+    ownStations.get(letter)?.place.replaceChildren();
+    ownStations.delete(letter);
   }
 
-  /** Builds each active station's StationUI where it shows, and asks for its rows. */
+  /** Builds each active OwnStation's StationUI where it shows, and asks for its rows. */
   function placeStations() {
     if (!shackShown) return;
     const values = shackShown.values;
@@ -588,15 +588,16 @@ export function start(document, window, browser) {
     for (const letter of active) {
       const open = windows.get(letter);
       const where = open ? open.body : shackUI.stationPlace(letter);
-      const known = stations.get(letter);
+      const known = ownStations.get(letter);
       if (known?.place === where) continue;
       if (known) known.place.replaceChildren();
       const place = where;
-      const say = (text) => stations.get(letter)?.ui.say(text);
+      const say = (text) => ownStations.get(letter)?.ui.say(text);
       const showSettings = (section) => {
         shackUI.openSettings(section);
         if (!windows.has(letter)) return;
-        // The browser may leave the page behind the window of the station: the window says where to look.
+        // The browser may leave the page behind the window of the OwnStation: the window says where
+        // to look.
         window.focus();
         say("Settings is open on the page");
       };
@@ -605,13 +606,13 @@ export function start(document, window, browser) {
       };
       const { sharedProblems } = shackUI;
       const ui = buildStationUI(place, letter, actOf(letter), now, { orders, say, sharedProblems, showSettings, showCondition });
-      stations.set(letter, { letter, place, ui });
+      ownStations.set(letter, { letter, place, ui });
       if (!isConnected) ui.stale(true);
       if (shackUI.wsjtRustStatus) tell(place, "status", shackUI.wsjtRustStatus);
       if (otherBuild !== null) tell(place, "updated", { isUpdated: true });
       ui.show(link.shown(letter), shackShown, [...link.shown(letter).values.keys()]);
     }
-    for (const letter of stations.keys()) if (!active.includes(letter)) takeStationAway(letter);
+    for (const letter of ownStations.keys()) if (!active.includes(letter)) takeStationAway(letter);
     askRows();
   }
 
@@ -620,7 +621,7 @@ export function start(document, window, browser) {
     const rows = shackShown?.values.get("display_settings")?.waterfall_rows;
     const detail = DETAILS[rows] ?? "off";
     for (const letter of ["A", "B", "C", "D", "E", "F"]) {
-      const known = stations.get(letter);
+      const known = ownStations.get(letter);
       const isShown = known !== undefined && (windows.has(letter) || !known.place.closest("[hidden]"));
       link.spectrum(letter, isShown ? detail : "off");
     }
@@ -634,7 +635,7 @@ export function start(document, window, browser) {
     }
     const opened = browser.openWindow(letter, place);
     if (!opened) {
-      stations.get(letter)?.ui.say("The browser refused the window. Allow pop-ups for the server and press Open its window.");
+      ownStations.get(letter)?.ui.say("The browser refused the window. Allow pop-ups for the server and press Open its window.");
       return false;
     }
     const doc = opened.document;
@@ -686,8 +687,8 @@ export function start(document, window, browser) {
     windows.delete(letter);
     layouts.delete(open.window.document);
     window.clearInterval(open.watch);
-    const known = stations.get(letter);
-    if (known?.place === open.body) stations.delete(letter);
+    const known = ownStations.get(letter);
+    if (known?.place === open.body) ownStations.delete(letter);
     if (!open.window.closed) open.window.close();
     tell(shackPlace, "window", { letter, isOpen: false });
     if (isBack && !isClosing) tell(shackPlace, "window_back", { letter });
@@ -699,9 +700,9 @@ export function start(document, window, browser) {
     if (otherBuild === null || !isConnected) return;
     const storage = window.sessionStorage;
     if (storage?.getItem(RELOADED_BUILD_KEY) === otherBuild) return;
-    const isBusy = [...stations.keys()].some((letter) => {
+    const isBusy = [...ownStations.keys()].some((letter) => {
       const values = link.shown(letter).values;
-      // A QSO that waits for the other station's period has no message ready, but his callsign.
+      // A QSO that waits for the OtherStation's period has no message ready, but his callsign.
       const isInQso = Boolean(values.get("message_to_send") || values.get("other_callsign"));
       return values.get("on_air") === true || values.get("tune_on") === true || isInQso;
     });

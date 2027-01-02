@@ -157,9 +157,9 @@ impl Core {
 
     /// A SetAttenuator waits and the radio does not transmit, also not keyed by hand.
     pub(super) fn attenuator_due(&self) -> bool {
-        let station = self.slice_of(SLICE).station.as_ref();
+        let own_station = self.slice_of(SLICE).own_station.as_ref();
         self.transmitter.transmitting != Some(true)
-            && station.is_some_and(|s| s.attenuator_request.is_some())
+            && own_station.is_some_and(|s| s.attenuator_request.is_some())
     }
 
     fn is_due(&self, kept: Kept) -> bool {
@@ -649,8 +649,8 @@ impl Link {
     /// of the link stops waits again: the radio may not have it yet, and asking anew does no harm.
     pub(super) async fn switch_attenuator(&self) -> Result<(), Stop> {
         let taken = self.with(|core| {
-            let station = core.slice(SLICE).station.as_mut()?;
-            let asked = station.attenuator_request.take()?;
+            let own_station = core.slice(SLICE).own_station.as_mut()?;
+            let asked = own_station.attenuator_request.take()?;
             let step = core.cat.smallest_attenuator_db;
             Some((asked, if asked.on { step } else { Some(0) }))
         });
@@ -662,15 +662,17 @@ impl Link {
             None => Err(Stop::NotSet),
         };
         self.with(|core| {
-            let station = core.slice(SLICE).station.as_mut();
+            let own_station = core.slice(SLICE).own_station.as_mut();
             // What came of a request that a later one has replaced counts for nothing.
-            let Some(station) = station.filter(|s| s.attenuator_request.is_none()) else {
+            let Some(own_station) = own_station.filter(|s| s.attenuator_request.is_none()) else {
                 return;
             };
             match end {
                 Ok(()) => {}
-                Err(Stop::NotSet) => station.attenuator_refusal = Some(AttenuatorRefusal::NotTaken),
-                Err(_) => station.attenuator_request = Some(asked),
+                Err(Stop::NotSet) => {
+                    own_station.attenuator_refusal = Some(AttenuatorRefusal::NotTaken)
+                }
+                Err(_) => own_station.attenuator_request = Some(asked),
             }
         });
         end

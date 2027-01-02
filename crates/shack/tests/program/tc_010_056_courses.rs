@@ -1,8 +1,8 @@
-//! TC-010-056 'The Rx offset follows the station, and the Tx offset moves only as the rules say, by
-//! hand and with Auto': its courses, on the assembled program with TestFakes at the OutsideThings and
-//! the test's clock. The frequency is that of the sound the radio is given, over its dial. Where a
-//! new Tx offset is expected, it is judged by the FreeSlots the page shows and the other station's
-//! signal ('CL-010-47').
+//! TC-010-056 'The Rx offset follows the OtherStation, and the Tx offset moves only as the rules
+//! say, by hand and with Auto': its courses, on the assembled program with TestFakes at the
+//! OutsideThings and the test's clock. The frequency is that of the sound the radio is given, over
+//! its dial. Where a new Tx offset is expected, it is judged by the FreeSlots the page shows and
+//! the OtherStation's signal ('CL-010-47').
 
 use wsjt_rust_qso::free_slot_choice_limits::CLEARANCE_HZ;
 use wsjt_rust_qso::{MoveToFreeSlot, MoveToRxOffset};
@@ -64,7 +64,7 @@ fn starts_on(course: &mut Course, by: By, content: &str) {
     }
 }
 
-/// The operator presses Tx=Rx. Auto, the Rx offset, the other station and the message to send stay.
+/// The operator presses Tx=Rx. Auto, the Rx offset, the OtherStation and the message to send stay.
 #[track_caller]
 fn presses_tx_equals_rx(course: &Course) {
     let shown = |p: &TestProgram| {
@@ -138,7 +138,7 @@ fn in_a_free_slot(course: &Course, hz: f64) -> bool {
 fn is_in_no_free_slot(course: &Course, hz: f64) {
     assert!(
         !in_a_free_slot(course, hz),
-        "inconclusive: {hz} Hz is in a FreeSlot, though a station was decoded there"
+        "inconclusive: {hz} Hz is in a FreeSlot, though an OtherStation was decoded there"
     );
 }
 
@@ -171,7 +171,7 @@ fn went_out_at(course: &Course, tx_offset_hz: f64, why: &str) {
     );
 }
 
-/// The last transmission went out in a FreeSlot, clear of the station worked and of its former
+/// The last transmission went out in a FreeSlot, clear of the OtherStation worked and of its former
 /// place. Returns its Tx offset.
 #[track_caller]
 fn went_out_moved(course: &Course, from_hz: f64, his_hz: f64, why: &str) -> f64 {
@@ -193,8 +193,9 @@ fn went_out_moved(course: &Course, from_hz: f64, his_hz: f64, why: &str) -> f64 
     hz
 }
 
-/// By hand nothing but the operator moves the Tx offset: he may have chosen a place on a station for
-/// a reason, and a double-click that moves it sends his call elsewhere than he set it.
+/// By hand nothing but the operator moves the Tx offset: he may have chosen a place on an
+/// OtherStation for a reason, and a double-click that moves it sends his call elsewhere than he set
+/// it.
 // Proves: TC-010-056
 #[test]
 fn by_hand_the_calls_go_out_where_the_operator_set_them_also_on_a_station_heard_there() {
@@ -223,30 +224,33 @@ fn by_hand_the_calls_go_out_where_the_operator_set_them_also_on_a_station_heard_
 enum Before {
     /// It received in them.
     Pause,
-    /// The same, and the station called transmits in them: the own parity changes with the call.
+    /// The same, and the OtherStation called transmits in them: the own parity changes with the
+    /// call.
     PauseInHisPeriods,
-    /// It called another station in the last two.
+    /// It called another OtherStation in the last two.
     Calls,
 }
 
-/// The stations that fill the band in the periods in which the station called does not transmit:
-/// there a signal has room only at OPERATORS_HZ and at FREE_IN_THE_OTHERS_HZ. None of them calls us.
+/// The OtherStations that fill the band in the periods in which the OtherStation called does not
+/// transmit: there a signal has room only at OPERATORS_HZ and at FREE_IN_THE_OTHERS_HZ. None of
+/// them calls us.
 fn full_band() -> Vec<Signal> {
     const TAKEN_HZ: [f64; 15] = [
         320.0, 420.0, 580.0, 740.0, 900.0, 1100.0, 1260.0, 1420.0, 1580.0, 1740.0, 1900.0, 2100.0,
         2260.0, 2420.0, 2580.0,
     ];
     let callsigns = ('A'..='O').map(|letter| format!("CQ EU N1A{letter} FN42"));
-    let stations = callsigns.zip(TAKEN_HZ);
-    stations
+    let own_stations = callsigns.zip(TAKEN_HZ);
+    own_stations
         .map(|(cq, hz)| signal(&cq, hz).snr(OTHER_SNR_DB))
         .collect()
 }
 
 const FREE_IN_THE_OTHERS_HZ: f64 = 1000.0;
 
-/// The full band is heard in the periods in which the station called does not transmit. Who judges by
-/// them leaves the Tx offset on him, or moves it onto the station at FREE_IN_THE_OTHERS_HZ.
+/// The full band is heard in the periods in which the OtherStation called does not transmit. Who
+/// judges by them leaves the Tx offset on him, or moves it onto the OtherStation at
+/// FREE_IN_THE_OTHERS_HZ.
 #[track_caller]
 fn hears_the_full_band(course: &Course) {
     course.hears_all(&full_band());
@@ -261,9 +265,9 @@ fn hears_the_full_band(course: &Course) {
     );
 }
 
-/// With Auto on and split, the Tx offset stands on the station that is called, and the call starts
-/// at once inside the own period: a move that comes after the start would show only in the second
-/// call.
+/// With Auto on and split, the Tx offset stands on the OtherStation that is called, and the call
+/// starts at once inside the own period: a move that comes after the start would show only in the
+/// second call.
 #[track_caller]
 fn first_call_leaves_his_place(by: By, before: Before) {
     const HIM: Other = Other::new("W9XYZ", "EN37", OPERATORS_HZ);
@@ -313,7 +317,8 @@ fn first_call_leaves_his_place(by: By, before: Before) {
     let hz = went_out_moved(&course, OPERATORS_HZ, HIM.hz, why);
     assert!(
         (hz - ANOTHER.hz).abs() >= width_hz(&course),
-        "the first call is clear of the other station in his periods, at {} Hz: it went out at {hz} Hz",
+        "the first call is clear of the OtherStation in his periods, at {} Hz: it went out at {hz} \
+         Hz",
         ANOTHER.hz
     );
     course.sets_auto(false);
@@ -322,8 +327,8 @@ fn first_call_leaves_his_place(by: By, before: Before) {
 }
 
 /// A call on his own signal is not heard: also the first one has to go out at a free place, where
-/// the operator chose the station. He transmits in the periods that were ours until then, so that
-/// what was free in the periods received before tells nothing.
+/// the operator chose the OtherStation. He transmits in the periods that were ours until then, so
+/// that what was free in the periods received before tells nothing.
 // Proves: TC-010-056
 #[test]
 fn with_auto_the_first_call_to_a_double_clicked_station_leaves_his_place_after_a_pause() {
@@ -337,14 +342,14 @@ fn with_auto_the_first_call_to_a_double_clicked_station_leaves_his_place_after_o
     first_call_leaves_his_place(By::Hand, Before::Calls);
 }
 
-/// The same for a station Auto chose, where nobody watches the frequencies.
+/// The same for an OtherStation Auto chose, where nobody watches the frequencies.
 // Proves: TC-010-056
 #[test]
 fn autos_first_call_to_a_station_leaves_his_place_after_a_pause() {
     first_call_leaves_his_place(By::Auto, Before::Pause);
 }
 
-/// The same for a station Auto chose right after other calls.
+/// The same for an OtherStation Auto chose right after other calls.
 // Proves: TC-010-056
 #[test]
 fn autos_first_call_to_a_station_leaves_his_place_after_other_calls() {
@@ -430,7 +435,7 @@ fn with_auto_tx_moves_after_unanswered_calls_and_in_the_running_qso_only_by_free
 }
 
 /// The Tx offset stays where the operator put it with Tx=Rx, before and after the answer, to the end
-/// of the QSO. At the next station it stays by hand, and Auto is free to move it again.
+/// of the QSO. At the next OtherStation it stays by hand, and Auto is free to move it again.
 #[track_caller]
 fn pressed_in_a_call_and_after_an_answer(by: By) {
     const HIM: Other = Other::new("W9XYZ", "EN37", 1200.0);
@@ -493,9 +498,9 @@ fn pressed_in_a_call_and_after_an_answer(by: By) {
         }
         course.sends(call);
         match by {
-            By::Hand => went_out_at(&course, HIM.hz, "by hand it stays at the next station"),
+            By::Hand => went_out_at(&course, HIM.hz, "by hand it stays at the next OtherStation"),
             By::Auto => {
-                let why = "at the next station Auto moves again";
+                let why = "at the next OtherStation Auto moves again";
                 tx_hz = went_out_moved(&course, tx_hz, NEXT.hz, why);
             }
         }
@@ -526,14 +531,15 @@ fn by_hand_tx_equals_rx_holds_to_the_end_of_the_qso_and_at_the_next_station() {
 }
 
 /// The same with Auto, which else moves off the frequency the operator chose, or never moves again
-/// and covers the next station with our own signal.
+/// and covers the next OtherStation with our own signal.
 // Proves: TC-010-056
 #[test]
 fn with_auto_tx_equals_rx_holds_to_the_end_of_the_qso_and_auto_moves_again_at_the_next_station() {
     pressed_in_a_call_and_after_an_answer(By::Auto);
 }
 
-/// Else Auto calls CQ on another station's signal, only because a QSO before it was worked there.
+/// Else Auto calls CQ on another OtherStation's signal, only because a QSO before it was worked
+/// there.
 // Proves: TC-010-056
 #[test]
 fn autos_cq_after_a_qso_with_tx_equals_rx_leaves_the_taken_place_before_it_goes_out() {
@@ -578,17 +584,18 @@ fn autos_cq_after_a_qso_with_tx_equals_rx_leaves_the_taken_place_before_it_goes_
     course.ends();
 }
 
-/// The station answers elsewhere than he called CQ, and moves again with a repeat: the Rx offset goes
-/// with his messages to the shack and with no other, and the Tx offset moves by Tx=Rx alone.
+/// The OtherStation answers elsewhere than he called CQ, and moves again with a repeat: the Rx
+/// offset goes with his messages to the shack and with no other, and the Tx offset moves by Tx=Rx
+/// alone.
 #[track_caller]
 fn answered_on_other_frequencies(by: By, mode: OperatingMode) {
     const HIM: Other = Other::new("W9XYZ", "EN37", 1601.0);
     const ANSWERS: Other = Other { hz: 1121.0, ..HIM };
     const REPEATS: Other = Other { hz: 1740.0, ..HIM };
     const TO_ANOTHER: Other = Other { hz: 1400.0, ..HIM };
-    /// His 73 to us needs no answer, so that Auto stays with the station.
+    /// His 73 to us needs no answer, so that Auto stays with the OtherStation.
     const SAYS_73_TO_US: Other = Other::new("JA1ABC", "PM95", 800.0);
-    const TX_STAYS: &str = "the Tx offset does not follow the station";
+    const TX_STAYS: &str = "the Tx offset does not follow the OtherStation";
 
     let folder = TestFolder::new();
     let mut course = started(&folder, mode);
@@ -634,8 +641,8 @@ fn answered_on_other_frequencies(by: By, mode: OperatingMode) {
     course.ends();
 }
 
-/// Else the Rx sign stands away from the station, and Tx=Rx sends there or on another station's
-/// signal.
+/// Else the Rx sign stands away from the OtherStation, and Tx=Rx sends there or on another
+/// OtherStation's signal.
 // Proves: TC-010-056
 #[test]
 fn by_hand_in_ft8_the_rx_offset_goes_with_the_stations_messages_to_us_and_the_tx_offset_stays() {
@@ -649,8 +656,8 @@ fn with_auto_in_ft4_the_rx_offset_goes_with_the_stations_messages_to_us_and_the_
     answered_on_other_frequencies(By::Auto, OperatingMode::Ft4);
 }
 
-/// The CQ stays where the operator put it with Tx=Rx. The station that answers it is called there by
-/// hand, and clear of his signal with Auto.
+/// The CQ stays where the operator put it with Tx=Rx. The OtherStation that answers it is called
+/// there by hand, and clear of his signal with Auto.
 #[track_caller]
 fn pressed_during_a_cq(by: By) {
     const RX_HZ: f64 = 900.0;
@@ -722,7 +729,7 @@ fn a_cq_by_hand_stays_where_tx_equals_rx_put_it_and_so_does_the_answer_to_the_ca
     pressed_during_a_cq(By::Hand);
 }
 
-/// The same for Auto's CQ, which else moves off another station's signal.
+/// The same for Auto's CQ, which else moves off another OtherStation's signal.
 // Proves: TC-010-056
 #[test]
 fn a_cq_of_auto_stays_where_tx_equals_rx_put_it_until_a_station_is_started() {
@@ -760,7 +767,7 @@ fn a_tx_offset_set_after_tx_equals_rx_holds_by_hand_and_auto_switched_on_then_ch
     course.sets_auto(true);
     course.hears_all(&[cq, ON_IT.cq("EU ")]);
     course.sends(CALL);
-    let why = "Auto chooses again, off the other station's signal";
+    let why = "Auto chooses again, off the OtherStation's signal";
     went_out_moved(&course, SET_LATER_HZ, HIM.hz, why);
     course.sets_auto(false);
     course.halts_qso();

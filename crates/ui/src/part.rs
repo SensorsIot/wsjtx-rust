@@ -41,7 +41,7 @@ pub struct StationUISeams {
 /// An item of a StationUI as it crosses the links.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SourcedItem {
-    /// Which of the sources of the station's receive the item's message numbers count in, 1 the
+    /// Which of the sources of the OwnStation's receive the item's message numbers count in, 1 the
     /// first since the shack's start; given with each DecodedMessage, RankedMessage and
     /// RankedList, absent for every other item.
     pub source: Option<u64>,
@@ -121,7 +121,7 @@ pub struct StationUI {
 }
 
 impl StationUI {
-    /// WsjtRustUI::StationUI at the station's start: no value is given yet.
+    /// WsjtRustUI::StationUI at the OwnStation's start: no value is given yet.
     pub fn new(seams: StationUISeams) -> Self {
         Self {
             seams,
@@ -147,7 +147,7 @@ impl StationUI {
         }
     }
 
-    /// RxFrequency::band has changed, at RxFrequency::currentTimeMs. Where the station comes to
+    /// RxFrequency::band has changed, at RxFrequency::currentTimeMs. Where the OwnStation comes to
     /// another band than the last one it had, Rx Frequency is emptied and takes no message of a
     /// period that began before ('CL-057-04'); a band that is absent for a time is no change.
     ///
@@ -198,10 +198,10 @@ impl StationUI {
     /// 2. the latest rows of Rx Frequency since the last change of band, decoded messages and own
     ///    transmissions, at most rx_frequency_rows::AT_OPENING, oldest first, each decoded message
     ///    with its RankedMessages, also those of a hidden period;
-    /// 3. the period Band Activity shows ('CL-057-03'), one the station has transmitted in since and
-    ///    the one whose RankedList has not come yet, of each its RankedMessages as ranking last gave
-    ///    them by themselves and after them its RankedList, which has the rows of the last one with
-    ///    any where the latest came without, below the callers of the latest.
+    /// 3. the period Band Activity shows ('CL-057-03'), one the OwnStation has transmitted in since
+    ///    and the one whose RankedList has not come yet, of each its RankedMessages as ranking last
+    ///    gave them by themselves and after them its RankedList, which has the rows of the last one
+    ///    with any where the latest came without, below the callers of the latest.
     ///
     /// Each item stands there once: a RankedMessage that has come with its row does not come again
     /// with its period. Two RankedMessages are the same where `source`, `message_number` and

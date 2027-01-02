@@ -1,11 +1,11 @@
 //! WsjtRustQSO::QSO.
 //!
-//! The QSO runs on its station's thread, beside Receive, BandPicture, Ranking, Auto and the
+//! The QSO runs on its OwnStation's thread, beside Receive, BandPicture, Ranking, Auto and the
 //! ManualSelector. It is made on that thread and never leaves it, so none of its CodeSeams need be
 //! `Send`.
 //!
-//! - StationSeam, SelectorSeam, ReceiveSeam and ControlsSeam stay on the station's thread.
-//! - TransmitSeam hands its items to the station's Transmit on the radio thread, in the order in
+//! - StationSeam, SelectorSeam, ReceiveSeam and ControlsSeam stay on the OwnStation's thread.
+//! - TransmitSeam hands its items to the OwnStation's Transmit on the radio thread, in the order in
 //!   which the QSO gives them, and ShackLogSeam its ContestSerialSent and its CompletedQSO to the
 //!   log thread, in that order too. These items are `Send`, and so is what comes back. Their
 //!   fillers put an item in the other thread's queue and do not wait.

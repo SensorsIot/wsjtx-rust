@@ -20,7 +20,7 @@ fn offset(frequency_hz: f64) -> SetTxOffset {
     SetTxOffset { frequency_hz }
 }
 
-// A saved frequency and a waiting CQ must never put a fresh station on the air by themselves.
+// A saved frequency and a waiting CQ must never put a fresh OwnStation on the air by themselves.
 // Proves: TC-111-024
 #[test]
 fn a_message_needs_permission_and_approval() {
@@ -129,8 +129,8 @@ fn handoff_fixes_the_message_and_an_end_waiting_before_timeout_counts_once() {
     assert!(!b.transmit.on_air());
 }
 
-// While the station listens for what can end its QSO (the Fox's RR73, or the answer to its last call),
-// no other station of the shack may transmit over it, and its own transmitter must stay off until it
+// While the OwnStation listens for what can end its QSO (the Fox's RR73, or the answer to its last
+// call), no other OwnStation may transmit over it, and its own transmitter must stay off until it
 // is known what to send.
 // Proves: TC-111-024
 #[test]
@@ -213,7 +213,7 @@ fn split_uses_the_requested_offset_and_the_next_call_uses_the_new_one() {
     assert_eq!(b.take_course(), [request(OPERATORS_HZ)]);
 }
 
-// A saved offset above the range must still get the station on the air, where others hear it.
+// A saved offset above the range must still get the OwnStation on the air, where others hear it.
 // Proves: TC-111-024
 #[test]
 fn a_saved_offset_above_the_range_starts_and_transmits_at_its_upper_end() {
@@ -298,7 +298,8 @@ fn an_unencodable_edit_precedes_a_bad_shift() {
     );
 }
 
-// Loss of synchronization after approval must still stop the call before audio leaves the station.
+// Loss of synchronization after approval must still stop the call before audio leaves the
+// OwnStation.
 // Proves: TC-111-024
 #[test]
 fn the_last_time_check_precedes_packing_and_frequency_checks() {
@@ -435,7 +436,7 @@ fn late_approval_and_clock_changes_cannot_extend_either_release_deadline() {
 }
 
 // A halt during playback must cut the message at once and count as a halt, also when the end of its
-// audio is told afterwards; the station must be able to transmit again in its next own period.
+// audio is told afterwards; the OwnStation must be able to transmit again in its next own period.
 // Proves: TC-111-024
 #[test]
 fn a_halt_during_playback_cuts_the_message_and_the_late_end_of_its_audio_changes_nothing() {

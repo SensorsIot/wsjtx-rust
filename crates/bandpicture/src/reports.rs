@@ -20,7 +20,7 @@ use crate::operating_system::begin_to_resolve;
 use crate::seams::{MonotonicMs, NameResolutionSeam, ShackTimeReading};
 
 /// The receiver a send moment names; none while there is no send moment, because the shack has
-/// no callsign or the station is not active.
+/// no callsign or the OwnStation is not active.
 pub(crate) type ReceiverNow<'a> = &'a dyn Fn() -> Option<Receiver>;
 
 pub(crate) struct ReceptionReports {
@@ -256,7 +256,8 @@ impl ReceptionReports {
     }
 }
 
-/// The callsign and the grid locator a decoded message reports; none when it reports no station.
+/// The callsign and the grid locator a decoded message reports; none when it reports no
+/// OtherStation.
 fn sender_of(message: &DecodedMessage) -> Option<(&str, Option<&str>)> {
     let Some(PayloadFields::Standard(fields)) = &message.fields else {
         return None;

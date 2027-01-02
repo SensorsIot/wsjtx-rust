@@ -3,8 +3,8 @@
 //! docs/sysml/shack/Shack.sysml connects them.
 //!
 //! TestFakes stand at the PC clock, the PC's random source, the Fox verifier, and at the parts
-//! that stand above the QSO: the station and its selector. Transmit is a recorder too: this crate
-//! does not depend on it. The tests can supply a free slot status without
+//! that stand above the QSO: the OwnStation and its selector. Transmit is a recorder too: this
+//! crate does not depend on it. The tests can supply a free slot status without
 //! audio. All write to one record, so the order of all calls is visible.
 //! As the band picture does, the Bench gives the QSO each
 //! period's PeriodDecoded after that period's decoded messages, also of a period without one.
@@ -53,7 +53,7 @@ pub const T0: i64 = 1_755_000_000_000;
 pub const OWN: &str = "HB9BLA";
 pub const OWN_GRID: &str = "JN47PN";
 pub const HIS: &str = "K1ABC";
-/// A third station.
+/// A third OtherStation.
 pub const OTHER: &str = "W9XYZ";
 /// The Tx offset before any move.
 pub const TX_HZ: f64 = 1700.0;
@@ -78,7 +78,7 @@ pub fn message_call(text: &str, to: Option<&str>) -> Call {
     Call::Message(Some(text.into()), false, to.map(String::from))
 }
 
-/// What the station, the radio and transmit give the QSO.
+/// What the OwnStation, the radio and transmit give the QSO.
 #[derive(Debug, Clone)]
 pub struct Values {
     pub mode: OperatingMode,
@@ -103,7 +103,7 @@ pub struct Values {
     pub tx_offset_hz: f64,
     pub dial_hz: f64,
     pub free_slots: Option<rx::FreeSlotStatus>,
-    /// heardBy, the stations that hear the shack; none while no PSK spots are in use.
+    /// heardBy, the OtherStations that hear the shack; none while no PSK spots are in use.
     pub heard_by: Option<Vec<String>>,
 }
 
@@ -432,8 +432,8 @@ impl Bench {
     /// The same. `running`: the settings of an earlier Bench, for a test that alters none; they
     /// stay as they are, and `settings` of the Start has no effect.
     pub fn on(running: Option<Rc<RealSettings>>, change: impl FnOnce(&mut Start)) -> Bench {
-        // Default, but with the calls going on while the station called works another one: a test of
-        // that setting switches it on.
+        // Default, but with the calls going on while the OtherStation called works another one: a
+        // test of that setting switches it on.
         let mut strategy = builtin_operating_strategies().remove(0);
         strategy.auto_keys.leave_when_working_another = false;
         let mut start = Start {
@@ -492,7 +492,7 @@ impl Bench {
         };
         let qso = QSO::new(QSOSeams {
             settings: Box::new(around.clone()),
-            station: Box::new(around.clone()),
+            own_station: Box::new(around.clone()),
             selector: Box::new(around.clone()),
             transmit: Box::new(around.clone()),
             receive: Box::new(around.clone()),
@@ -627,7 +627,7 @@ impl Bench {
         answer
     }
 
-    /// A station's QSO of the shack has sent this ContestSerial.
+    /// An OwnStation's QSO of the shack has sent this ContestSerial.
     pub fn serial_sent(&self, serial: i64) {
         let mut log = self.log.borrow_mut();
         log.contest_serial_sent(ContestSerialSent { serial });
@@ -642,13 +642,13 @@ impl Bench {
         self.tell(|q| q.halt_qso(HaltQSO));
     }
 
-    /// An emergency halt: the station has its cause before it halts the QSO ('CL-008-20').
+    /// An emergency halt: the OwnStation has its cause before it halts the QSO ('CL-008-20').
     pub fn emergency_halt(&mut self) {
         self.values.borrow_mut().emergency_halted = true;
         self.halt();
     }
 
-    /// A CallStation with this message, which the station decoded in the next even period.
+    /// A CallStation with this message, which the OwnStation decoded in the next even period.
     pub fn call(&mut self, message: DecodedMessage) {
         let period = self.next_period(Even);
         self.call_of(message, period);
@@ -695,7 +695,7 @@ impl Bench {
             .collect()
     }
 
-    /// The station decodes this message in the next period of the parity opposite its own.
+    /// The OwnStation decodes this message in the next period of the parity opposite its own.
     pub fn hear(&mut self, message: DecodedMessage) {
         let parity = match self.values.borrow().own_parity {
             Even => Odd,
@@ -705,13 +705,13 @@ impl Bench {
         self.hear_of(message, period);
     }
 
-    /// The station decodes this message in the period that starts at `period`, its only one; that
-    /// period's PeriodDecoded follows.
+    /// The OwnStation decodes this message in the period that starts at `period`, its only one;
+    /// that period's PeriodDecoded follows.
     pub fn hear_of(&mut self, message: DecodedMessage, period: i64) {
         self.hear_all(period, vec![message]);
     }
 
-    /// The station decodes these messages, in this order, in the period that starts at `period`;
+    /// The OwnStation decodes these messages, in this order, in the period that starts at `period`;
     /// at its end, then its PeriodDecoded.
     pub fn hear_all(&mut self, period: i64, messages: Vec<DecodedMessage>) {
         self.to((period + self.period_ms()).max(self.now()));
@@ -916,7 +916,7 @@ impl Bench {
         self.qso.hound_limit_reached()
     }
 
-    /// Nothing is active, nothing is to be sent, and no other station is kept.
+    /// Nothing is active, nothing is to be sent, and no OtherStation is kept.
     #[track_caller]
     pub fn assert_not_started(&self) {
         assert_eq!(self.text(), None);

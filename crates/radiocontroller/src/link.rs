@@ -446,8 +446,8 @@ impl Link {
     async fn send_key(&self, until: Until) -> Result<(), Fail> {
         if self.on_cat() {
             // WSJT-X's HamlibTransceiver::do_ptt follows the selected audio source.
-            // Here the station feeds the data input, so keying the microphone would send
-            // room sound instead of the station's signal.
+            // Here the OwnStation feeds the data input, so keying the microphone would send
+            // room sound instead of the OwnStation's signal.
             let data_input = self.with(|core| core.cat.ptt_mic_and_data);
             self.command(HamlibExchange::Key { data_input }, until)
                 .await

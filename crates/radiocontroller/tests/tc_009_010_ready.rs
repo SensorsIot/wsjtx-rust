@@ -1,4 +1,4 @@
-//! TC-009-010: whether the radio can transmit for a station, why it cannot, and how long each
+//! TC-009-010: whether the radio can transmit for an OwnStation, why it cannot, and how long each
 //! fault lasts ('CL-009-09').
 
 mod common;
@@ -10,14 +10,14 @@ use wsjt_rust_settings::StationLetter;
 use wsjt_rust_transmit::TransmitterRefusal::RadioNotReady as NotReady;
 use wsjt_rust_transmit::TransmitterUse::ForMessage;
 
-/// The station has made its own halt, and asks for a message.
+/// The OwnStation has made its own halt, and asks for a message.
 #[track_caller]
 fn refused(w: &mut World, letter: StationLetter) {
     w.release(letter, true);
     message_refused(w, letter);
 }
 
-/// A request for a message is refused, with no act of the station before it.
+/// A request for a message is refused, with no act of the OwnStation before it.
 #[track_caller]
 fn message_refused(w: &mut World, letter: StationLetter) {
     let mark = w.mark();

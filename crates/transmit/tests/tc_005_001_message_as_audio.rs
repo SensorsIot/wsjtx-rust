@@ -95,21 +95,21 @@ fn is_the_simulator_s_signal(mode: OperatingMode) {
     assert!(most <= waveform_match::MAX_DIFFERENCE, "{most}");
 }
 
-// An FT8 contact depends on the receiving station hearing the same signal as WSJT-X sends.
+// An FT8 contact depends on the receiving OtherStation hearing the same signal as WSJT-X sends.
 // Proves: TC-005-001
 #[test]
 fn an_ft8_message_sounds_as_ft8sim_makes_it() {
     is_the_simulator_s_signal(Ft8);
 }
 
-// An FT4 contact depends on the correct frame length, ramps and tones reaching the other station.
+// An FT4 contact depends on the correct frame length, ramps and tones reaching the OtherStation.
 // Proves: TC-005-001
 #[test]
 fn an_ft4_message_sounds_as_ft4sim_makes_it() {
     is_the_simulator_s_signal(Ft4);
 }
 
-// Portable calls and contest exchanges must keep their own tones so the other station decodes the
+// Portable calls and contest exchanges must keep their own tones so the OtherStation decodes the
 // right text.
 // Proves: TC-005-001
 #[test]
@@ -127,7 +127,7 @@ fn a_text_of_each_family_goes_out_with_the_tones_of_wsjtx() {
 }
 
 // A contest exchange must preserve a nonstandard callsign so the contact goes to the right
-// station.
+// OtherStation.
 // Proves: TC-005-001
 #[test]
 fn a_contest_message_of_a_nonstandard_callsign_goes_out_hashed() {
@@ -176,7 +176,7 @@ fn another_callsign_with_the_same_hash_leaves_a_standard_text_as_it_is() {
     assert_same_audio(&samples, &samples_of(Ft8, &tones, TONE_ZERO), "standard");
 }
 
-// A hash that names another station must not put the wrong callsign on the air.
+// A hash that names another OtherStation must not put the wrong callsign on the air.
 // Proves: TC-005-001
 #[test]
 fn a_hashed_callsign_whose_hash_another_one_holds_does_not_go_out_in_that_form() {

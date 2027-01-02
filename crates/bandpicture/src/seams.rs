@@ -1,4 +1,4 @@
-//! The CodeSeams of BandPicture: its ports, the attributes the station binds, its clocks, and
+//! The CodeSeams of BandPicture: its ports, the attributes the OwnStation binds, its clocks, and
 //! what it and its pskSpots connection need of the PC.
 //!
 //! The filler of a seam calls no operation of BandPicture while BandPicture calls it: an item
@@ -38,7 +38,7 @@ pub enum SettingsAttribute {
     ReceptionReportsSent,
 }
 
-/// The attributes of BandPicture the station binds (WsjtRustShack, the station's binds of
+/// The attributes of BandPicture the OwnStation binds (WsjtRustShack, the OwnStation's binds of
 /// bandPicture), but the one of ShackTimeSeam.
 pub trait StationSeam {
     fn slice_live(&self) -> bool;
@@ -97,7 +97,7 @@ pub struct ShackTimeReading {
     pub monotonic: MonotonicMs,
 }
 
-/// BandPicture::currentTimeMs, which the station binds to its receive's
+/// BandPicture::currentTimeMs, which the OwnStation binds to its receive's
 /// WsjtRustShackTime::ReceiveShackTimePort, and the passed time of the PC. Every time, age and wait
 /// of BandPicture and of its two connections is taken from these two.
 pub trait ShackTimeSeam {
@@ -162,7 +162,7 @@ pub struct FeedSpotsWanted {
     /// The shack's callsign, whose spots are those in which it is heard; absent when it is not
     /// asked for.
     pub heard: Option<String>,
-    /// The QSO's other station, whose spots are those he received; absent when he is not asked
+    /// The QSO's OtherStation, whose spots are those he received; absent when he is not asked
     /// for.
     pub received_by: Option<String>,
 }

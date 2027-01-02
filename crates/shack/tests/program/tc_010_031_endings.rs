@@ -1,6 +1,6 @@
-//! TC-010-031 'A QSO or a CQ ended, and whom the station still calls': its endings, on the assembled
-//! program with TestFakes at the OutsideThings and the test's clock. What holds in every one,
-//! `common::course` checks at each step.
+//! TC-010-031 'A QSO or a CQ ended, and whom the OwnStation still calls': its endings, on the
+//! assembled program with TestFakes at the OutsideThings and the test's clock. What holds in every
+//! one, `common::course` checks at each step.
 
 use wsjt_rust_auto::WaitReason;
 use wsjt_rust_qso::{LeaveCount, LeaveReason, Leaving};
@@ -46,7 +46,7 @@ fn left_with(course: &Course, leave_reason: LeaveReason) {
     );
 }
 
-/// Whether the station reports that it calls CQ.
+/// Whether the OwnStation reports that it calls CQ.
 #[track_caller]
 fn calls_cq(program: &TestProgram) -> bool {
     match program.station_value(A, StationValueName::CallsCq) {
@@ -55,14 +55,14 @@ fn calls_cq(program: &TestProgram) -> bool {
     }
 }
 
-/// The operator starts a CQ, and the station reports it at once.
+/// The operator starts a CQ, and the OwnStation reports it at once.
 #[track_caller]
 fn starts_cq(course: &mut Course) {
     course.starts_cq();
     course.run_until("the CQ reported", 5 * STEP_MS, calls_cq);
 }
 
-/// The CQ goes out, not for the last time: the station reports the CQ at every step of the
+/// The CQ goes out, not for the last time: the OwnStation reports the CQ at every step of the
 /// transmission and of the pause, until shortly before the next one.
 #[track_caller]
 fn sends_a_cq_and_calls_on(course: &mut Course) {
@@ -77,7 +77,7 @@ fn sends_a_cq_and_calls_on(course: &mut Course) {
 }
 
 // A CQ without an answer must stop at the chosen limit until the operator starts another, and he must
-// see until when his station calls.
+// see until when his OwnStation calls.
 // Proves: TC-010-031
 #[test]
 fn a_cq_without_an_answer_ends_after_cq_calls_until_the_operator_starts_the_next() {
@@ -136,8 +136,8 @@ fn with_auto_on_a_cq_comes_again_after_the_quiet_periods_and_who_answers_its_las
     course.ends();
 }
 
-/// The station that has answered the CQ is worked to the end, and no CQ is reported from the start of
-/// the report to him on.
+/// The OtherStation that has answered the CQ is worked to the end, and no CQ is reported from the
+/// start of the report to him on.
 #[track_caller]
 fn works_after_the_cq(course: &mut Course, other: &Other) {
     let call = other.callsign;
@@ -228,8 +228,8 @@ fn repeats_without_end(
     course.ends();
 }
 
-/// His report changes from period to period, which is no progress. Else a station that never hears
-/// our answer is called without end.
+/// His report changes from period to period, which is no progress. Else an OtherStation that never
+/// hears our answer is called without end.
 // Proves: TC-010-031
 #[test]
 fn a_station_that_repeats_without_end_is_left_by_calls() {
@@ -283,7 +283,7 @@ fn receive_that_turns_not_ready_ends_the_qso_and_nothing_is_sent_when_it_is_back
     course.ends();
 }
 
-// Auto must stay silent while the station cannot hear an answer.
+// Auto must stay silent while the OwnStation cannot hear an answer.
 // Proves: TC-010-031
 #[test]
 fn with_auto_on_nothing_is_sent_while_receive_is_not_ready() {
@@ -346,8 +346,8 @@ fn halt_qso_after_a_double_click_on_another_station_ends_both_until_the_next_dou
     course.ends();
 }
 
-/// Else Auto calls the station again that the operator has just halted, since it still repeats; or a
-/// station that goes on with the QSO after all stays without an answer.
+/// Else Auto calls the OtherStation again that the operator has just halted, since it still
+/// repeats; or an OtherStation that goes on with the QSO after all stays without an answer.
 // Proves: TC-010-031
 #[test]
 fn with_auto_on_a_halted_station_that_repeats_is_not_called_but_another_caller_and_him_at_his_next_step(
@@ -381,7 +381,7 @@ fn with_auto_on_a_halted_station_that_repeats_is_not_called_but_another_caller_a
     course.ends();
 }
 
-// Switching Auto off must not give an unanswered station a fresh allowance of calls.
+// Switching Auto off must not give an unanswered OtherStation a fresh allowance of calls.
 // Proves: TC-010-031
 #[test]
 fn a_station_not_heard_again_after_auto_went_off_is_given_up_the_call_before_the_switch_counted() {

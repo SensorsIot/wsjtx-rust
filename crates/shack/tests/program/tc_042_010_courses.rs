@@ -60,7 +60,7 @@ fn ignore_list(course: &Course) -> Vec<String> {
     }
 }
 
-/// The stations for which it rang since the start because they call the shack.
+/// The OtherStations for which it rang since the start because they call the shack.
 #[track_caller]
 fn rang_for(course: &Course) -> Vec<String> {
     let history = StationValueName::OperatorAlertHistory;
@@ -72,9 +72,9 @@ fn rang_for(course: &Course) -> Vec<String> {
     }
 }
 
-/// The operator leaves out a country, a callsign and a pattern in one place. Else Auto works a station
-/// he wants no QSO with, in a contest or after a change of the strategy, or his list is lost at the
-/// next start; or a country taken off stays lost without a reason he sees.
+/// The operator leaves out a country, a callsign and a pattern in one place. Else Auto works an
+/// OtherStation he wants no QSO with, in a contest or after a change of the strategy, or his list
+/// is lost at the next start; or a country taken off stays lost without a reason he sees.
 // Proves: TC-042-010
 #[test]
 fn a_country_a_callsign_and_a_pattern_stay_out_under_strategies_a_contest_and_a_restart_until_taken_off(

@@ -1,4 +1,4 @@
-//! WsjtRustUI: the ShackUI, the StationUI of each station, and the BrowserPage that shows them.
+//! WsjtRustUI: the ShackUI, the StationUI of each OwnStation, and the BrowserPage that shows them.
 //!
 //! A UI here is what its owners gave it and what it asks of them. How that looks is the page's, in
 //! `page/`; how it gets there is the links', in `wsjt-rust-shack`. The one list of what crosses

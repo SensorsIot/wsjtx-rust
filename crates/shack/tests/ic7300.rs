@@ -18,7 +18,7 @@
 //! `project-settings/tools/ic7300_radio.py`, inside which the suite runs, gives the port, its CI-V
 //! rate and the folder the run writes below, in the variables of `prepared`. The test finds the two
 //! AudioEndpoints by their name. Where a setting is missing, the CODEC or the radio, or where no
-//! station is decoded, it has nothing to judge: it fails with a message that begins with
+//! OtherStation is decoded, it has nothing to judge: it fails with a message that begins with
 //! `inconclusive:`, for a setting and for the CODEC before a port is opened, for the decodes once
 //! all else is judged.
 
@@ -316,7 +316,7 @@ impl Shown {
         })
     }
 
-    /// The last RankedList of station A for the period that starts at `period_start_ms`.
+    /// The last RankedList of OwnStation A for the period that starts at `period_start_ms`.
     fn ranked_list(&self, period_start_ms: i64) -> Option<Arc<UiChange>> {
         self.all().into_iter().rev().find(|change| {
             matches!(&**change, UiChange::StationItem(A, sourced)
@@ -397,7 +397,7 @@ fn receive_four_periods(
         ],
     );
     assert!(taken(&answer), "the radio named: {answer:?}");
-    until("the slice live and station A active", STEP_MAX, || {
+    until("the slice live and OwnStation A active", STEP_MAX, || {
         shown.last_station_value(StationValueName::SliceLive) == Some(StationValue::SliceLive(true))
     });
 
@@ -405,13 +405,13 @@ fn receive_four_periods(
     let ft8 = SetOperatingMode {
         operating_mode: OperatingMode::Ft8,
     };
-    let answer = act(uis, UiAct::Station(A, StationAct::SetOperatingMode(ft8)));
+    let answer = act(uis, UiAct::OwnStation(A, StationAct::SetOperatingMode(ft8)));
     assert!(taken(&answer), "FT8: {answer:?}");
     let choose = StationAct::ChooseBand(ChooseBand {
         band: Some("40m".into()),
         dial_frequency_hz: None,
     });
-    let answer = act(uis, UiAct::Station(A, choose));
+    let answer = act(uis, UiAct::OwnStation(A, choose));
     assert!(taken(&answer), "40 m: {answer:?}");
     until("40 m FT8 shown", STEP_MAX, || {
         shown.last_station_value(StationValueName::Band)

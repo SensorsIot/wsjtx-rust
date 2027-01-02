@@ -168,13 +168,13 @@ impl Output {
         matches!(self.state, State::Opening { .. })
     }
 
-    /// The station whose audio waits for the key.
+    /// The OwnStation whose audio waits for the key.
     fn waits_for_key(&self) -> Option<StationLetter> {
         let playing = self.playing.as_ref()?;
         matches!(playing.stage, Stage::WaitsForKey { .. }).then_some(playing.letter)
     }
 
-    /// A message of the station sounds: from its first frame until every frame was played.
+    /// A message of the OwnStation sounds: from its first frame until every frame was played.
     pub(crate) fn message_sounds(&self, letter: StationLetter) -> bool {
         self.playing.as_ref().is_some_and(|p| {
             p.letter == letter && p.stage == Stage::Sounds && matches!(p.audio, Audio::Message(_))
@@ -185,7 +185,7 @@ impl Output {
 impl Core {
     /// The output AudioEndpoint that is to be open.
     // Opening only when a message is due would reveal a missing device too late for
-    // the station to know whether it can ask for the transmitter.
+    // the OwnStation to know whether it can ask for the transmitter.
     fn output_wanted(&self) -> Option<String> {
         (self.in_service && !self.closing() && self.on_cat())
             .then(|| self.settings.output_audio_endpoint.clone())
@@ -396,7 +396,7 @@ impl Core {
         }
     }
 
-    /// Whether the station may play now on an output AudioEndpoint. On a FlexRadio nothing plays
+    /// Whether the OwnStation may play now on an output AudioEndpoint. On a FlexRadio nothing plays
     /// while 'CL-013-09' is NotStated.
     fn plays(&self, letter: StationLetter) -> Option<TransmitterUse> {
         let approval = self.transmitter.approval.as_ref()?;
@@ -444,7 +444,7 @@ impl Core {
         let now = self.seams.passed_time.read().0;
         let message = match &mut playing.audio {
             Audio::Message(message) => {
-                // The receiving station's period kept running while CAT confirmed PTT.
+                // The receiving OwnStation's period kept running while CAT confirmed PTT.
                 let waited = usize::try_from(frames_of(now - since_ms)).unwrap_or(usize::MAX);
                 let first = message.skip_samples.saturating_add(waited);
                 let left = message.samples.len().saturating_sub(first);

@@ -12,9 +12,9 @@
 //!
 //! Both links share the UI's checks. The letter in a body against the
 //! letter of its route and both values of a SetLogFields are wsjt_rust_ui::StationAct::read's
-//! (`invalidRequest`, with the field); the letter of a station that is not there, in a route and in
-//! a ClientMessage of the socket, is UisSeam::has_station's (`notFound`). Whether the
-//! RankedMessage of a StationChosen is still there, the station says
+//! (`invalidRequest`, with the field); the letter of an OwnStation that is not there, in a route
+//! and in a ClientMessage of the socket, is UisSeam::has_station's (`notFound`). Whether the
+//! RankedMessage of a StationChosen is still there, the OwnStation says
 //! (wsjt_rust_ui::ActAnswer::NotFound, `notFound`).
 //!
 //! The link runs on threads of its own. None of them ever waits for a part of the shack: a value
@@ -88,8 +88,8 @@ pub fn source_commit(given: Option<&str>) -> String {
 pub enum UiAct {
     /// In the ShackUI.
     Shack(ShackAct),
-    /// In the StationUI of the station.
-    Station(StationLetter, StationAct),
+    /// In the StationUI of the OwnStation.
+    OwnStation(StationLetter, StationAct),
 }
 
 /// The way back of an act's answer. It is called once, or dropped where the shack has ended.
@@ -100,24 +100,24 @@ pub type Answered = Box<dyn FnOnce(ActAnswer) + Send>;
 pub enum UiChange {
     /// A value of the ShackUI.
     ShackValue(ShackValue),
-    /// A value of the StationUI of the station.
+    /// A value of the StationUI of the OwnStation.
     StationValue(StationLetter, StationValue),
-    /// An item of the StationUI of the station.
+    /// An item of the StationUI of the OwnStation.
     StationItem(StationLetter, SourcedItem),
-    /// Whether the station is one of the shack's, from now on.
-    Station(StationLetter, bool),
+    /// Whether the OwnStation is one of the shack's, from now on.
+    OwnStation(StationLetter, bool),
 }
 
 /// The UIs of the shack, WsjtRustUI::UIPort of each, as both links use them, from any thread.
 pub trait UisSeam: Send + Sync {
-    /// Whether the station is one of the shack's.
-    fn has_station(&self, station: StationLetter) -> bool;
+    /// Whether the OwnStation is one of the shack's.
+    fn has_station(&self, own_station: StationLetter) -> bool;
     /// Gives the act to its UI and returns at once.
     fn act(&self, act: UiAct, answered: Answered);
     /// SettingsPort::radioList, as the settings last published it.
     fn radio_list(&self) -> Vec<RadioChoice>;
     /// What a BrowserPage is given at its socket's opening (wsjt_rust_ui::ShackUI::shown and
-    /// wsjt_rust_ui::StationUI::shown of each station), and from then on each change into
+    /// wsjt_rust_ui::StationUI::shown of each OwnStation), and from then on each change into
     /// `changes`, with none missing and none twice between the two. A closed receiver ends it.
     fn follow(&self, changes: Sender<Arc<UiChange>>) -> Vec<Arc<UiChange>>;
     /// Calls `take` once, while no UI is in the middle of giving changes that belong together: the

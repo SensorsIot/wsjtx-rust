@@ -56,7 +56,7 @@ use wsjt_rust_shacklog::{
 use wsjt_rust_shacktime::{CurrentTimeMs, ShackTimeCondition};
 use wsjt_rust_transmit::{FindLevel, SetTune, TransmissionRefusal, TransmitterRefusal};
 
-/// The rows of Rx Frequency given before it are gone, since the station has come to another band
+/// The rows of Rx Frequency given before it are gone, since the OwnStation has come to another band
 /// ('CL-057-04'). An item and no value, since a value reaches an open page later than the items: the
 /// page would take away rows of the new band.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -280,8 +280,8 @@ flows! {
 
 flows! {
     /// A value of a StationUI: an attribute a port of one of its parts takes from its owner, or
-    /// one the station binds. A value two parts read has one row, since it has one owner. The settings
-    /// have none here: they are the shack's, and every StationUI reads them there.
+    /// one the OwnStation binds. A value two parts read has one row, since it has one owner. The
+    /// settings have none here: they are the shack's, and every StationUI reads them there.
     /// `fox_verification_result` has every result of the period Band Activity shows, in the order
     /// they came ('CL-057-03'), and is empty where there is none.
     StationValue,

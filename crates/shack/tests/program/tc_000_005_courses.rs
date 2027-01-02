@@ -30,11 +30,11 @@ fn waits(program: &TestProgram) -> Vec<i64> {
     waits.collect()
 }
 
-/// The station receives again on its dial, at the radio and on the page.
+/// The OwnStation receives again on its dial, at the radio and on the page.
 #[track_caller]
 fn station_is_back(course: &Course) {
     let within = 10 * period_ms(OperatingMode::Ft4);
-    course.run_until("the station back on its dial", within, |p| {
+    course.run_until("the OwnStation back on its dial", within, |p| {
         p.slice_live(A)
             && p.receive_ready(A)
             && p.cat.get(|c| c.dial_hz) == DIAL_20M_FT4
@@ -122,7 +122,7 @@ fn the_audio_then_the_cat_link_lost_on_the_air_end_the_tone_and_only_the_second_
     let failed = course.program.cat.failures().len();
     assert!(failed > failed_before, "exchanges failed by the loss");
     link_log_has_what_failed(&course.program);
-    // The station receives, and the fault holds back the CQ still to send.
+    // The OwnStation receives, and the fault holds back the CQ still to send.
     course.hears("CQ N5KO EM12");
     course.run(own_period);
     let left = course.program.radio_not_ready();

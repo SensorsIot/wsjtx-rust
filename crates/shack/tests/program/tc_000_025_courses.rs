@@ -36,8 +36,8 @@ fn is_about_the_attenuator(happened: &Happened) -> bool {
     )
 }
 
-// The operator takes strong signals down with one press, also while Auto works a station. The press
-// must neither disturb the transmission on the air nor cost Auto its QSO.
+// The operator takes strong signals down with one press, also while Auto works an OtherStation. The
+// press must neither disturb the transmission on the air nor cost Auto its QSO.
 // Proves: TC-000-025
 #[test]
 fn the_attenuator_is_switched_by_hand_and_in_a_qso_of_auto_which_goes_on() {
@@ -79,7 +79,7 @@ fn the_attenuator_is_switched_by_hand_and_in_a_qso_of_auto_which_goes_on() {
         &record.all()[pressed..=first]
     );
 
-    // He switches it off again while the other station is heard.
+    // He switches it off again while the OtherStation is heard.
     presses(&course, false);
     is_switched_to(&course, 0);
     course.hears("K1ABC W9XYZ -10");

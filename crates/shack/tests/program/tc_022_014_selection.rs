@@ -1,6 +1,6 @@
-//! TC-022-014 'Kept settings of another version read and changed': what the station works by when the
-//! operating strategy it was left with is none of the delivered ones, on the assembled program with
-//! TestFakes at the OutsideThings and the test's clock.
+//! TC-022-014 'Kept settings of another version read and changed': what the OwnStation works by
+//! when the operating strategy it was left with is none of the delivered ones, on the assembled
+//! program with TestFakes at the OutsideThings and the test's clock.
 
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{
@@ -14,7 +14,7 @@ use crate::common::TestFolder;
 /// A name that earlier versions delivered and this one does not.
 const GONE: &str = "DXCC all";
 
-/// The strategy the station works by after a start on settings in which it was left with GONE.
+/// The strategy the OwnStation works by after a start on settings in which it was left with GONE.
 #[track_caller]
 fn strategy_after_a_start(kept: Option<OperatingStrategy>) -> OperatingStrategy {
     let folder = TestFolder::new();

@@ -34,7 +34,7 @@ const COURSES: u64 = 2000;
 const ON_THE_DISK: u64 = 10;
 
 const CALLSIGNS: [&str; 2] = [SHACK_CALL, "HB9BLA/P"];
-const STATIONS: [&str; 3] = ["A", "B", "C"];
+const OWN_STATIONS: [&str; 3] = ["A", "B", "C"];
 /// The QSOs that can be worked under each callsign.
 const QSOS: u32 = 18;
 
@@ -56,9 +56,9 @@ const ENDS: &str = "the uploads at the shack's end come to an end";
 
 // What must come up in the courses, or they test nothing.
 const STATION_LOGS: [&str; 3] = [
-    "a QSO of station A is logged",
-    "a QSO of station B is logged",
-    "a QSO of station C is logged",
+    "a QSO of OwnStation A is logged",
+    "a QSO of OwnStation B is logged",
+    "a QSO of OwnStation C is logged",
 ];
 const NOT_LOGGED: &str = "a QSO is named as not logged";
 const TWO_CALLSIGNS: &str = "a file with QSOs of two callsigns is taken";
@@ -161,7 +161,7 @@ enum Tqsl {
 #[derive(Clone, PartialEq)]
 enum Does {
     Complete {
-        station: usize,
+        own_station: usize,
         callsign: usize,
         qso: u32,
     },
@@ -249,7 +249,7 @@ fn invent(number: u64) -> Course {
                 };
                 used.push((callsign, qso));
                 Does::Complete {
-                    station: dice.below(3) as usize,
+                    own_station: dice.below(3) as usize,
                     callsign,
                     qso,
                 }
@@ -375,8 +375,8 @@ fn is_confirmed(r: &Record, by: usize) -> bool {
 /// to two minutes apart ('CL-010-18'), and those of a file are up to one minute off.
 const APART: i64 = 300;
 
-/// The QSO of this callsign and number. Its neighbours are with the same station on another band
-/// or in another mode.
+/// The QSO of this callsign and number. Its neighbours are with the same OtherStation on another
+/// band or in another mode.
 fn completed((callsign, n): Key) -> CompletedQSO {
     let start = T0 + i64::from(n) * APART * 1000;
     let (qso_date, time_on) = adif_date_time(start);
@@ -1050,8 +1050,9 @@ impl Play {
         for qso in kept {
             let (_, key) = self.answered(&qso, "logged")?;
             self.known.entry(key).or_default().logged = true;
-            let station = STATIONS.iter().position(|s| *s == qso.station_letter);
-            self.pc.count(STATION_LOGS[station.expect("a station")]);
+            let own_station = OWN_STATIONS.iter().position(|s| *s == qso.station_letter);
+            self.pc
+                .count(STATION_LOGS[own_station.expect("an OwnStation")]);
         }
         Ok(())
     }
@@ -1203,7 +1204,7 @@ impl Play {
         self.pc.ends.set(step.ends);
         match &step.does {
             Does::Complete {
-                station,
+                own_station,
                 callsign,
                 qso,
             } => {
@@ -1212,7 +1213,7 @@ impl Play {
                 let known = self.known.entry(key).or_default();
                 known.given.push((source, record_of_qso(key)));
                 self.waiting_qsos.push((source, key));
-                self.operation(|b| b.complete(STATIONS[*station], completed(key)))?;
+                self.operation(|b| b.complete(OWN_STATIONS[*own_station], completed(key)))?;
             }
             Does::Import(lines) => self.import(lines)?,
             Does::ShackEnds { tqsl, next } => {
@@ -1383,12 +1384,15 @@ impl Play {
 fn told(does: &Does) -> String {
     match does {
         Does::Complete {
-            station,
+            own_station,
             callsign,
             qso,
         } => {
-            let station = STATIONS[*station];
-            format!("station {station} completes {}", named((*callsign, *qso)))
+            let own_station = OWN_STATIONS[*own_station];
+            format!(
+                "OwnStation {own_station} completes {}",
+                named((*callsign, *qso))
+            )
         }
         Does::Import(lines) => {
             let mut text = String::from("a file of another log is imported, with");
@@ -1537,7 +1541,7 @@ fn report(rule: &str, number: u64, times: usize) -> String {
     )
 }
 
-/// The log is the one thing the operator cannot make again. Whatever he, his stations, another
+/// The log is the one thing the operator cannot make again. Whatever he, his OwnStations, another
 /// program, TQSL and the end of the program do, and in whatever order, no QSO in his log may be lost
 /// or changed or stand in the log of another callsign.
 // Proves: TC-011-034

@@ -38,7 +38,7 @@ pub struct TransmitSeams {
     pub journal: Box<dyn JournalSeam>,
 }
 
-/// WsjtRustTransmit::Transmit of one station.
+/// WsjtRustTransmit::Transmit of one OwnStation.
 pub struct Transmit {
     seams: TransmitSeams,
     operating_mode: OperatingMode,
@@ -158,7 +158,7 @@ impl Transmit {
     /// The longest time between two calls of `run`, in ms.
     pub const RUN_INTERVAL_MS: u64 = 10;
 
-    /// WsjtRustTransmit::Transmit at the shack's start. `tx_offset_hz` is the one the station's
+    /// WsjtRustTransmit::Transmit at the shack's start. `tx_offset_hz` is the one the OwnStation's
     /// StationRecord keeps, none at the first start; it is clamped to txOffsetRange. Until it is
     /// told another value, transmitAllowed, autoOn, qsoActive, sliceLive and approved are false,
     /// ownParity is odd, messageToSend is absent and the table of hashed callsigns is empty.
@@ -212,14 +212,14 @@ impl Transmit {
         self.drop_plan_of_other_periods();
     }
 
-    /// Transmit::transmitAllowed as the station gives it. Each false is a halt ('CL-009-16'), also
-    /// when it was false already: the caller gives one at every halt and leaves none out.
+    /// Transmit::transmitAllowed as the OwnStation gives it. Each false is a halt ('CL-009-16'),
+    /// also when it was false already: the caller gives one at every halt and leaves none out.
     pub fn transmit_allowed_changed(&mut self, transmit_allowed: bool) {
         self.transmit_allowed = transmit_allowed;
         if transmit_allowed {
             self.ask_for_tune();
         } else {
-            // Even an idle station may still be waiting for the radio to confirm release.
+            // Even an idle OwnStation may still be waiting for the radio to confirm release.
             let halted = self.transmitter_use();
             self.course = Course::Nothing;
             self.seams.transmitter_twin.halt_audio(HaltAudio);
@@ -249,7 +249,7 @@ impl Transmit {
         other_callsign: Option<String>,
     ) {
         let transmitter_need = match (&message_to_send, &other_callsign) {
-            // It still listens for his answer, over which no other station may transmit.
+            // It still listens for his answer, over which no other OwnStation may transmit.
             _ if end_pending => Some(TransmitterNeed::ForQso),
             (None, _) => None,
             (Some(_), None) => Some(TransmitterNeed::ForCq),
@@ -327,7 +327,7 @@ impl Transmit {
                 }
             }
             Course::Sending { .. } => {}
-            // The answer to a request given back meanwhile: nothing of this station may hold the
+            // The answer to a request given back meanwhile: nothing of this OwnStation may hold the
             // transmitter.
             Course::Nothing => self.release(false),
         }

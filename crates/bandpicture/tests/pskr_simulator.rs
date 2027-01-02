@@ -110,7 +110,7 @@ fn spot_of_the_simulator_says_heard_and_its_end_ends_the_session() {
         b.heard_by() == names(&[OTHER])
     });
     ask_simulator("spot seen");
-    let hearing = b.bp.other_station_hearing().expect("an other station");
+    let hearing = b.bp.other_station_hearing().expect("an OtherStation");
     assert_eq!(hearing.condition, HearingCondition::Heard);
     // The witness is a subscriber of its own: the spot may reach it after the product.
     let heard = Instant::now();

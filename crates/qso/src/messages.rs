@@ -19,8 +19,8 @@ const GRID_CHARACTERS: usize = 4;
 /// The highest serial of an RTTY Roundup message.
 const RTTY_HIGHEST_SERIAL: i64 = 7999;
 
-/// The shortest standard callsign, for a station that answers a CQ or for the shack, where the
-/// messages are made only to learn whether they can be.
+/// The shortest standard callsign, for an OtherStation that answers a CQ or for the shack, where
+/// the messages are made only to learn whether they can be.
 const STAND_IN_CALLSIGN: &str = "K1A";
 const STAND_IN_GRID_LOCATOR: &str = "AA00";
 const STAND_IN_LONG_GRID_LOCATOR: &str = "AA00AA";
@@ -50,13 +50,13 @@ pub struct Own {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Basis {
     pub activity: Activity,
-    /// The station's qsoExchange.
+    /// The OwnStation's qsoExchange.
     pub qso_exchange: Option<String>,
     /// The ContestSerial of the QSO.
     pub contest_serial: i64,
     /// The SignalReport the QSO sends.
     pub report_db: i32,
-    /// Tx3 begins with the thanks to the previous station.
+    /// Tx3 begins with the thanks to the previous OtherStation.
     pub with_thanks: bool,
 }
 
@@ -90,7 +90,7 @@ fn without_brackets(text: &str) -> String {
 
 /// Whether the first message of a start that would be Tx1 is Tx2.
 pub fn skips_tx1(activity: Activity) -> bool {
-    // WSJT-X also offers Fox and Q65 pileup. This station works the Hound side only
+    // WSJT-X also offers Fox and Q65 pileup. The OwnStation works the Hound side only
     // and has no Q65, so neither has a message sequence here.
     match activity {
         Activity::NaVhf
@@ -110,7 +110,7 @@ pub fn exchanges_grids(activity: Activity) -> bool {
     )
 }
 
-/// Whether the messages of a QSO under `activity` can carry the station's qsoExchange
+/// Whether the messages of a QSO under `activity` can carry the OwnStation's qsoExchange
 /// ('CL-010-12'). Under fieldDay and rtty it must be present and one the messages can send;
 /// under every other activity it plays no part. A ContestSerial it stands for (DX or #) is taken
 /// as one the messages can send.
@@ -132,8 +132,8 @@ pub fn qso_exchange_sendable(activity: Activity, qso_exchange: Option<&str>) -> 
     with_station(&own, STAND_IN_CALLSIGN, &basis).is_some()
 }
 
-/// Whether a start with the station of callsign `other` fails neither with stationNotCallable nor
-/// with callsignsNotSendable for its callsign, whatever the station itself lacks for a start
+/// Whether a start with the OtherStation of callsign `other` fails neither with stationNotCallable
+/// nor with callsignsNotSendable for its callsign, whatever the OwnStation itself lacks for a start
 /// ('CL-097-02'). Both callsigns are in capitals.
 pub fn callsign_callable(activity: Activity, own_callsign: &str, other: &str) -> bool {
     let mut own = Own {
@@ -158,7 +158,7 @@ pub fn callsign_callable(activity: Activity, own_callsign: &str, other: &str) ->
 }
 
 /// Whether the shack's callsign and grid locator, each long enough for a message, are also what the
-/// messages of `activity` need of them, whatever the other station.
+/// messages of `activity` need of them, whatever the OtherStation.
 pub fn own_usable(activity: Activity, own: &Own) -> bool {
     activity != Activity::EuVhf
         || (own.grid_locator.len() == EU_VHF_LOCATOR_CHARACTERS
@@ -184,7 +184,7 @@ pub fn why_not_made(basis: &Basis) -> StartRefusal {
     }
 }
 
-/// The station's qsoExchange as a message writes it: in capitals with one space.
+/// The OwnStation's qsoExchange as a message writes it: in capitals with one space.
 fn written_exchange(basis: &Basis) -> Option<String> {
     let words = basis.qso_exchange.as_deref()?.to_ascii_uppercase();
     let words: Vec<&str> = words.split_whitespace().collect();
@@ -234,8 +234,9 @@ pub fn cq(own: &Own, basis: &Basis) -> Option<Text> {
         // The Hound transmits no CQ.
         Activity::Hound => return None,
     };
-    // What a call could not send, the CQ does not offer ('CL-111-02'): the messages to a station
-    // that answers must be made, under euVHF also with its grid locator, callsign and serial.
+    // What a call could not send, the CQ does not offer ('CL-111-02'): the messages to an
+    // OtherStation that answers must be made, under euVHF also with its grid locator, callsign and
+    // serial.
     let answerable = match basis.activity {
         Activity::FieldDay | Activity::Rtty | Activity::EuVhf => {
             with_station(own, STAND_IN_CALLSIGN, basis).is_some()
@@ -254,7 +255,8 @@ pub fn cq(own: &Own, basis: &Basis) -> Option<Text> {
     text(Number::Tx6, to_send, None)
 }
 
-/// Tx1 to Tx5 with the station of callsign `other`, in capitals; None where they cannot be made.
+/// Tx1 to Tx5 with the OtherStation of callsign `other`, in capitals; None where they cannot be
+/// made.
 pub fn with_station(own: &Own, other: &str, basis: &Basis) -> Option<Vec<Text>> {
     let my = &own.callsign;
     let (my_standard, other_standard) = (is_standard(my), is_standard(other));

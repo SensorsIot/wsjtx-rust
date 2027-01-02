@@ -27,7 +27,7 @@ import {
 import { passedSince } from "./link.mjs";
 import { CRITERIA_OFFERED, ERROR_ENTRIES, EXPORT_FILES, filled, megahertz, utc, words } from "./words.mjs";
 
-/** The letters of the stations, in the order of their tabs. */
+/** The letters of the OwnStations, in the order of their tabs. */
 const LETTERS = Object.freeze(["A", "B", "C", "D", "E", "F"]);
 
 /** WsjtRustSettings::BuiltinOperatingStrategies, Default first. */
@@ -469,16 +469,16 @@ export function buildShackUI(place, act, now, orders) {
 
   // --- The tabs ---------------------------------------------------------------------------------
   /** Each letter's tab, panel and place. */
-  const stations = new Map();
+  const ownStations = new Map();
   let chosen = "A";
   /** Whether the operator or stationUIShown has chosen a tab; until then the kept one waits for its
-   * station ('CL-045-04'). */
+   * OwnStation ('CL-045-04'). */
   let isChosen = false;
   const windows = new Set();
 
   function stationOf(letter) {
-    let station = stations.get(letter);
-    if (station) return station;
+    let ownStation = ownStations.get(letter);
+    if (ownStation) return ownStation;
     const label = el("span", { class: "tab-label", text: letter });
     const tab = button(document, "", `Shows the StationUI of station ${letter}.`, { role: "tab", "data-control": "tab", "data-station": letter }, () =>
       chooseTab(letter, true),
@@ -501,16 +501,16 @@ export function buildShackUI(place, act, now, orders) {
     const note = el("p", { class: "note" });
     const stationPlace = el("div", { class: "station-place", "data-station": letter });
     const panel = el("section", { class: "panel", role: "tabpanel", "data-station": letter, hidden: true }, el("div", { class: "panel-head" }, note, openWindow), stationPlace);
-    station = { letter, tab: el("span", { class: "tab", "data-station": letter }, tab, detach), button: tab, label, detach, openWindow, note, stationPlace, panel };
-    stations.set(letter, station);
+    ownStation = { letter, tab: el("span", { class: "tab", "data-station": letter }, tab, detach), button: tab, label, detach, openWindow, note, stationPlace, panel };
+    ownStations.set(letter, ownStation);
     panels.append(panel);
-    return station;
+    return ownStation;
   }
 
   answerTo(ui, "label", ({ letter, text }) => {
-    const station = stationOf(letter);
-    setText(station.label, text);
-    station.labelText = text;
+    const ownStation = stationOf(letter);
+    setText(ownStation.label, text);
+    ownStation.labelText = text;
   });
 
   const placeOf = (letter) => (value("station_ui_places") ?? []).find((one) => one.station_letter === letter);
@@ -529,7 +529,7 @@ export function buildShackUI(place, act, now, orders) {
     if (isOther) ask(ui, "tab_chosen");
   }
 
-  /** Gives the places of the StationUIs with one member of that of a station changed. */
+  /** Gives the places of the StationUIs with one member of that of an OwnStation changed. */
   function savePlace(letter, member, given) {
     const name = "station_ui_places";
     return asking.change(name, {
@@ -567,7 +567,7 @@ export function buildShackUI(place, act, now, orders) {
     showProblems();
   });
 
-  /** Whether the place of a station in the panels shows its StationUI. */
+  /** Whether the place of an OwnStation in the panels shows its StationUI. */
   const isInPage = (letter) => isActive(letter) && !(isDetached(letter) && windows.has(letter));
 
   function showTabs() {
@@ -584,23 +584,23 @@ export function buildShackUI(place, act, now, orders) {
       letters.map((letter) => ({ key: letter, content: letter, build: () => stationOf(letter).tab })),
     );
     for (const letter of LETTERS) {
-      const station = stations.get(letter);
-      if (!station) continue;
+      const ownStation = ownStations.get(letter);
+      if (!ownStation) continue;
       const isShown = letter === chosen && letters.includes(letter);
-      station.panel.hidden = !isShown;
-      setMark(station.button, "aria-selected", isShown ? "true" : "false");
-      if (!station.labelText) setText(station.label, letter);
+      ownStation.panel.hidden = !isShown;
+      setMark(ownStation.button, "aria-selected", isShown ? "true" : "false");
+      if (!ownStation.labelText) setText(ownStation.label, letter);
       const active = isActive(letter);
       const detached = isDetached(letter);
       const open = windows.has(letter);
-      station.detach.hidden = detached || !active;
-      station.openWindow.hidden = !(active && detached && !open);
-      station.stationPlace.hidden = !isInPage(letter);
+      ownStation.detach.hidden = detached || !active;
+      ownStation.openWindow.hidden = !(active && detached && !open);
+      ownStation.stationPlace.hidden = !isInPage(letter);
       let note = "";
       if (!active) note = `Station ${letter} is not active.`;
       else if (detached && open) note = `Station ${letter} shows in its own window; its tab brings it to the front.`;
       else if (detached) note = `Station ${letter} has its own window, not open on this page.`;
-      setText(station.note, note);
+      setText(ownStation.note, note);
     }
     showProblems();
   }
@@ -2666,9 +2666,9 @@ export function buildShackUI(place, act, now, orders) {
       if (!stale && drawer?.isOpen()) drawer.connected();
     },
     stationPlace(letter) {
-      const station = stationOf(letter);
+      const ownStation = stationOf(letter);
       showTabs();
-      return station.stationPlace;
+      return ownStation.stationPlace;
     },
     sharedProblems,
     openSettings,

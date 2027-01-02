@@ -1,7 +1,7 @@
-//! A shack of one station, A, whose Receive works with the real BandPicture, Ranking, ShackTime
+//! A shack of one OwnStation, A, whose Receive works with the real BandPicture, Ranking, ShackTime
 //! and Settings, connected as docs/sysml/shack/Shack.sysml connects them (decodedMessages,
 //! rankingBandPicture, receiveShackTime, receiveSettings, bandPictureSettings, rankingSettings,
-//! settingsShackTime and the station's binds). TestFakes stand in for the parts that are not
+//! settingsShackTime and the OwnStation's binds). TestFakes stand in for the parts that are not
 //! built, the radio's slice, the PC clock, the files of the settings and PSK Reporter's collector.
 //!
 //! The entry point's part is done here: an item one part gives another is handed on after the call
@@ -61,8 +61,8 @@ pub enum Given {
 type Log = Rc<RefCell<Vec<Given>>>;
 type Queue<T> = Rc<RefCell<VecDeque<T>>>;
 
-/// The station's own values that no TestFake of `World` has.
-struct Station {
+/// The OwnStation's own values that no TestFake of `World` has.
+struct OwnStation {
     band: Option<String>,
     ready: Cell<bool>,
     decoding: Cell<bool>,
@@ -260,13 +260,13 @@ impl rx::BandPictureSeam for ToBandPicture {
 
 #[derive(Clone)]
 struct StationOfBandPicture {
-    station: Rc<RefCell<Station>>,
+    own_station: Rc<RefCell<OwnStation>>,
     world: Rc<RefCell<World>>,
 }
 
 impl bp::ReceiveSeam for StationOfBandPicture {
     fn receive_ready(&self) -> bool {
-        self.station.borrow().ready.get()
+        self.own_station.borrow().ready.get()
     }
 }
 
@@ -275,7 +275,7 @@ impl bp::StationSeam for StationOfBandPicture {
         true
     }
     fn band(&self) -> Option<String> {
-        self.station.borrow().band.clone()
+        self.own_station.borrow().band.clone()
     }
     fn operating_mode(&self) -> bp::OperatingMode {
         self.world.borrow().mode
@@ -302,10 +302,10 @@ impl bp::StationSeam for StationOfBandPicture {
         false
     }
     fn decoding(&self) -> bool {
-        self.station.borrow().decoding.get()
+        self.own_station.borrow().decoding.get()
     }
     fn rx_offset_hz(&self) -> f64 {
-        self.station.borrow().rx_offset_hz.get()
+        self.own_station.borrow().rx_offset_hz.get()
     }
     fn tx_offset_hz(&self) -> f64 {
         self.world.borrow().tx_offset_hz
@@ -472,9 +472,9 @@ impl rk::WorkedBeforeSeam for EmptyLog {
     }
 }
 
-/// The station selects the strategy the settings hold first.
+/// The OwnStation selects the strategy the settings hold first.
 struct StationOfRanking {
-    station: Rc<RefCell<Station>>,
+    own_station: Rc<RefCell<OwnStation>>,
     world: Rc<RefCell<World>>,
     settings: SettingsPort,
 }
@@ -485,7 +485,7 @@ impl rk::StationSeam for StationOfRanking {
         settings.values(|v| v.operating_strategies[0].clone()).to()
     }
     fn band(&self) -> Option<String> {
-        self.station.borrow().band.clone()
+        self.own_station.borrow().band.clone()
     }
     fn operating_mode(&self) -> rk::settings::OperatingMode {
         self.world.borrow().mode
@@ -499,7 +499,7 @@ impl rk::StationSeam for StationOfRanking {
     fn activity_in_force(&self) -> rk::qso::Activity {
         self.world.borrow().activity.to()
     }
-    /// No QSO stands here, so no station is left and none waits.
+    /// No QSO stands here, so no OtherStation is left and none waits.
     fn left(&self) -> Option<rk::qso::Leaving> {
         None
     }
@@ -518,7 +518,7 @@ impl rk::StationSeam for StationOfRanking {
 /// What receive works with: the real parts but ShackTime, which the clock reads.
 pub struct Parts {
     settings: Rc<RealSettings>,
-    station: Rc<RefCell<Station>>,
+    own_station: Rc<RefCell<OwnStation>>,
     pub band_picture: Rc<RefCell<bp::BandPicture>>,
     ranking: RefCell<rk::Ranking>,
     /// What receive gave the band picture and is not handed on.
@@ -538,7 +538,7 @@ impl Parts {
         ];
         let settings = RealSettings::start(clock.clone(), Path::new("D:/data"), values);
         let port = SettingsPort::new(settings.clone());
-        let station = Rc::new(RefCell::new(Station {
+        let own_station = Rc::new(RefCell::new(OwnStation {
             band: Some(BAND.into()),
             ready: Cell::new(false),
             decoding: Cell::new(false),
@@ -549,13 +549,13 @@ impl Parts {
             to_ranking: Queue::default(),
         };
         let of_band_picture = StationOfBandPicture {
-            station: station.clone(),
+            own_station: own_station.clone(),
             world: world.clone(),
         };
         let band_picture = bp::BandPicture::new(bp::BandPictureSeams {
             receive: Box::new(of_band_picture.clone()),
             settings: Box::new(port.clone()),
-            station: Box::new(of_band_picture),
+            own_station: Box::new(of_band_picture),
             shack_time: Box::new(BandPictureClock {
                 clock,
                 world: world.clone(),
@@ -574,8 +574,8 @@ impl Parts {
             settings: Box::new(port.clone()),
             band_picture: Box::new(BandPictureOfRanking(band_picture.clone())),
             worked_before: Box::<EmptyLog>::default(),
-            station: Box::new(StationOfRanking {
-                station: station.clone(),
+            own_station: Box::new(StationOfRanking {
+                own_station: own_station.clone(),
                 world: world.clone(),
                 settings: port,
             }),
@@ -585,7 +585,7 @@ impl Parts {
         });
         Parts {
             settings,
-            station,
+            own_station,
             band_picture,
             ranking: RefCell::new(ranking),
             items: Queue::default(),
@@ -606,12 +606,12 @@ impl Parts {
     fn to_band_picture(&self, event: Event) {
         match event {
             Event::ReadyChanged(ready) => {
-                self.station.borrow().ready.set(ready);
+                self.own_station.borrow().ready.set(ready);
                 self.at_band_picture(bp::BandPicture::receive_ready_changed);
                 self.ranking.borrow_mut().receive_ready_changed();
             }
             Event::InWork(in_work) => {
-                self.station.borrow().decoding.set(in_work);
+                self.own_station.borrow().decoding.set(in_work);
                 self.station_changed(bp::StationAttribute::Decoding);
             }
             Event::NewSource => self.at_band_picture(|b| b.new_source(bp::NewSource)),
@@ -641,9 +641,9 @@ impl Parts {
         self.at_band_picture(|b| b.station_changed(changed));
     }
 
-    /// The slice twin gives the station another band.
+    /// The slice twin gives the OwnStation another band.
     fn change_band(&self, band: &str) {
-        self.station.borrow_mut().band = Some(band.into());
+        self.own_station.borrow_mut().band = Some(band.into());
         self.station_changed(bp::StationAttribute::Band);
         let changed = rk::StationAttribute::Band;
         self.ranking.borrow_mut().station_changed(changed);
@@ -712,7 +712,7 @@ impl Shack {
                 made = Some(parts.clone());
                 Box::new(move |receive| {
                     let rx_offset_hz = receive.rx_offset_hz() as f64;
-                    parts.station.borrow().rx_offset_hz.set(rx_offset_hz);
+                    parts.own_station.borrow().rx_offset_hz.set(rx_offset_hz);
                     parts.hand_on();
                 })
             },

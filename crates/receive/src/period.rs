@@ -92,9 +92,9 @@ pub struct Period {
     pub cut_short: bool,
     /// The first and the next messageNumber of the decoded messages written of it.
     pub numbers: Option<(u32, u32)>,
-    /// A station was decoded in it.
+    /// An OtherStation was decoded in it.
     pub decoded_station: bool,
-    /// A station was heard in it.
+    /// An OtherStation was heard in it.
     pub heard_station: bool,
     /// Its decoding is done.
     pub done: bool,

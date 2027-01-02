@@ -1,9 +1,10 @@
 //! The frame of the runs of the assembled program on the IC-7300 simulator and the FT-8 Band
 //! Simulator, in the PC's own time. `OnSimulators` starts the program on the serial port or the
-//! address the simulator's tool gives (`simulator_port_given`) with the radio named and station A on
-//! 20 m, and closes the program with the port free and the simulator receiving; a loss of the band's
-//! sound on its way fails the test. `qso_on_the_simulators` puts one whole QSO between the start and
-//! the close, from StartCQ until it is kept. The output shows what station A receives and sends.
+//! address the simulator's tool gives (`simulator_port_given`) with the radio named and OwnStation
+//! A on 20 m, and closes the program with the port free and the simulator receiving; a loss of the
+//! band's sound on its way fails the test. `qso_on_the_simulators` puts one whole QSO between the
+//! start and the close, from StartCQ until it is kept. The output shows what OwnStation A receives
+//! and sends.
 
 use std::collections::HashSet;
 use std::ffi::c_void;
@@ -54,8 +55,8 @@ fn prepare(mode: OperatingMode) -> String {
         "inconclusive: prepare, under the reservation simulator, the IC-7300 simulator at 115200 \
          baud and CI-V address 94, and the serial port or the address that reaches it in \
          {SIMULATOR_PORT_VARIABLE}, as project-settings/tools/ic7300_simulator.py gives it; the \
-         FT-8 Band Simulator in {band_mode} with the callsign K1ABC and one station that answers a \
-         CQ, and the address of its sound in {ADDRESS_VARIABLE}, as \
+         FT-8 Band Simulator in {band_mode} with the callsign K1ABC and an OtherStation that \
+         answers a CQ, and the address of its sound in {ADDRESS_VARIABLE}, as \
          project-settings/tools/band_simulator.py gives it"
     )
 }
@@ -90,7 +91,7 @@ fn utc(ms: i64) -> String {
     format!("{:02}:{:02}:{:02}.{ms:03}", s / 3600, s / 60 % 60, s % 60)
 }
 
-/// The test's output of what station A receives and sends, as it comes.
+/// The test's output of what OwnStation A receives and sends, as it comes.
 #[derive(Default)]
 struct Printed {
     /// The source and the message number of each decoded message printed.
@@ -147,8 +148,8 @@ impl Printed {
     }
 
     /// No item alone has every decoded message: DecodedMessage only those for the Rx frequency,
-    /// RankedMessage only those that name another station, and RankedList all, but only once the
-    /// period's decoding is done. Each is printed where it comes first.
+    /// RankedMessage only those that name another OtherStation, and RankedList all, but only once
+    /// the period's decoding is done. Each is printed where it comes first.
     fn print_item(&mut self, sourced: &SourcedItem) {
         let source = sourced.source;
         match &sourced.item {
@@ -272,13 +273,13 @@ fn holds_within(what: &str, max: Duration, holds: impl FnMut() -> bool) {
 enum QsoEnd {
     /// The QSO with this callsign is kept.
     Kept(String),
-    /// The station was given up by the operating strategy ('CL-010-41'); nothing starts after it but
-    /// by the operator.
+    /// The OtherStation was given up by the operating strategy ('CL-010-41'); nothing starts after
+    /// it but by the operator.
     GivenUp(Leaving),
 }
 
-/// The end of the QSO that came of the operator's start at the mark, once the station shows it. `left`
-/// is absent from the start on, so one shown since then is of this QSO.
+/// The end of the QSO that came of the operator's start at the mark, once the OwnStation shows it.
+/// `left` is absent from the start on, so one shown since then is of this QSO.
 fn qso_end(shown: &Shown, started: usize) -> Option<QsoEnd> {
     let ends = shown.all_from(started, |c| match c {
         UiChange::StationItem(A, sourced) => match &sourced.item {
@@ -302,7 +303,7 @@ fn cq_ended(shown: &Shown, started: usize) -> bool {
     messages.contains(&true) && messages.last() == Some(&false)
 }
 
-/// Whether a station has called the shack since the mark.
+/// Whether an OtherStation has called the shack since the mark.
 fn call_heard(shown: &Shown, from: usize) -> bool {
     let to_us = format!("{CALLSIGN} ");
     let calls = shown.all_from(from, |c| match c {
@@ -508,7 +509,7 @@ fn simulator_transmits(port: &mut OwnEnd) -> bool {
     }
 }
 
-/// The program in service on the simulators, with the IC-7300 named and station A on 20 m. One
+/// The program in service on the simulators, with the IC-7300 named and OwnStation A on 20 m. One
 /// that is dropped without `close`, by a test that fails, is ended by the end of the PC's session,
 /// so that the next test finds the port free.
 struct OnSimulators {
@@ -589,7 +590,7 @@ impl OnSimulators {
             band: Some("20m".into()),
             dial_frequency_hz: None,
         });
-        assert!(taken(&run.act(UiAct::Station(A, choose))));
+        assert!(taken(&run.act(UiAct::OwnStation(A, choose))));
         run
     }
 
@@ -615,7 +616,7 @@ impl OnSimulators {
 
     #[track_caller]
     fn wait_active(&self) {
-        self.until("the link up and station A active", STEP_MAX, || {
+        self.until("the link up and OwnStation A active", STEP_MAX, || {
             self.slice_live()
         });
     }
@@ -639,7 +640,7 @@ impl OnSimulators {
             == Some(StationValue::SliceLive(true))
     }
 
-    /// A message of the band simulator decoded and ranked at station A since the mark.
+    /// A message of the band simulator decoded and ranked at OwnStation A since the mark.
     fn decoded_since(&self, mark: usize) -> bool {
         let decoded = |c: &UiChange| match c {
             UiChange::StationItem(A, sourced)
@@ -657,15 +658,15 @@ impl OnSimulators {
         self.ends.lock().expect("the exchanges").clone()
     }
 
-    /// One QSO, once Receive decodes the band: the CQ, the answer of the band simulator's station, and
-    /// the QSO logged. Its call.
+    /// One QSO, once Receive decodes the band: the CQ, the answer of the band simulator's
+    /// OtherStation, and the QSO logged. Its call.
     #[track_caller]
     fn qso(&self) -> String {
         self.until("a message of the band decoded", STEP_MAX, || {
             self.decoded_since(0)
         });
         let from = self.shown.mark();
-        let cq = self.act(UiAct::Station(A, StationAct::StartCq(StartCQ)));
+        let cq = self.act(UiAct::OwnStation(A, StationAct::StartCq(StartCQ)));
         assert!(taken(&cq), "StartCQ: {cq:?}");
         self.until("an answer to the CQ", QSO_MAX, || {
             call_heard(&self.shown, from) || cq_ended(&self.shown, from)
@@ -674,7 +675,7 @@ impl OnSimulators {
         let answered = comes_within(LAST_ANSWER_MAX, || call_heard(&self.shown, from));
         assert!(
             answered,
-            "no QSO logged: the CQ ended, and no station answered"
+            "no QSO logged: the CQ ended, and no OtherStation answered"
         );
 
         let mut end = None;
@@ -684,7 +685,9 @@ impl OnSimulators {
         });
         match end.expect("the end of the wait") {
             QsoEnd::Kept(call) => call,
-            QsoEnd::GivenUp(left) => panic!("no QSO logged: the station was given up: {left:?}"),
+            QsoEnd::GivenUp(left) => {
+                panic!("no QSO logged: the OtherStation was given up: {left:?}")
+            }
         }
     }
 
@@ -763,8 +766,8 @@ pub struct RunOnSimulators {
     pub call: String,
 }
 
-/// One run of the frame with a QSO. `set_mode` is the OperatingMode the operator sets at station A
-/// before the CQ; `None` leaves the one the settings start with.
+/// One run of the frame with a QSO. `set_mode` is the OperatingMode the operator sets at OwnStation
+/// A before the CQ; `None` leaves the one the settings start with.
 pub fn qso_on_the_simulators(set_mode: Option<OperatingMode>) -> RunOnSimulators {
     let run = OnSimulators::start(set_mode.unwrap_or(OperatingMode::Ft8));
     if let Some(operating_mode) = set_mode {
@@ -774,7 +777,7 @@ pub fn qso_on_the_simulators(set_mode: Option<OperatingMode>) -> RunOnSimulators
     run.close_after(call)
 }
 
-/// What the station was given, in order, as far as a QSO of it shows it.
+/// What the OwnStation was given, in order, as far as a QSO of it shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Told {
     /// Decoded in the period that starts then; a message is told once.
@@ -786,15 +789,15 @@ pub enum Told {
     Logged(String),
 }
 
-/// One run of the frame in FT4 with Auto on: the operator double-clicks a station that calls CQ, and
-/// our first R+report to him goes out as silence, so that he does not copy it.
+/// One run of the frame in FT4 with Auto on: the operator double-clicks an OtherStation that calls
+/// CQ, and our first R+report to him goes out as silence, so that he does not copy it.
 pub struct ChosenOnSimulators {
     pub run: RunOnSimulators,
     /// From the DoubleClick on him to the end.
     pub told: Vec<Told>,
 }
 
-/// What came of a DoubleClick on a station's CQ.
+/// What came of a DoubleClick on an OtherStation's CQ.
 enum Answer {
     /// He gave us his report.
     ToUs,
@@ -817,9 +820,9 @@ fn plain_cq(content: &str) -> Option<&str> {
 
 /// The run of `ChosenOnSimulators`. Auto by itself calls nobody in it: the operating strategy
 /// includes one DXCCEntity alone, which is not on the band. On the simulated band a caller of its own
-/// comes before us, so the operator leaves a station that answers another at once: by a DoubleClick
-/// on a CQ of the same list, or, where it has none, by Halt QSO, after which both the even and the odd
-/// periods are heard. A station left can be chosen again at a later CQ.
+/// comes before us, so the operator leaves an OtherStation that answers another at once: by a
+/// DoubleClick on a CQ of the same list, or, where it has none, by Halt QSO, after which both the
+/// even and the odd periods are heard. An OtherStation left can be chosen again at a later CQ.
 pub fn station_chosen_on_the_simulators() -> ChosenOnSimulators {
     let run = OnSimulators::start(OperatingMode::Ft4);
     run.sets_mode(OperatingMode::Ft4);
@@ -832,7 +835,7 @@ pub fn station_chosen_on_the_simulators() -> ChosenOnSimulators {
     let (call, from) = loop {
         assert!(
             began.elapsed() < QSO_MAX,
-            "inconclusive: none of the stations chosen answered: {tried:?}"
+            "inconclusive: none of the OtherStations chosen answered: {tried:?}"
         );
         let (call, from) = run.chooses_a_cq(&tried, lists_from);
         tried.push(call.clone());
@@ -876,11 +879,11 @@ pub fn station_chosen_on_the_simulators() -> ChosenOnSimulators {
 }
 
 impl OnSimulators {
-    /// The operator sets the OperatingMode, which the station shows.
+    /// The operator sets the OperatingMode, which the OwnStation shows.
     #[track_caller]
     fn sets_mode(&self, operating_mode: OperatingMode) {
         let set = StationAct::SetOperatingMode(SetOperatingMode { operating_mode });
-        let answer = self.act(UiAct::Station(A, set));
+        let answer = self.act(UiAct::OwnStation(A, set));
         assert!(taken(&answer), "the OperatingMode set: {answer:?}");
         self.until("the OperatingMode shown", STEP_MAX, || {
             self.shown
@@ -891,7 +894,7 @@ impl OnSimulators {
 
     #[track_caller]
     fn sets_auto(&self, on: bool) {
-        let answer = self.act(UiAct::Station(A, StationAct::SetAuto(SetAuto { on })));
+        let answer = self.act(UiAct::OwnStation(A, StationAct::SetAuto(SetAuto { on })));
         assert!(taken(&answer), "Auto: {answer:?}");
         self.until("Auto shown", STEP_MAX, || {
             self.shown.last_station_value(StationValueName::AutoOn)
@@ -899,8 +902,8 @@ impl OnSimulators {
         });
     }
 
-    /// The operator includes one DXCCEntity alone in the operating strategy, which no station of the
-    /// band has.
+    /// The operator includes one DXCCEntity alone in the operating strategy, which no OtherStation
+    /// of the band has.
     #[track_caller]
     fn auto_calls_nobody_by_itself(&self) {
         let selected = || match self
@@ -935,7 +938,7 @@ impl OnSimulators {
         };
         let answer = self.act(UiAct::Shack(ShackAct::UpdateEntry(Box::new(update))));
         assert!(taken(&answer), "the strategy changed: {answer:?}");
-        self.until("the strategy at the station", STEP_MAX, || {
+        self.until("the strategy at the OwnStation", STEP_MAX, || {
             selected().as_ref() == Some(&strategy)
         });
     }
@@ -964,8 +967,8 @@ impl OnSimulators {
         self.shown.last_station_value(StationValueName::OnAir) == Some(StationValue::OnAir(true))
     }
 
-    /// The CQ the operator chooses in the latest list with one since the mark: of the stations least
-    /// often `tried`, the strongest. The station's callsign and its message.
+    /// The CQ the operator chooses in the latest list with one since the mark: of the OtherStations
+    /// least often `tried`, the strongest. The OtherStation's callsign and its message.
     fn cq_to_choose(
         &self,
         tried: &[String],
@@ -997,8 +1000,8 @@ impl OnSimulators {
         Some((call, ranked_message))
     }
 
-    /// The operator double-clicks `cq_to_choose` as soon as there is one. The station's callsign, and
-    /// the place in what was shown before the DoubleClick.
+    /// The operator double-clicks `cq_to_choose` as soon as there is one. The OtherStation's
+    /// callsign, and the place in what was shown before the DoubleClick.
     #[track_caller]
     fn chooses_a_cq(&self, tried: &[String], lists_from: usize) -> (String, usize) {
         let mut found = None;
@@ -1009,12 +1012,12 @@ impl OnSimulators {
         });
         assert!(
             came,
-            "inconclusive: no station calls CQ on the simulated band"
+            "inconclusive: no OtherStation calls CQ on the simulated band"
         );
         let (call, ranked_message) = found.expect("came");
         let from = self.shown.mark();
         let chosen = StationAct::StationChosen(StationChosen { ranked_message });
-        let answer = self.act(UiAct::Station(A, chosen));
+        let answer = self.act(UiAct::OwnStation(A, chosen));
         assert!(taken(&answer), "the double-click on {call}: {answer:?}");
         (call, from)
     }
@@ -1022,21 +1025,21 @@ impl OnSimulators {
     /// The operator's Halt QSO, after which nothing is to send. Auto stays on.
     #[track_caller]
     fn halts_the_qso(&self) {
-        let answer = self.act(UiAct::Station(A, StationAct::HaltQso(HaltQSO)));
+        let answer = self.act(UiAct::OwnStation(A, StationAct::HaltQso(HaltQSO)));
         assert!(taken(&answer), "Halt QSO: {answer:?}");
         self.until("nothing to send after Halt QSO", STEP_MAX, || {
             self.message_to_send().is_none()
         });
     }
 
-    /// Whether the station chosen answers us with his report before he is to be left (`to_leave`) or
-    /// is given up. The sound is silent from the moment our R+report is to send.
+    /// Whether the OtherStation chosen answers us with his report before he is to be left
+    /// (`to_leave`) or is given up. The sound is silent from the moment our R+report is to send.
     #[track_caller]
     fn answers(&self, call: &str, from: usize) -> Answer {
         let ours = format!("{call} {CALLSIGN} ");
         let mut answer = None;
         self.until(
-            "an answer of the station chosen, or his end",
+            "an answer of the OtherStation chosen, or his end",
             QSO_MAX,
             || {
                 let to_send = self.message_to_send().unwrap_or_default();
@@ -1057,13 +1060,13 @@ impl OnSimulators {
         let called = |t: &Told| matches!(t, Told::Sent(_, m) if m.starts_with(&ours));
         assert!(
             self.told(from).iter().any(called),
-            "Auto calls the station chosen, {call}"
+            "Auto calls the OtherStation chosen, {call}"
         );
         answer.expect("the end of the wait")
     }
 
-    /// The place of the list at which the operator leaves the station chosen: the first after our
-    /// call in which he answers another, or the first after our second call. None once he has
+    /// The place of the list at which the operator leaves the OtherStation chosen: the first after
+    /// our call in which he answers another, or the first after our second call. None once he has
     /// answered us.
     fn to_leave(&self, call: &str, from: usize) -> Option<usize> {
         let ours = format!("{call} {CALLSIGN} ");

@@ -26,7 +26,7 @@ pub trait ShackSeam {
     /// ShackSettings::hamlibRigs, in Hamlib's order.
     fn hamlib_rigs(&self) -> Vec<HamlibRig>;
     fn radio_place(&self) -> Option<RadioPlace>;
-    /// ShackSettings::selectedStrategies: one of each station, also while a contest is
+    /// ShackSettings::selectedStrategies: one of each OwnStation, also while a contest is
     /// selected.
     fn selected_strategies(&self) -> Vec<OperatingStrategy>;
 }

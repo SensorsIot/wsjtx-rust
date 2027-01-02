@@ -19,10 +19,10 @@ const HEADER_BYTES: usize = 16;
 const TEMPLATES: u16 = 2;
 const OPTIONS_TEMPLATES: u16 = 3;
 
-/// A station reported as heard.
+/// An OtherStation reported as heard.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Heard {
-    /// The callsign of the station that reports it.
+    /// The callsign of the shack that reports it.
     pub receiver: String,
     pub callsign: String,
     pub grid: String,
@@ -52,7 +52,7 @@ impl Collector {
         self.socket.local_addr().expect("its address")
     }
 
-    /// Every station reported so far, in order.
+    /// Every OtherStation reported so far, in order.
     pub fn reported(&self) -> Vec<Heard> {
         let mut datagram = [0; 65_536];
         while let Ok(length) = self.socket.recv(&mut datagram) {
@@ -87,7 +87,7 @@ fn number(from: &mut &[u8], bytes: usize) -> u64 {
 }
 
 impl Reader {
-    /// The stations a datagram reports, in order.
+    /// The OtherStations a datagram reports, in order.
     fn read(&mut self, datagram: &[u8]) -> Vec<Heard> {
         let mut rest = datagram;
         let mut header = take(&mut rest, HEADER_BYTES);
@@ -159,7 +159,7 @@ fn text(values: &Values, element: u16) -> String {
     String::from_utf8(value.to_vec()).expect("UTF-8")
 }
 
-/// The station of a sender's record, reported by this receiver.
+/// The OtherStation of a sender's record, reported by this receiver.
 fn sender(receiver: String, values: &Values) -> Heard {
     let mut frequency = values[&(OF_ENTERPRISE | FREQUENCY)];
     let bytes = frequency.len();

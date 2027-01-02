@@ -1,5 +1,5 @@
-//! The journal: what the operator or an agent asked for, what the stations did, and why, and what
-//! broke a station's signal, one line for each event ('CL-005-25').
+//! The journal: what the operator or an agent asked for, what the OwnStations did, and why, and
+//! what broke an OwnStation's signal, one line for each event ('CL-005-25').
 //!
 //! Its file is written on a thread of its own, so nobody waits for it. A line that cannot be written
 //! is lost, and the next one is tried anew.
@@ -19,7 +19,7 @@ use wsjt_rust_shacktime::CurrentTimeMs;
 use wsjt_rust_transmit::{TransmitEndCause, TransmitEnded, TransmitStarted, TransmitterUse};
 use wsjt_rust_ui::{ActAnswer, AnswerItem, StationAct};
 
-use crate::station::{letter_name, ActDone, ActOutcome, StationHalt, StationHalted};
+use crate::own_station::{letter_name, ActDone, ActOutcome, StationHalt, StationHalted};
 
 /// Shack::journal::keptDays.
 const KEPT_DAYS: i64 = 7;
@@ -33,8 +33,8 @@ const DAY_MS: i64 = 86_400_000;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct JournalLine {
     pub at: CurrentTimeMs,
-    /// The station of the event; none for one of the whole shack.
-    pub station: Option<StationLetter>,
+    /// The OwnStation of the event; none for one of the whole shack.
+    pub own_station: Option<StationLetter>,
     pub text: String,
 }
 
@@ -157,11 +157,11 @@ impl Writer {
 }
 
 /// The line as it stands in the file: `<date> 14:03:05.120Z A <text>`, with `-` for the letter where
-/// it is of no station.
+/// it is of no OwnStation.
 fn written(line: &JournalLine) -> String {
-    let station = line.station.map_or("-", letter_name);
+    let own_station = line.own_station.map_or("-", letter_name);
     let text = line.text.replace(char::is_control, " ");
-    format!("{} {station} {text}\n", utc(line.at))
+    format!("{} {own_station} {text}\n", utc(line.at))
 }
 
 fn utc(CurrentTimeMs(ms): CurrentTimeMs) -> String {

@@ -1,4 +1,4 @@
-//! The thread of a station: its OwnStation, Receive, BandPicture, Ranking, QSO, Auto,
+//! The thread of an OwnStation: its OwnStation, Receive, BandPicture, Ranking, QSO, Auto,
 //! ManualSelector and StationUI.
 //!
 //! The parts call each other through `Ends`. What one gives another waits as a step until the call
@@ -45,8 +45,10 @@ use super::Filler;
 use crate::convert::Convert;
 use crate::journal::{self, JournalLine};
 use crate::operator_link::{Answered, UiChange};
+use crate::own_station::{
+    letter_name, ActDone, ActOutcome, OwnStation, StationSeams, StationValue,
+};
 use crate::shack::PassedTimeMs;
-use crate::station::{letter_name, ActDone, ActOutcome, OwnStation, StationSeams, StationValue};
 use crate::threads::{
     LogEvent, RadioEvent, ShackEvent, ShackThread, StationEvent, TransmitEvent, TransmitValues,
 };
@@ -54,13 +56,13 @@ use crate::threads::{
 /// How often the StationUI is given the values that no event tells of, in ms of the passed time.
 const SHOW_INTERVAL_MS: i64 = 100;
 
-/// What a station starts with.
+/// What an OwnStation starts with.
 pub(super) struct StationStart {
     pub letter: StationLetter,
     pub place: Arc<StationPlace>,
-    /// The emergency halts its Transmit was given before this station, which takes none of them.
+    /// The emergency halts its Transmit was given before this OwnStation, which takes none of them.
     pub halts: u64,
-    /// The thread of the station that had the letter before; the two never run together.
+    /// The thread of the OwnStation that had the letter before; the two never run together.
     pub before: Option<JoinHandle<()>>,
     pub decoder_pace: Arc<dyn DecoderPaceSeam>,
     pub psk_spots: Filler<dyn PskSpotsSeam>,
@@ -68,7 +70,7 @@ pub(super) struct StationStart {
     pub fox_verification: Filler<dyn FoxVerificationSeam>,
 }
 
-/// The thread of the station, until the station or the program ends.
+/// The thread of the OwnStation, until the OwnStation or the program ends.
 pub(super) fn run(shared: Arc<Shared>, events: &Receiver<StationEvent>, mut start: StationStart) {
     let _ends_all = EndsAllAtPanic(Arc::clone(&shared));
     if let Some(before) = start.before.take() {
@@ -77,37 +79,37 @@ pub(super) fn run(shared: Arc<Shared>, events: &Receiver<StationEvent>, mut star
     }
     let letter = start.letter;
     let place = Arc::clone(&start.place);
-    let mut station = StationThread::new(Arc::clone(&shared), start);
-    station.begin();
-    let thread = ShackThread::Station(letter);
+    let mut own_station = StationThread::new(Arc::clone(&shared), start);
+    own_station.begin();
+    let thread = ShackThread::OwnStation(letter);
     loop {
-        // Also the thread of a station that ends before its first round reaches the seam.
+        // Also the thread of an OwnStation that ends before its first round reaches the seam.
         shared.thread_pace.before_events(thread);
         if shared.ended() || place.ends() {
             break;
         }
         let waiting = take_waiting(&shared, thread, events, PAUSE);
-        for event in halts_first(station.drop_halted(waiting)) {
-            station.take(event);
-            station.publish();
+        for event in halts_first(own_station.drop_halted(waiting)) {
+            own_station.take(event);
+            own_station.publish();
         }
-        station.run();
-        station.publish();
-        station.show();
+        own_station.run();
+        own_station.publish();
+        own_station.show();
     }
     if !shared.ended() {
-        station.end();
+        own_station.end();
         for event in events.try_iter() {
             if let StationEvent::Act(act, answered) = event {
-                station.note_act(&act, journal::outcome_of(&ActAnswer::NotFound));
+                own_station.note_act(&act, journal::outcome_of(&ActAnswer::NotFound));
                 answered(ActAnswer::NotFound);
             }
         }
     }
-    station.take_apart();
+    own_station.take_apart();
 }
 
-/// Whether the act starts something an emergency halt behind it takes back, or a station in
+/// Whether the act starts something an emergency halt behind it takes back, or an OwnStation in
 /// shutdown does not begin.
 fn starts_something(act: &StationAct) -> bool {
     match act {
@@ -212,7 +214,7 @@ struct Context {
     decoding: Cell<bool>,
     /// As last published; `Context::transmit` reads it.
     transmit: Cell<TransmitValues>,
-    /// The emergency halts the station has taken.
+    /// The emergency halts the OwnStation has taken.
     halts: Cell<u64>,
     receive: RefCell<Option<Receive>>,
     qso: RefCell<Option<QSO>>,
@@ -270,7 +272,7 @@ impl Context {
         }
     }
 
-    /// The values of Transmit; those of before an emergency halt the station took are of no
+    /// The values of Transmit; those of before an emergency halt the OwnStation took are of no
     /// transmission and no Tune (TransmitValues::halts).
     fn transmit(&self) -> TransmitValues {
         let values = self.transmit.get();
@@ -360,7 +362,7 @@ struct StationThread {
     slice_twin_told: Option<wsjt_rust_radiocontroller::StationValues>,
     on_air_told: bool,
     hashed_callsigns_told: HashSet<HashedCallsign>,
-    /// Whether all the station hands over in shutdown has been sent.
+    /// Whether all the OwnStation hands over in shutdown has been sent.
     shutdown_sent: bool,
     values_told: Told<UiValue>,
     slice_values_told: Told<UiValue>,
@@ -416,7 +418,7 @@ impl StationThread {
         ctx.own.replace(Some(Own::of(&own)));
         ctx.qso.replace(Some(QSO::new(QSOSeams {
             settings: Ends::of(&ctx),
-            station: Ends::of(&ctx),
+            own_station: Ends::of(&ctx),
             selector: Ends::of(&ctx),
             transmit: Ends::of(&ctx),
             receive: Ends::of(&ctx),
@@ -432,7 +434,7 @@ impl StationThread {
                 slice_audio: Ends::of(&ctx),
                 shack_time: Ends::of(&ctx),
                 settings: Ends::of(&ctx),
-                station: Ends::of(&ctx),
+                own_station: Ends::of(&ctx),
                 qso: Ends::of(&ctx),
                 band_picture: Ends::of(&ctx),
                 waterfall: Ends::of(&ctx),
@@ -445,7 +447,7 @@ impl StationThread {
         let band_picture = BandPicture::new(BandPictureSeams {
             receive: Ends::of(&ctx),
             settings: Ends::of(&ctx),
-            station: Ends::of(&ctx),
+            own_station: Ends::of(&ctx),
             shack_time: Box::new(ctx.shared.clock.clone()),
             qso: Ends::of(&ctx),
             ranking: Ends::of(&ctx),
@@ -461,7 +463,7 @@ impl StationThread {
             settings: Ends::of(&ctx),
             band_picture: Ends::of(&ctx),
             worked_before: Ends::of(&ctx),
-            station: Ends::of(&ctx),
+            own_station: Ends::of(&ctx),
             auto: Ends::of(&ctx),
             band_activity: Ends::of(&ctx),
             rx_frequency: Ends::of(&ctx),
@@ -501,8 +503,8 @@ impl StationThread {
         }
     }
 
-    /// Gives the radio thread every value a Transmit has of its station, with the change of SlicePort
-    /// first, which makes the Transmit.
+    /// Gives the radio thread every value a Transmit has of its OwnStation, with the change of
+    /// SlicePort first, which makes the Transmit.
     fn begin(&mut self) {
         self.tell_slice_twin();
         let (operating_mode, auto_on, own_parity, transmit_allowed) = self.ctx.own(|own| {
@@ -648,7 +650,7 @@ impl StationThread {
         self.at_own(OwnStation::run);
     }
 
-    /// The station leaves the shack: it halts, and each act that waits is answered.
+    /// The OwnStation leaves the shack: it halts, and each act that waits is answered.
     fn end(&mut self) {
         self.at_own(OwnStation::shut_down_station);
         let ended = SliceAudioValues {
@@ -731,7 +733,7 @@ impl StationThread {
         given
     }
 
-    /// A change of the ignoreList, which the station then sends with its record.
+    /// A change of the ignoreList, which the OwnStation then sends with its record.
     fn change_ignore_list(
         &mut self,
         change: impl FnOnce(&mut Ranking) -> Result<(), RankingRefused>,
@@ -779,12 +781,12 @@ impl StationThread {
             self.tell_slice_twin();
         }
         if now.other_callsign != before.other_callsign {
-            self.ctx.step(|station| {
-                station.at_band_picture(|band_picture| {
+            self.ctx.step(|own_station| {
+                own_station.at_band_picture(|band_picture| {
                     band_picture
                         .station_changed(wsjt_rust_bandpicture::StationAttribute::OtherCallsign);
                 });
-                station.at_ranking(|ranking| {
+                own_station.at_ranking(|ranking| {
                     ranking.station_changed(wsjt_rust_ranking::StationAttribute::OtherCallsign);
                 });
             });
@@ -792,8 +794,8 @@ impl StationThread {
         let waiting_callers = Context::call(&self.ctx.qso, |qso| qso.waiting_callers());
         if waiting_callers != self.waiting_callers_told {
             self.waiting_callers_told = waiting_callers;
-            self.ctx.step(|station| {
-                station.at_ranking(|ranking| {
+            self.ctx.step(|own_station| {
+                own_station.at_ranking(|ranking| {
                     ranking.station_changed(wsjt_rust_ranking::StationAttribute::WaitingCallers);
                 });
             });
@@ -905,7 +907,7 @@ impl StationThread {
                     settings: Ends::of(&self.ctx),
                     receive: Ends::of(&self.ctx),
                     transmit: Ends::of(&self.ctx),
-                    station: Ends::of(&self.ctx),
+                    own_station: Ends::of(&self.ctx),
                     journal: Ends::of(&self.ctx),
                 }))
             });
@@ -1030,7 +1032,8 @@ impl StationThread {
     }
 
     fn settings_answer(&mut self, connection: SettingsConnection, answer: SettingsAnswer) {
-        // The station's own requests and ranking's are theirs alone, and neither reads an answer.
+        // The OwnStation's own requests and ranking's are theirs alone, and neither reads an
+        // answer.
         if connection != SettingsConnection::SettingsUI(self.ctx.letter) {
             return;
         }
@@ -1242,7 +1245,7 @@ impl StationThread {
     }
 
     /// Publishes what has changed, and then sends what the parts gave other threads, so that the
-    /// journal has its lines before those of what the others make of it. That the station is in
+    /// journal has its lines before those of what the others make of it. That the OwnStation is in
     /// shutdown is published last, when all it hands over has been sent.
     fn publish(&mut self) {
         self.ctx.give_journal();
@@ -1272,13 +1275,13 @@ impl StationThread {
             selected_strategy: self.own.selected_strategy().clone(),
             status,
         };
-        let before = self.place.station.read();
+        let before = self.place.own_station.read();
         let status_changed = match before.as_ref() {
             Some(before) if *before == values => return,
             Some(before) => before.status != values.status,
             None => true,
         };
-        self.place.station.publish(Some(values));
+        self.place.own_station.publish(Some(values));
         let shared = &self.ctx.shared;
         if status_changed {
             let _ = shared.to_log.send(LogEvent::StationStatusChanged);

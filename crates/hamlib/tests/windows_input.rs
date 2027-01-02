@@ -66,7 +66,7 @@ fn hears_nothing(w: &mut World) {
     assert!(!w.audio_ready(A));
 }
 
-// The named input must deliver the radio's audio so the station hears callers on its own
+// The named input must deliver the radio's audio so the OwnStation hears callers on its own
 // receiver.
 // Proves: TC-002-002
 #[test]
@@ -78,7 +78,7 @@ fn the_input_named_by_its_id_gives_the_sound_of_the_radio_as_time_passes() {
 }
 
 // Cancelling an opening must discard stale audio so a different receiver cannot feed the
-// station.
+// OwnStation.
 // Proves: TC-002-002
 #[test]
 #[ignore = "needs the real IC-7300; runs in the suite hamlib-ic7300"]

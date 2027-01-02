@@ -76,8 +76,9 @@ const CONTINENTS: [(&str, Continent); 7] = [
     ("oc", Continent::Oc),
     ("sa", Continent::Sa),
 ];
-/// The i-th operating strategy of the sets asked for stations not worked before in each of seven
-/// things: the first and the last ever, the two between on the band. Each thing leads the order.
+/// The i-th operating strategy of the sets asked for OtherStations not worked before in each of
+/// seven things: the first and the last ever, the two between on the band. Each thing leads the
+/// order.
 const ASKED_EVER: &[&str] = &[
     "not_worked_before_dxcc_entity",
     "not_worked_before_callsign",
@@ -99,7 +100,7 @@ const ASKED_ON_BAND: &[&str] = &[
 /// Then stand the lists of the sets, and the region where it is not "all".
 const FROM_LISTS: &[&str] = &["dxcc_entities", "states", "cq_directives"];
 /// What stays of the order of the sets of form 11 and 12, which has each criterion of that time, where
-/// stations were asked for ever and where on the band.
+/// OtherStations were asked for ever and where on the band.
 const LEFT_EVER: &[&str] = &[
     "most_wanted",
     "not_worked_before_grid_field",
@@ -304,8 +305,8 @@ fn highlights(classes: &[(&str, HighlightClass)], i: usize) -> (String, Vec<High
 #[derive(Clone, Copy, PartialEq, PartialOrd)]
 enum Lacks {
     Nothing,
-    /// The criteria that came in the place of settings that left stations out, and the region of a
-    /// contest.
+    /// The criteria that came in the place of settings that left OtherStations out, and the region
+    /// of a contest.
     Classes,
     IgnoreList,
     Criteria,
@@ -372,7 +373,7 @@ impl Lacks {
             }
         }
         if self >= Lacks::AnswerCallers {
-            // "After a CQ": no update may make the station answer unasked.
+            // "After a CQ": no update may make the OwnStation answer unasked.
             shack.answer_callers = AnswerCallers::AfterCq;
         }
         if self >= Lacks::Highlights {
@@ -718,7 +719,7 @@ const CABRILLO: [&str; 14] = [
 
 /// The strategy name of each StationRecord of the files; the settings hold no strategy of it.
 const SELECTED: &str = "Selected";
-/// The station record member in the current fixtures.
+/// The member of the StationRecord in the current fixtures.
 const STRATEGY_NAME: &str = "selected_strategy_name";
 /// The member that says when a waiting caller is answered with Auto off.
 const ANSWER_CALLERS: &str = "answer_callers";

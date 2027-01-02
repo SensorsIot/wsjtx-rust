@@ -89,7 +89,7 @@ impl SettingsSeam for Settings {
     }
 }
 
-/// StationReportsPort::stationStatus of each station.
+/// StationReportsPort::stationStatus of each OwnStation.
 #[derive(Clone, Default)]
 pub struct Reports(pub Rc<RefCell<Vec<bp::StationStatus>>>);
 
@@ -99,7 +99,7 @@ impl StationReportsSeam for Reports {
     }
 }
 
-/// A station's Status with values of its own.
+/// An OwnStation's Status with values of its own.
 pub fn status(letter: &str) -> bp::StationStatus {
     bp::StationStatus {
         station_letter: letter.into(),
@@ -234,7 +234,7 @@ impl UdpLink for Link {
     }
 }
 
-/// The Id of a station ('CL-040-01').
+/// The Id of an OwnStation ('CL-040-01').
 pub fn station_id(letter: &str) -> String {
     format!("{} - {letter}", protocol_values::INSTANCE_NAME)
 }
@@ -419,7 +419,7 @@ impl Bench {
         self.pc.settings.clone().expect("the real settings")
     }
 
-    /// The TestFakes, before the shack log starts: one station A, the shack time two hours after
+    /// The TestFakes, before the shack log starts: one OwnStation A, the shack time two hours after
     /// T0, no contest selected, and the run's directory the bench's folder.
     pub fn unstarted() -> Bench {
         Bench {
@@ -448,7 +448,7 @@ impl Bench {
         b
     }
 
-    /// The shack log started, with these QSOs of station A kept in this run; what went to the
+    /// The shack log started, with these QSOs of OwnStation A kept in this run; what went to the
     /// controls until then is forgotten.
     #[track_caller]
     pub fn keeping(qsos: &[CompletedQSO]) -> Bench {
@@ -581,12 +581,12 @@ impl Bench {
         }
     }
 
-    /// A station's QSO hands over a CompletedQSO.
+    /// An OwnStation's QSO hands over a CompletedQSO.
     pub fn complete(&mut self, letter: &str, qso: CompletedQSO) {
         self.log().completed_qso(letter.into(), qso);
     }
 
-    /// The records of a station's QSOs as the shack log keeps them.
+    /// The records of an OwnStation's QSOs as the shack log keeps them.
     pub fn records(&mut self) -> Vec<ShackLogRecord> {
         self.log().records().to_vec()
     }
@@ -630,7 +630,7 @@ pub fn open_in_another_program(path: &Path) -> std::fs::File {
     options.open(path).expect("the file opened by the test")
 }
 
-/// The LogQSO the controls get of a CompletedQSO of a station.
+/// The LogQSO the controls get of a CompletedQSO of an OwnStation.
 pub fn log_qso(letter: &str, q: &CompletedQSO) -> LogQSO {
     LogQSO {
         contact_id: q.app_wsjtrust_contact_id.clone(),

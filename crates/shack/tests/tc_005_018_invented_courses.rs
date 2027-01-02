@@ -262,7 +262,7 @@ fn references() -> References {
     })
 }
 
-// A QSO is lost when we fall silent for one period, and the other station does not come back. Names,
+// A QSO is lost when we fall silent for one period, and the OtherStation does not come back. Names,
 // spots, reports, downloads, logs and pages are beside the QSO: whatever they do, also several at
 // once and in the middle of a message, each message goes out as if they were not there, and the QSO
 // is logged once.

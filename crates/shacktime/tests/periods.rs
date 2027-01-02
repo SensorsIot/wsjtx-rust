@@ -24,13 +24,13 @@ fn start(pc: &Arc<AtomicI64>) -> ShackTime {
     })
 }
 
-fn report(time: &mut ShackTime, station: StationLetter, evidence: TimingEvidence) {
-    time.band_timing(station, BandTiming { evidence });
+fn report(time: &mut ShackTime, own_station: StationLetter, evidence: TimingEvidence) {
+    time.band_timing(own_station, BandTiming { evidence });
 }
 
-fn correct(time: &mut ShackTime, station: StationLetter, ms: i64) {
+fn correct(time: &mut ShackTime, own_station: StationLetter, ms: i64) {
     time.clock_correction_request(
-        station,
+        own_station,
         ClockCorrectionRequest {
             clock_correction: ClockCorrectionMs(ms),
         },

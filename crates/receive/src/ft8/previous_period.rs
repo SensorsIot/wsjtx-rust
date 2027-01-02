@@ -1,5 +1,5 @@
-//! The messages of the period before of the same parity, and the decoding of what their stations
-//! are likely to send next (a7; Protocol.md 3.5.10, lib/ft8/ft8_a7.f90).
+//! The messages of the period before of the same parity, and the decoding of what their
+//! OtherStations are likely to send next (a7; Protocol.md 3.5.10, lib/ft8/ft8_a7.f90).
 
 use super::channel::Channels;
 use super::likely_texts::{is_plain_callsign, likely_text, Pair, LIKELY_TEXTS};
@@ -24,7 +24,7 @@ pub struct Earlier {
     words: String,
     dt_s: f64,
     frequency_hz: f64,
-    /// Whether its station is decoded again.
+    /// Whether its OtherStation is decoded again.
     heard_again: bool,
 }
 
@@ -59,7 +59,7 @@ impl PreviousPeriods {
         }
     }
 
-    /// Keeps a message, and marks the earlier one of its station as heard again.
+    /// Keeps a message, and marks the earlier one of its OtherStation as heard again.
     pub fn keep(&mut self, text: &str, dt_s: f64, frequency_hz: f64) {
         const SAME_STATION_HZ: f64 = 3.0;
         if text.contains(['/', '<']) {
@@ -83,10 +83,10 @@ impl PreviousPeriods {
             kept = format!("{kept} {last}");
         }
         let kept_words = words_of(&kept);
-        let station = format!(" {}", kept_words.get(1).map_or("", String::as_str));
+        let sender = format!(" {}", kept_words.get(1).map_or("", String::as_str));
         for earlier in &mut of_parity.previous {
             let names_it = format!("{} ", earlier.words)
-                .find(&station)
+                .find(&sender)
                 .is_some_and(|place| place >= 2);
             if names_it && (earlier.frequency_hz - frequency_hz).abs() <= SAME_STATION_HZ {
                 earlier.heard_again = true;
@@ -105,7 +105,7 @@ impl PreviousPeriods {
         self.parities[self.parity].previous.len()
     }
 
-    /// A message kept from the period before, where its station is not decoded again.
+    /// A message kept from the period before, where its OtherStation is not decoded again.
     pub fn earlier(&self, number: usize) -> Option<Earlier> {
         let earlier = self.parities[self.parity].previous.get(number)?;
         (!earlier.heard_again).then(|| earlier.clone())
@@ -113,7 +113,8 @@ impl PreviousPeriods {
 }
 
 impl Earlier {
-    /// The likely text that the station sends now, where one fits clearly better than all others.
+    /// The likely text that the OtherStation sends now, where one fits clearly better than all
+    /// others.
     pub fn find(
         &self,
         channels: &mut Channels,

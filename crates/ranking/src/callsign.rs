@@ -23,7 +23,7 @@ pub(crate) enum Signoff {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct View {
     pub addressee: Option<DXpeditionAddressee>,
-    /// The other station's callsign, in capitals.
+    /// The OtherStation's callsign, in capitals.
     pub other: Option<String>,
     /// The callsign the message goes to, in capitals.
     pub first: Option<String>,
@@ -61,7 +61,7 @@ pub(crate) fn views(message: &DecodedMessage) -> Vec<View> {
     let content_signoff = signoff_word(message.content.split_whitespace().last());
     match fields {
         // WSJT-X DisplayText searches the line for our callsign, even in free text.
-        // Only callsign fields identify a station here, so a mention in a note cannot
+        // Only callsign fields identify an OtherStation here, so a mention in a note cannot
         // light up the row as a call to us.
         PayloadFields::FreeText(_) | PayloadFields::Telemetry(_) => vec![View::default()],
         PayloadFields::Standard(f) => {
@@ -215,7 +215,7 @@ fn cq_of(field: &CallsignField, content: &str, other: Option<&str>) -> (bool, Op
     }
 }
 
-/// The words between CQ and the other station's callsign in a message's text.
+/// The words between CQ and the OtherStation's callsign in a message's text.
 fn content_directive(content: &str, other: Option<&str>) -> Option<String> {
     let words: Vec<String> = content
         .split_whitespace()
@@ -307,7 +307,7 @@ pub(crate) fn named_entry<'a>(
     best
 }
 
-/// Keep fragments of decoded text out of the stations to call without excluding rovers.
+/// Keep fragments of decoded text out of the OtherStations to call without excluding rovers.
 pub(crate) fn passes_guard(callsign: &str) -> bool {
     callsign.chars().count() >= 3
         && callsign.chars().any(|c| c.is_ascii_digit())

@@ -420,13 +420,14 @@ fn no_sound_device_changes_on_the_air_or_in_a_tune_and_it_does_afterwards() {
 
         bench.shack(attribute, |s| sets(s, false));
         looks_again(&mut bench);
-        let after = format!("taken once the station is no longer {what}");
+        let after = format!("taken once the OwnStation is no longer {what}");
         assert_chosen(&bench, Some("radio-in"), Some("radio-out"), &after);
     }
 }
 
 // Windows can bring the sound of a radio seconds after its serial port, and the operator may be saving
-// a setting just then: the station must hear by itself, and his edit must not be refused or lost.
+// a setting just then: the OwnStation must hear by itself, and his edit must not be refused or
+// lost.
 // Proves: TC-022-024
 #[test]
 fn devices_that_come_late_are_taken_and_edits_made_at_the_same_moment_are_kept() {

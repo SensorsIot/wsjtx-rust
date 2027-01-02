@@ -19,7 +19,7 @@ pub const SHACK_GRID: &str = "JN47";
 pub const MINUTE_MS: i64 = 60_000;
 pub const DAY_MS: i64 = 86_400_000;
 
-/// The other stations of the QSOs of the tests.
+/// The OtherStations of the QSOs of the tests.
 const CALLS: [&str; 10] = [
     "DL1ABC", "K1ABC", "JA3DEF", "VK2XYZ", "G4ABC", "F5XYZ", "OH2BH", "W1AW", "PY2AA", "ZS6AB",
 ];
@@ -62,7 +62,7 @@ pub fn selected_at(ms: i64) -> String {
     format!("{y:04}-{m:02}-{d:02}T{h:02}:{mi:02}:{s:02}Z")
 }
 
-/// A complete CompletedQSO of a station's QSO, with the other station `CALLS[n % 10]`, its start
+/// A complete CompletedQSO of an OwnStation's QSO, with the OtherStation `CALLS[n % 10]`, its start
 /// `n` minutes after T0 and its end 45 s later, on 20m in FT8.
 pub fn qso(n: u32) -> CompletedQSO {
     let start = T0 + i64::from(n) * MINUTE_MS;

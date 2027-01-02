@@ -45,7 +45,7 @@ pub(crate) fn run(http: HttpWire, link: &Link, to_tell: ToTell<'_>) {
     let mut given = VecDeque::new();
     // Since when a message is going out.
     let mut going_since = None;
-    // Whether the connection holds output: only then are rows of a station at detail dropped.
+    // Whether the connection holds output: only then are rows of an OwnStation at detail dropped.
     let mut slow;
 
     while !link.has_ended() {
@@ -156,14 +156,16 @@ fn take_text(text: &str, feed: &mut PageFeed, uis: &dyn UisSeam) {
     match ClientMessage::read(text) {
         Err(refusal) => feed.reply(refusal),
         Ok(ClientMessage { id, request }) => match request {
-            ClientRequest::Spectrum(station, _) if !uis.has_station(station) => {
+            ClientRequest::Spectrum(own_station, _) if !uis.has_station(own_station) => {
                 feed.reply(ServerMessage::Refusal {
                     id: Some(id),
                     code: NOT_FOUND,
                     message: message(NOT_FOUND),
                 });
             }
-            ClientRequest::Spectrum(station, spectrum) => feed.subscribe(id, station, spectrum),
+            ClientRequest::Spectrum(own_station, spectrum) => {
+                feed.subscribe(id, own_station, spectrum)
+            }
             ClientRequest::Settings(section) => feed.open_tab(id, section),
         },
     }

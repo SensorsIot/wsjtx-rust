@@ -1,12 +1,12 @@
-//! TC-000-011 'Each station given to an external log' (FR-036): the real ShackLog with the real
+//! TC-000-011 'Each OwnStation given to an external log' (FR-036): the real ShackLog with the real
 //! Receive, BandPicture, Ranking, ShackTime and Settings of Receive's shack
 //! (crates/receive/tests/shack/), the real settings and ShackTime of the shack log
 //! (support/real.rs), the PC's UDP and the ExternalLog simulator. Suite shacklog-simulator.
 //!
 //! The entry point's part is done here: what the band picture gives the shack log
 //! (stationDecode, decodesCleared) is handed on in the order given, and each change of the
-//! station's Status is told. Receive's shack keeps its settings to itself, so the shack log reads
-//! a second instance of the real settings, which holds the same callsign.
+//! OwnStation's Status is told. Receive's shack keeps its settings to itself, so the shack log
+//! reads a second instance of the real settings, which holds the same callsign.
 //!
 //! Safety: udpTargets name only the simulator's own address and port, never 2237; they are checked
 //! before the link opens.
@@ -60,8 +60,8 @@ fn simulator() -> (ExternalLogSimulator, UDPTarget) {
     (sim, target)
 }
 
-/// The shack log beside a station of this Status, with the real settings naming `target`, the PC's
-/// UDP, in service.
+/// The shack log beside an OwnStation of this Status, with the real settings naming `target`, the
+/// PC's UDP, in service.
 fn shack_log(status: bp::StationStatus, target: UDPTarget) -> support::Bench {
     let mut b =
         support::Bench::with_real_neighbours(vec![SettingChange::Callsign(SHACK_CALL.into())]);
@@ -125,7 +125,7 @@ fn hand_on(s: &Shack, b: &mut support::Bench, handed: &mut usize) {
     give_status(b, status);
 }
 
-/// The station's Status becomes this one.
+/// The OwnStation's Status becomes this one.
 fn give_status(b: &mut support::Bench, status: bp::StationStatus) {
     *b.reports.0.borrow_mut() = vec![status];
     b.log().station_status_changed();
@@ -208,8 +208,8 @@ fn qso_logged(r: &ShackLogRecord, start: i64, end: i64, tx_frequency_hz: u64) ->
     })
 }
 
-/// The log program beside the shack gets every station decoded and every QSO once and follows the
-/// change of the band, so that the operator's other log is as right as this one.
+/// The log program beside the shack gets every OtherStation decoded and every QSO once and follows
+/// the change of the band, so that the operator's other log is as right as this one.
 // Proves: TC-000-011
 #[test]
 #[ignore = "the ExternalLog simulator: suite shacklog-simulator"]
@@ -267,8 +267,8 @@ fn station_that_decodes_changes_its_band_and_logs_a_qso_gives_the_external_log_e
     assert!(read.iter().all(|d| d.id == id), "{read:?}");
 }
 
-/// The log program beside the shack gets only QSOs this station has made and logged, and the last of
-/// them again when the operator asks for it, so that it holds no wrong QSO and misses none.
+/// The log program beside the shack gets only QSOs this OwnStation has made and logged, and the
+/// last of them again when the operator asks for it, so that it holds no wrong QSO and misses none.
 // Proves: TC-000-011
 #[test]
 #[ignore = "the ExternalLog simulator: suite shacklog-simulator"]
@@ -324,8 +324,8 @@ fn external_log_gets_no_imported_and_no_unlogged_qso_and_the_last_one_once_more_
     assert!(after == content, "Log again leaves the log file as it is");
 }
 
-/// The log program beside the shack shows this station as it is and the callsign the operator has
-/// clicked, and never a station heard on the band before as one on the new band.
+/// The log program beside the shack shows this OwnStation as it is and the callsign the operator
+/// has clicked, and never an OtherStation heard on the band before as one on the new band.
 // Proves: TC-000-011
 #[test]
 #[ignore = "the ExternalLog simulator: suite shacklog-simulator"]
@@ -399,7 +399,11 @@ fn external_log_sees_the_station_as_it_is_and_no_message_of_the_band_before() {
     };
     let read = all_arrived(&mut b, &sim);
     let expected = [of_qso, clicked, transmitting].map(Message::Status);
-    assert_eq!(of_kind(&read, "Status"), expected, "the station's values");
+    assert_eq!(
+        of_kind(&read, "Status"),
+        expected,
+        "the OwnStation's values"
+    );
 
     // A period of FT4 starts on a half second, which WSJT-X cuts off.
     let heard = |content: &str| bp::StationDecode {

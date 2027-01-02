@@ -67,8 +67,8 @@ fn is_logged_as_it_is_heard(course: &Course, records: usize) {
     });
 }
 
-/// The course of 2026-12-31, when stations that called were forgotten: the first one never answers
-/// and is stronger than the second, and the second misses our RR73.
+/// The course of 2026-12-31, when OtherStations that called were forgotten: the first one never
+/// answers and is stronger than the second, and the second misses our RR73.
 fn the_course_of_2026_12_31(mode: OperatingMode) {
     const FIRST: Other = with_snr(Other::new("W9XYZ", "EN37", 1200.0), -2.0);
     const SECOND: Other = with_snr(Other::new("N5KO", "EM12", 1700.0), -7.0);
@@ -102,8 +102,8 @@ fn the_course_of_2026_12_31(mode: OperatingMode) {
     course.ends();
 }
 
-/// Else a caller waits for a station that is gone, or is not answered although he still calls, and a
-/// QSO made is missing in the log or stands there twice.
+/// Else a caller waits for an OtherStation that is gone, or is not answered although he still
+/// calls, and a QSO made is missing in the log or stands there twice.
 // Proves: TC-010-061
 #[test]
 fn in_ft8_a_caller_takes_the_turn_of_a_stronger_silent_station_and_who_missed_our_rr73_gets_it_again(
@@ -284,7 +284,8 @@ fn he_calls_without_end(mode: OperatingMode) {
     course.ends();
 }
 
-/// The station given up goes on with this message and gets nothing, though nobody else is there.
+/// The OtherStation given up goes on with this message and gets nothing, though nobody else is
+/// there.
 #[track_caller]
 fn given_up_for_good(course: &mut Course, message: &Signal) {
     for _ in 0..2 {
@@ -293,7 +294,7 @@ fn given_up_for_good(course: &mut Course, message: &Signal) {
     }
 }
 
-/// Else one station that does not hear us holds the shack for the whole evening.
+/// Else one OtherStation that does not hear us holds the shack for the whole evening.
 // Proves: TC-010-061
 #[test]
 fn in_ft8_who_calls_without_end_is_answered_up_to_the_limit_across_another_qso_then_others_are_called(
@@ -353,7 +354,7 @@ fn is_on_top(course: &Course, message: &Signal) {
     assert_eq!(top.ranking_class, Some(RankingClass::CallsUs));
 }
 
-/// Else the station we have called in vain hears us at last and calls, and nobody answers him.
+/// Else the OtherStation we have called in vain hears us at last and calls, and nobody answers him.
 // Proves: TC-010-061
 #[test]
 fn who_was_called_in_vain_and_calls_us_3_minutes_later_is_on_top_and_answered() {

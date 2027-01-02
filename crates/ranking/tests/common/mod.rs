@@ -1,7 +1,7 @@
 //! TestFakes and fixtures of the tests of ranking's VerificationCases.
 //!
 //! Each TestFake fills one CodeSeam of the ModuleAPI and is built from the interface the
-//! SysmlModel gives that port: SettingsPort, BandPicturePort, WorkedBeforePort, the station's
+//! SysmlModel gives that port: SettingsPort, BandPicturePort, WorkedBeforePort, the OwnStation's
 //! binds, RankedListPort, RankingPort and RankedMessagePort. A fake holds its values in a shared
 //! cell, so that a test sets them while ranking runs and reads what ranking sent.
 
@@ -49,7 +49,7 @@ pub const STRATEGY_NAME: &str = "Test strategy";
 pub const CONTEST_NAME: &str = "Test contest";
 /// The Contest ID the test contest's QSOs are logged with ('CL-085-02').
 pub const CONTEST_ADIF_ID: &str = "TEST-DIGI";
-/// The moment the test contest was selected, as the station writes it.
+/// The moment the test contest was selected, as the OwnStation writes it.
 pub const CONTEST_SELECTED_AT: &str = "2026-12-14T11:00:00Z";
 
 // ---------------------------------------------------------------------------------------------
@@ -196,7 +196,7 @@ impl WorkedBeforeSeam for FakeWorkedBefore {
     }
 }
 
-/// The attributes of Ranking the station binds, as far as a test sets or changes them.
+/// The attributes of Ranking the OwnStation binds, as far as a test sets or changes them.
 #[derive(Debug, Clone)]
 pub struct StationState {
     pub auto: bool,
@@ -286,7 +286,7 @@ impl RxFrequencySeam for FakeRxFrequency {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The set-up of the shack and of the station, before ranking starts.
+// The set-up of the shack and of the OwnStation, before ranking starts.
 
 #[derive(Debug, Clone)]
 pub struct Setup {
@@ -339,7 +339,7 @@ pub struct Bench {
     pub settings: Rc<RefCell<SettingsState>>,
     pub band_picture: Rc<RefCell<BandPictureState>>,
     pub log: Rc<RefCell<LogState>>,
-    pub station: Rc<RefCell<StationState>>,
+    pub own_station: Rc<RefCell<StationState>>,
     pub out: Rc<RefCell<Outputs>>,
     /// The start of the period whose messages are given next.
     pub period_start: i64,
@@ -369,7 +369,7 @@ impl Bench {
             continent: None,
             miles: false,
         };
-        let station = StationState {
+        let own_station = StationState {
             selected_strategy: setup.strategy(),
             auto: false,
             other: None,
@@ -380,13 +380,13 @@ impl Bench {
             mode: OperatingMode::Ft8,
             band: setup.band.clone(),
         };
-        Self::of(settings, station, setup.records, setup.receive_ready)
+        Self::of(settings, own_station, setup.records, setup.receive_ready)
     }
 
     /// Ranking started with these values of its neighbours.
     pub fn of(
         settings: SettingsState,
-        station: StationState,
+        own_station: StationState,
         records: Vec<ShackLogRecord>,
         receive_ready: bool,
     ) -> Self {
@@ -399,13 +399,13 @@ impl Bench {
         let log = Rc::new(RefCell::new(LogState {
             records: records.into(),
         }));
-        let station = Rc::new(RefCell::new(station));
+        let own_station = Rc::new(RefCell::new(own_station));
         let out = Rc::new(RefCell::new(Outputs::default()));
         let ranking = Ranking::new(RankingSeams {
             settings: Box::new(FakeSettings(settings.clone())),
             band_picture: Box::new(FakeBandPicture(band_picture.clone())),
             worked_before: Box::new(FakeWorkedBefore(log.clone())),
-            station: Box::new(FakeStation(station.clone())),
+            own_station: Box::new(FakeStation(own_station.clone())),
             auto: Box::new(RecordingAuto(out.clone())),
             band_activity: Box::new(RecordingBandActivity(out.clone())),
             rx_frequency: Box::new(FakeRxFrequency(out.clone())),
@@ -415,7 +415,7 @@ impl Bench {
             settings,
             band_picture,
             log,
-            station,
+            own_station,
             out,
             period_start: T0,
             period_first: 0,
@@ -434,10 +434,10 @@ impl Bench {
     }
 
     /// Whoever sends the shack a message that needs an answer waits with it until he sends 73 or a
-    /// message to another station, unless he is the QSO's other station; nobody does under the Hound
-    /// ('CL-010-55').
+    /// message to another OtherStation, unless he is the QSO's OtherStation; nobody does under the
+    /// Hound ('CL-010-55').
     fn may_wait(&mut self, message: &DecodedMessage) {
-        let mut station = self.station.borrow_mut();
+        let mut own_station = self.own_station.borrow_mut();
         let (to, from, says_73) = match &message.fields {
             Some(PayloadFields::Standard(fields)) => (
                 &fields.to_callsign,
@@ -456,15 +456,15 @@ impl Bench {
             return;
         };
         let callsign = from.trim_matches(['<', '>']).to_string();
-        let is_other = station.other.as_deref() == Some(callsign.as_str());
-        if is_cq || is_other || station.activity == Activity::Hound {
+        let is_other = own_station.other.as_deref() == Some(callsign.as_str());
+        if is_cq || is_other || own_station.activity == Activity::Hound {
             return;
         }
-        station.waiting.retain(|w| w.callsign != callsign);
+        own_station.waiting.retain(|w| w.callsign != callsign);
         if !to_shack || says_73 {
             return;
         }
-        station.waiting.push(WaitingCaller {
+        own_station.waiting.push(WaitingCaller {
             callsign,
             received_message: message.clone(),
         });
@@ -472,7 +472,7 @@ impl Bench {
 
     /// This caller has got his answer: he waits no more, and ranking is told of it.
     pub fn answered(&mut self, callsign: &str) {
-        self.station(StationAttribute::WaitingCallers, |s| {
+        self.own_station(StationAttribute::WaitingCallers, |s| {
             s.waiting.retain(|w| w.callsign != callsign)
         });
     }
@@ -524,8 +524,8 @@ impl Bench {
         self.ranking.settings_changed(changed);
     }
 
-    pub fn station(&mut self, changed: StationAttribute, f: impl FnOnce(&mut StationState)) {
-        f(&mut self.station.borrow_mut());
+    pub fn own_station(&mut self, changed: StationAttribute, f: impl FnOnce(&mut StationState)) {
+        f(&mut self.own_station.borrow_mut());
         self.ranking.station_changed(changed);
     }
 
@@ -1128,7 +1128,7 @@ pub fn cq(from: &str, grid: Option<&str>) -> DecodedMessage {
     )
 }
 
-/// "W1AW <from> 579 <state>": a message to another station that tells the sender's US state.
+/// "W1AW <from> 579 <state>": a message to another OtherStation that tells the sender's US state.
 pub fn state_sent(from: &str, state: &str) -> DecodedMessage {
     decoded(
         &format!("W1AW {from} 579 {state}"),

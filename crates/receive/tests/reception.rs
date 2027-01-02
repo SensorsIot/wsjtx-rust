@@ -1,4 +1,4 @@
-//! Reception through the station's ports, using generated audio and a controlled clock.
+//! Reception through the OwnStation's ports, using generated audio and a controlled clock.
 mod common;
 
 use common::signal::*;
@@ -62,7 +62,8 @@ fn retuning_during_a_decode_discards_stale_messages_and_marks_the_period_incompl
     assert_eq!(b.periods()[1], received(T0 + 7500, 0, 1));
 }
 
-// A station must not hear its own transmission as a caller or mistake it for a high input level.
+// An OwnStation must not hear its own transmission as a caller or mistake it for a high input
+// level.
 // Proves: TC-061-010
 #[test]
 fn transmitting_suppresses_decoding_until_the_next_receive_period() {
@@ -131,12 +132,14 @@ fn rr73_in_the_grid_field_is_a_signoff() {
     assert_eq!(fields.exchange.text_value.as_deref(), Some("RR73"));
 }
 
-/// The stations of a busy band on 40 m, each with a CQ of its own at its lowest tone in Hz.
+/// The OtherStations of a busy band on 40 m, each with a CQ of its own at its lowest tone in Hz.
 fn busy_band(stations_hz: &[f64]) -> Vec<signal::Signal> {
     let letters = ('A'..='Z').flat_map(|a| ('A'..='Z').map(move |b| (a, b)));
     let calls = letters.map(|(a, b)| format!("CQ K1{a}{b} FN42"));
-    let stations = calls.zip(stations_hz);
-    stations.map(|(call, &hz)| signal(&call, hz)).collect()
+    let other_stations = calls.zip(stations_hz);
+    other_stations
+        .map(|(call, &hz)| signal(&call, hz))
+        .collect()
 }
 
 /// The free slots by which Auto judges the periods received of this parity, each from and to in Hz.
@@ -147,10 +150,10 @@ fn slots_for_auto(b: &Bench, received_in: PeriodParity) -> Vec<(i64, i64)> {
     slots.iter().map(|s| (s.lo_hz, s.hi_hz)).collect()
 }
 
-// The operator must see all the room on a busy band, but no place on a station that is there, also
-// when one of its periods was missed, and none from the old dial. A strong signal nobody can decode
-// closes nothing, so its level must show it. Auto, which may transmit at once, must know the place of
-// a station as soon as he is decoded, and only in the periods in which he sends.
+// The operator must see all the room on a busy band, but no place on an OtherStation that is there,
+// also when one of its periods was missed, and none from the old dial. A strong signal nobody can
+// decode closes nothing, so its level must show it. Auto, which may transmit at once, must know the
+// place of an OtherStation as soon as he is decoded, and only in the periods in which he sends.
 // Proves: TC-065-005
 #[test]
 fn free_slots_exclude_decoded_signals_and_expire_on_retuning() {
@@ -161,8 +164,8 @@ fn free_slots_exclude_decoded_signals_and_expire_on_retuning() {
         2032.0, 2355.0, 2456.0, 2587.0, 2624.0, 2665.0, 2747.0, 2860.0, 2868.0, 2913.0, 2934.0,
         3021.0,
     ];
-    // The station at 550 Hz stands on the limit of the slot from 600 Hz: a decode a fraction of a
-    // Hz too high would close 600 Hz.
+    // The OtherStation at 550 Hz stands on the limit of the slot from 600 Hz: a decode a fraction
+    // of a Hz too high would close 600 Hz.
     let latest = [
         229.0, 412.0, 488.0, 549.5, 709.0, 875.0, 891.0, 951.0, 1129.0, 1155.0, 1299.0, 1321.0,
         1333.0, 1369.0, 1454.0, 1500.0, 1514.0, 1545.0, 1710.0, 1716.0, 1790.0, 1802.0, 1956.0,
@@ -188,8 +191,8 @@ fn free_slots_exclude_decoded_signals_and_expire_on_retuning() {
     b.feed(&period(Ft8, &busy_band(&before), 82));
     b.feed(&nobody(83));
     let mut mix = Mix::noise(period_samples(Ft8), NOISE, 84);
-    for station in busy_band(&latest) {
-        mix.add(Ft8, 0, &station);
+    for other_station in busy_band(&latest) {
+        mix.add(Ft8, 0, &other_station);
     }
     let undecodable = bad_crc(Ft8, &signal("CQ F5XYZ JN18", undecodable_hz as f64));
     for (sample, x) in mix.0.iter_mut().zip(undecodable) {
@@ -211,8 +214,8 @@ fn free_slots_exclude_decoded_signals_and_expire_on_retuning() {
             (1860, 1910),
             (2140, 2350)
         ],
-        "every place between the stations of the last two periods is free, and no other; decoded \
-         at {heard:?} Hz"
+        "every place between the OtherStations of the last two periods is free, and no other; \
+         decoded at {heard:?} Hz"
     );
     let levels = |offsets_hz: std::ops::RangeInclusive<i64>| -> Vec<i32> {
         let offsets = status.grid_offsets.iter();
@@ -296,7 +299,7 @@ fn free_slots_exclude_decoded_signals_and_expire_on_retuning() {
     assert!(b.receive.free_slot_status_of(Even).is_none());
 }
 
-// The shack must not retime a transmission on the word of a single station.
+// The shack must not retime a transmission on the word of a single OtherStation.
 // Proves: TC-043-007
 #[test]
 fn an_isolated_caller_cannot_move_the_clock_but_agreeing_callers_can() {
@@ -346,7 +349,7 @@ fn strong_calls_keep_their_period_time_and_frequency() {
     }
 }
 
-// A receiver can still decode loud calls while losing weak stations and overlapping replies.
+// A receiver can still decode loud calls while losing weak OtherStations and overlapping replies.
 // Proves: TC-007-026
 #[test]
 fn sensitivity_and_separation_of_callers_in_noise() {

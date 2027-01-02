@@ -41,8 +41,8 @@ fn leave_calls(course: &Course) -> usize {
     keys.leave_calls.expect("leaveCalls") as usize
 }
 
-/// The calls end in manual as in Auto, when he begins with the fourth other station. Else the
-/// operator loses a station he could have worked, or his transmitter calls without end.
+/// The calls end in manual as in Auto, when he begins with the fourth OtherStation. Else the
+/// operator loses an OtherStation he could have worked, or his transmitter calls without end.
 // Proves: TC-010-030
 #[test]
 fn a_station_that_does_not_answer_is_given_up_and_worked_only_at_the_double_click() {
@@ -70,8 +70,8 @@ fn a_station_that_does_not_answer_is_given_up_and_worked_only_at_the_double_clic
     course.ends();
 }
 
-/// Else the transmitter calls on for a station that works another one, or calls somebody the operator
-/// did not choose.
+/// Else the transmitter calls on for an OtherStation that works another one, or calls somebody the
+/// operator did not choose.
 // Proves: TC-010-030
 #[test]
 fn by_hand_the_calls_end_when_he_works_another_and_nobody_else_is_called() {
@@ -105,7 +105,7 @@ fn calls_him_to_the_last_call(course: &mut Course) {
 }
 
 /// On a slow PC the last list comes after the next own period has begun. Else the radio is keyed
-/// there for a moment, with nothing to send, for a station that is given up.
+/// there for a moment, with nothing to send, for an OtherStation that is given up.
 // Proves: TC-010-030
 #[test]
 fn a_station_given_up_by_a_late_list_does_not_key_the_radio() {
@@ -122,8 +122,8 @@ fn a_station_given_up_by_a_late_list_does_not_key_the_radio() {
     course.ends();
 }
 
-/// Else an operator who waits for the answer to his last call loses a period, or the station, when
-/// his PC decodes the answer only after the own period has begun.
+/// Else an operator who waits for the answer to his last call loses a period, or the OtherStation,
+/// when his PC decodes the answer only after the own period has begun.
 // Proves: TC-010-030
 #[test]
 fn a_late_answer_to_the_last_call_is_answered_in_the_same_period() {
@@ -326,7 +326,7 @@ fn time_of_day(ms: i64) -> String {
     format!("{:02}{:02}{:02}", s / 3600, s / 60 % 60, s % 60)
 }
 
-// A DoubleClick must let the operator change stations and return to the first contact.
+// A DoubleClick must let the operator change OtherStations and return to the first contact.
 // Proves: TC-010-030
 #[test]
 fn a_double_click_during_a_qso_calls_the_other_at_once_and_a_later_one_goes_on_with_the_first() {
@@ -346,7 +346,7 @@ fn a_double_click_during_a_qso_calls_the_other_at_once_and_a_later_one_goes_on_w
     assert_eq!(course.program.other_callsign(A).as_deref(), Some("N5KO"));
 
     // Louder than before: the report logged is the one he was sent. His RR73 completes the QSO though
-    // another station is called.
+    // another OtherStation is called.
     let louder = signal("K1ABC W9XYZ RR73", OTHER_HZ).snr(OTHER_SNR_DB + 8.0);
     course.logs(OTHER);
     course.hears_all(&[louder]);

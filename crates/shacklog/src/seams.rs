@@ -39,7 +39,7 @@ pub trait SettingsSeam {
 /// ShackLog::stationReportsPort (~WsjtRustBandPicture::StationReportsPort), its attribute; its
 /// items come to ShackLog as wsjt_rust_bandpicture::ShackLogSeam.
 pub trait StationReportsSeam {
-    /// StationReportsPort::stationStatus of every station of the shack, one each.
+    /// StationReportsPort::stationStatus of every OwnStation of the shack, one each.
     fn station_statuses(&self) -> Vec<StationStatus>;
 }
 
@@ -64,8 +64,8 @@ pub trait PassedTimeSeam {
 }
 
 /// ShackLog::logAgainPort (LogAgainPort), its out items, connection logAgain. The entry point
-/// gives a LogAgainAnswer to the controls of the station its request names, and a QSOKept to the
-/// controls of every station.
+/// gives a LogAgainAnswer to the controls of the OwnStation its request names, and a QSOKept to the
+/// controls of every OwnStation.
 pub trait ControlsSeam {
     fn log_again_answer(&mut self, log_again_answer: LogAgainAnswer);
     fn qso_kept(&mut self, qso_kept: QSOKept);

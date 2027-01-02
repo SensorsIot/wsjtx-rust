@@ -1,6 +1,6 @@
-//! The radio thread of a shack: the RadioController with the real Transmit of each station and the
-//! real ShackTime, connected as docs/sysml/shack/Shack.sysml connects them. TestFakes stand at the
-//! OutsideThings (the radio, the PC's AudioEndpoints, its serial ports) and at the clocks.
+//! The radio thread of a shack: the RadioController with the real Transmit of each OwnStation and
+//! the real ShackTime, connected as docs/sysml/shack/Shack.sysml connects them. TestFakes stand at
+//! the OutsideThings (the radio, the PC's AudioEndpoints, its serial ports) and at the clocks.
 //!
 //! Receive, the shack and the settings are told by what crosses their seams, which `World` writes
 //! down with its time. A SaveShack is taken as the settings take it: the values it names change and
@@ -154,21 +154,21 @@ pub enum Event {
     FlexClose,
     InputOpens(String),
     OutputOpens(String),
-    /// What the radio controller gives a station's transmit.
+    /// What the radio controller gives an OwnStation's transmit.
     Approval(StationLetter, bool, i64),
     Refused(StationLetter, TransmitterRefusal),
     AudioStarted(StationLetter),
     AudioEnded(StationLetter),
     /// What the radio controller gives the shack for the journal.
     AudioBreaks(AudioBreak),
-    /// What a station's transmit gives the radio controller.
+    /// What an OwnStation's transmit gives the radio controller.
     Need(StationLetter, Option<TransmitterNeed>),
     Request(StationLetter, RequestTransmitter),
     Release(StationLetter, bool),
     Waveform(StationLetter, usize),
     Tone(StationLetter, f64),
     HaltAudio(StationLetter),
-    /// What transmit gives its station's QSO at AudioStarted.
+    /// What transmit gives its OwnStation's QSO at AudioStarted.
     TransmissionStarted(StationLetter),
     SliceAudio(StationLetter, SliceAudioValues),
     Block(StationLetter, AudioBlock),
@@ -293,7 +293,7 @@ impl RadioLinkLogSeam for TwinEnd {
     }
 }
 
-/// The out items of a station's transmit.
+/// The out items of an OwnStation's transmit.
 #[derive(Clone)]
 struct TransmitEnd {
     letter: StationLetter,
@@ -355,7 +355,7 @@ impl wsjt_rust_transmit::JournalSeam for TransmitEnd {
     fn transmit_ended(&mut self, _: TransmitEnded) {}
 }
 
-/// What the seams of a station's transmit are made of.
+/// What the seams of an OwnStation's transmit are made of.
 #[derive(Clone)]
 struct ForTransmit {
     shack_time: SharedShackTime,
@@ -383,9 +383,9 @@ impl ForTransmit {
     }
 }
 
-struct Station {
+struct OwnStation {
     letter: StationLetter,
-    /// None: the test gives the items of the station's transmit itself.
+    /// None: the test gives the items of the OwnStation's transmit itself.
     transmit: Option<Transmit>,
     values: StationValues,
     slice_live: bool,
@@ -462,8 +462,8 @@ pub fn power(band: &str, power_pct: i64) -> BandPower {
 /// What a World is made of.
 pub struct Setup {
     pub settings: RadioControllerSettings,
-    pub stations: Vec<StationLetter>,
-    /// False: no station has a Transmit, and the test gives its items itself.
+    pub own_stations: Vec<StationLetter>,
+    /// False: no OwnStation has a Transmit, and the test gives its items itself.
     pub real_transmit: bool,
     pub serial_ports: Vec<&'static str>,
     /// The clocks are the PC's own, and a step takes its time.
@@ -474,7 +474,7 @@ impl Setup {
     pub fn cat() -> Setup {
         Setup {
             settings: cat_settings(),
-            stations: vec![A],
+            own_stations: vec![A],
             real_transmit: true,
             serial_ports: vec![radio::COM4],
             real_time: false,
@@ -484,7 +484,7 @@ impl Setup {
     pub fn flex(slice_count: i64) -> Setup {
         Setup {
             settings: flex_settings(slice_count),
-            stations: vec![A, B, C, D],
+            own_stations: vec![A, B, C, D],
             ..Setup::cat()
         }
     }
@@ -494,7 +494,7 @@ impl Setup {
         self
     }
 
-    /// The test gives the items of every station's transmit itself.
+    /// The test gives the items of every OwnStation's transmit itself.
     pub fn direct(mut self) -> Setup {
         self.real_transmit = false;
         self
@@ -506,7 +506,7 @@ impl Setup {
 
 pub struct World {
     pub rc: RadioController,
-    stations: Vec<Station>,
+    own_stations: Vec<OwnStation>,
     pub clock: Clock,
     pub events: Events,
     pub radio: FakeRadio,
@@ -569,8 +569,8 @@ impl World {
             events: events.clone(),
             to_twin: Queue::default(),
         };
-        let mut stations = Vec::new();
-        for letter in setup.stations {
+        let mut own_stations = Vec::new();
+        for letter in setup.own_stations {
             let seams = || for_transmit.seams(letter);
             let transmit = setup
                 .real_transmit
@@ -581,7 +581,7 @@ impl World {
                 auto_on: false,
                 qso_active: false,
             };
-            stations.push(Station {
+            own_stations.push(OwnStation {
                 letter,
                 transmit,
                 values,
@@ -589,13 +589,13 @@ impl World {
             });
         }
         let mut rc = RadioController::new(seams, setup.settings.clone());
-        for station in &stations {
-            rc.station_changed(station.letter, station.values);
+        for own_station in &own_stations {
+            rc.station_changed(own_station.letter, own_station.values);
         }
         let real_time = setup.real_time.then(|| (Instant::now(), clock.passed_ms()));
         let mut world = World {
             rc,
-            stations,
+            own_stations,
             clock,
             events,
             radio,
@@ -670,8 +670,8 @@ impl World {
         self.output.plays(gone);
         self.rc.run();
         self.pump();
-        for station in &mut self.stations {
-            if let Some(transmit) = &mut station.transmit {
+        for own_station in &mut self.own_stations {
+            if let Some(transmit) = &mut own_station.transmit {
                 transmit.run();
             }
         }
@@ -732,12 +732,12 @@ impl World {
     }
 
     fn give_transmit(&mut self, letter: StationLetter, item: FromTwin) {
-        let station = self.station(letter);
-        let was_live = station.slice_live;
+        let own_station = self.own_station(letter);
+        let was_live = own_station.slice_live;
         if let FromTwin::SliceLive(live) = item {
-            station.slice_live = live;
+            own_station.slice_live = live;
         }
-        let Some(transmit) = &mut station.transmit else {
+        let Some(transmit) = &mut own_station.transmit else {
             return;
         };
         match item {
@@ -786,7 +786,7 @@ impl World {
     }
 
     // -----------------------------------------------------------------------------------------
-    // The operator, the shack and the stations.
+    // The operator, the shack and the OwnStations.
 
     /// A change of the settings that names no AudioEndpoint.
     pub fn change(&mut self, change: impl FnOnce(&mut RadioControllerSettings)) {
@@ -862,10 +862,10 @@ impl World {
     }
 
     pub fn station_changes(&mut self, letter: StationLetter, change: fn(&mut StationValues)) {
-        let station = self.station(letter);
-        change(&mut station.values);
-        let values = station.values;
-        if let Some(transmit) = &mut station.transmit {
+        let own_station = self.own_station(letter);
+        change(&mut own_station.values);
+        let values = own_station.values;
+        if let Some(transmit) = &mut own_station.transmit {
             transmit.operating_mode_changed(values.operating_mode);
             transmit.auto_on_changed(values.auto_on);
             transmit.qso_active_changed(values.qso_active);
@@ -874,14 +874,14 @@ impl World {
         self.pump();
     }
 
-    fn station(&mut self, letter: StationLetter) -> &mut Station {
-        let station = self.stations.iter_mut().find(|s| s.letter == letter);
-        station.expect("a station of the shack")
+    fn own_station(&mut self, letter: StationLetter) -> &mut OwnStation {
+        let own_station = self.own_stations.iter_mut().find(|s| s.letter == letter);
+        own_station.expect("an OwnStation of the shack")
     }
 
     fn transmit(&mut self, letter: StationLetter, call: impl FnOnce(&mut Transmit)) {
         call(
-            self.station(letter)
+            self.own_station(letter)
                 .transmit
                 .as_mut()
                 .expect("a real Transmit"),
@@ -889,12 +889,12 @@ impl World {
         self.pump();
     }
 
-    /// The station has a message of its QSO to send, from the next period on.
+    /// The OwnStation has a message of its QSO to send, from the next period on.
     pub fn send(&mut self, letter: StationLetter) {
         self.message(letter, "K1ABC HB9BLA -07", Some("K1ABC"));
     }
 
-    /// The station has this message to send in the next period and each second one after it.
+    /// The OwnStation has this message to send in the next period and each second one after it.
     pub fn message(&mut self, letter: StationLetter, text: &str, other: Option<&str>) {
         let next = self.clock.pc_ms().div_euclid(FT8_PERIOD_MS) + 1;
         self.message_in(letter, text, other, next);
@@ -914,7 +914,7 @@ impl World {
         });
     }
 
-    /// The operator asks for a LevelFinding at the station.
+    /// The operator asks for a LevelFinding at the OwnStation.
     pub fn find_level(&mut self, letter: StationLetter) {
         self.transmit(letter, |t| {
             t.find_level(FindLevel);
@@ -922,7 +922,7 @@ impl World {
         });
     }
 
-    /// The station's own halt.
+    /// The OwnStation's own halt.
     pub fn station_halts(&mut self, letter: StationLetter) {
         self.transmit(letter, |t| t.transmit_allowed_changed(false));
     }
@@ -933,7 +933,7 @@ impl World {
         self.pump();
     }
 
-    /// The operator's emergency halt: the shack's order and each station's halt.
+    /// The operator's emergency halt: the shack's order and each OwnStation's halt.
     pub fn emergency_halt(&mut self) {
         self.rc.halt_transmitter(HaltTransmitter);
         self.halt_every_transmit();
@@ -941,8 +941,8 @@ impl World {
     }
 
     fn halt_every_transmit(&mut self) {
-        for station in &mut self.stations {
-            if let Some(transmit) = &mut station.transmit {
+        for own_station in &mut self.own_stations {
+            if let Some(transmit) = &mut own_station.transmit {
                 transmit.transmit_allowed_changed(false);
             }
         }
@@ -1022,7 +1022,7 @@ impl World {
         self.twin().radio_not_ready
     }
 
-    /// The SliceAudioValues last given to the station's receive; none before the first.
+    /// The SliceAudioValues last given to the OwnStation's receive; none before the first.
     pub fn slice_audio(&self, letter: StationLetter) -> Option<SliceAudioValues> {
         let all = self.events.all.borrow();
         all.iter().rev().find_map(|(_, e)| match e {
@@ -1035,7 +1035,7 @@ impl World {
         self.slice_audio(letter).is_some_and(|v| v.audio_ready)
     }
 
-    /// Whether the transmitter's approval holds for the station, by what it was given.
+    /// Whether the transmitter's approval holds for the OwnStation, by what it was given.
     pub fn approved(&self, letter: StationLetter) -> bool {
         let all = self.events.all.borrow();
         let last = all.iter().rev().find_map(|(_, e)| match e {
@@ -1194,7 +1194,7 @@ impl World {
         });
     }
 
-    /// A message of the station is on the air with its audio.
+    /// A message of the OwnStation is on the air with its audio.
     #[track_caller]
     pub fn on_the_air(&mut self, letter: StationLetter) {
         let mark = self.mark();
@@ -1204,7 +1204,7 @@ impl World {
         });
     }
 
-    /// In a direct World: the station is approved and the radio keyed for it.
+    /// In a direct World: the OwnStation is approved and the radio keyed for it.
     #[track_caller]
     pub fn keyed_for(&mut self, letter: StationLetter, transmitter_use: TransmitterUse) {
         let mark = self.mark();
@@ -1230,7 +1230,7 @@ impl World {
         self.until_released();
     }
 
-    /// In a direct World: a tone of 1500 Hz plays for the station.
+    /// In a direct World: a tone of 1500 Hz plays for the OwnStation.
     #[track_caller]
     pub fn tone_for(&mut self, letter: StationLetter, transmitter_use: TransmitterUse) {
         self.keyed_for(letter, transmitter_use);

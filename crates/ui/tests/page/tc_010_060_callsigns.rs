@@ -102,18 +102,18 @@ struct Listening {
 }
 
 impl Listening {
-    /// The page of a station in this mode, with the switch so. The sound begins one second before the
-    /// first period.
+    /// The page of an OwnStation in this mode, with the switch so. The sound begins one second
+    /// before the first period.
     fn open(mode: OperatingMode, is_on: bool) -> Self {
         let display = display_with(|d| {
             d.signal_height_px = Some(HEIGHT_PX);
             d.waterfall_callsigns = is_on;
         });
         let shack = with_shack(shack_base(), display);
-        let station = base_with(StationValue::OperatingMode(mode));
+        let own_station = base_with(StationValue::OperatingMode(mode));
         let began = T0 - 1000;
         Listening {
-            page: Page::open(Opening::new(shack, station)),
+            page: Page::open(Opening::new(shack, own_station)),
             mode,
             began,
             now: began,
@@ -160,7 +160,7 @@ impl Listening {
 
     fn change_band(&mut self, band: &str) {
         self.page
-            .station(A, vec![StationValue::Band(Some(band.into()))]);
+            .own_station(A, vec![StationValue::Band(Some(band.into()))]);
         self.page.settle();
     }
 
@@ -248,7 +248,7 @@ impl Listening {
             assert!(
                 (is_x - x).abs() <= near && (is_y - y).abs() <= near,
                 "{when}: a callsign beside its signal makes the operator call or avoid the wrong \
-                 station: {signal:?} is at {x}, {y}, not {shown:?}"
+                 OtherStation: {signal:?} is at {x}, {y}, not {shown:?}"
             );
             assert!(
                 shown.left >= left - 0.6
@@ -356,22 +356,22 @@ impl Listening {
     }
 }
 
-/// Twenty stations over the width of the waterfall, the first three with a highlight, grey, and with
-/// neither.
+/// Twenty OtherStations over the width of the waterfall, the first three with a highlight, grey,
+/// and with neither.
 fn twenty_stations() -> Vec<Signal> {
-    let stations = (0..20u8).map(|n| {
+    let other_stations = (0..20u8).map(|n| {
         let call = format!("DL{}A{}", n % 10, char::from(b'A' + n));
         let hz = 200.0 + 130.0 * f64::from(n);
         signal(u32::from(n) + 1, &call, hz, -5 - i32::from(n))
     });
-    let mut stations: Vec<Signal> = stations.collect();
-    (stations[1].highlight, stations[1].is_grey) = (None, true);
-    stations[2].highlight = None;
-    stations
+    let mut other_stations: Vec<Signal> = other_stations.collect();
+    (other_stations[1].highlight, other_stations[1].is_grey) = (None, true);
+    other_stations[2].highlight = None;
+    other_stations
 }
 
-/// Two stations 1 Hz apart, and three there, of which the weakest is the one in the middle of the
-/// decoding.
+/// Two OtherStations 1 Hz apart, and three there, of which the weakest is the one in the middle of
+/// the decoding.
 fn close_stations(first: u32) -> ([Signal; 2], [Signal; 2], Signal) {
     (
         [
@@ -387,43 +387,51 @@ fn close_stations(first: u32) -> ([Signal; 2], [Signal; 2], Signal) {
 }
 
 // The operator reads from the waterfall whom to call: a callsign on another signal, in another colour,
-// or of the band he left makes him call or avoid the wrong station, and one that takes his click sets
-// an offset he did not choose.
+// or of the band he left makes him call or avoid the wrong OtherStation, and one that takes his
+// click sets an offset he did not choose.
 // Proves: TC-010-060
 #[test]
 fn in_ft8_each_callsign_stands_turned_on_its_signal_until_the_band_changes_or_the_switch_is_off() {
     let mut band = Listening::open(OperatingMode::Ft8, true);
-    let mut stations = twenty_stations();
-    band.hear_period(T0, &stations);
+    let mut other_stations = twenty_stations();
+    band.hear_period(T0, &other_stations);
     band.hear_until(T0 + 25_000);
-    band.assert_on_signals(T0, &stations, 0.0, "after the period");
-    band.assert_these_alone(&[&stations], "after the period");
+    band.assert_on_signals(T0, &other_stations, 0.0, "after the period");
+    band.assert_these_alone(&[&other_stations], "after the period");
 
     // Each has the colour of its row.
-    let highlighted = band.callsign(&stations[0]).colour;
+    let highlighted = band.callsign(&other_stations[0]).colour;
     assert_eq!(highlighted, "rgb(255, 102, 102)", "its highlight");
-    assert_eq!(highlighted, band.row_colour(&stations[0]), "as its row");
-    let grey = band.callsign(&stations[1]).colour;
-    let plain = band.callsign(&stations[2]).colour;
+    assert_eq!(
+        highlighted,
+        band.row_colour(&other_stations[0]),
+        "as its row"
+    );
+    let grey = band.callsign(&other_stations[1]).colour;
+    let plain = band.callsign(&other_stations[2]).colour;
     assert_ne!(grey, plain, "a grey message is told from the others");
     assert_ne!(plain, highlighted, "a message without a highlight");
-    stations[2].highlight = Some(OTHER_HIGHLIGHT);
-    band.give(&stations[2..3], T0);
-    let highlighted = band.callsign(&stations[2]).colour;
+    other_stations[2].highlight = Some(OTHER_HIGHLIGHT);
+    band.give(&other_stations[2..3], T0);
+    let highlighted = band.callsign(&other_stations[2]).colour;
     assert_eq!(
         highlighted, "rgb(102, 255, 102)",
-        "the operator misses a station that has become worth a call"
+        "the operator misses an OtherStation that has become worth a call"
     );
-    assert_eq!(highlighted, band.row_colour(&stations[2]), "as its row");
+    assert_eq!(
+        highlighted,
+        band.row_colour(&other_stations[2]),
+        "as its row"
+    );
 
-    // The next period comes with stations that lie on each other.
+    // The next period comes with OtherStations that lie on each other.
     let second = T0 + 15_000;
     let (pair, strongest, weakest) = close_stations(101);
     let [low, high] = strongest.clone();
     let decoded = [pair.to_vec(), vec![low, weakest, high]].concat();
     band.hear_period(second, &decoded);
     band.hear_until(second + 25_000);
-    band.assert_on_signals(T0, &stations, 0.0, "one period later");
+    band.assert_on_signals(T0, &other_stations, 0.0, "one period later");
     for two in [&pair, &strongest] {
         band.assert_on_signals(second, two, PAIR_ASIDE_PX, "two at one place");
         let [low, high] = [&two[0], &two[1]].map(|one| band.callsign(one));
@@ -432,10 +440,13 @@ fn in_ft8_each_callsign_stands_turned_on_its_signal_until_the_band_changes_or_th
             "side by side in the order of their frequencies: {low:?}, {high:?}"
         );
     }
-    band.assert_these_alone(&[&stations, &pair, &strongest], "the two strongest alone");
+    band.assert_these_alone(
+        &[&other_stations, &pair, &strongest],
+        "the two strongest alone",
+    );
 
     // A click on a callsign is one on the waterfall below.
-    let clicked = stations[5].clone();
+    let clicked = other_stations[5].clone();
     let at = band.callsign(&clicked).middle();
     let (asked, hz) = band.offsets_asked_at(at);
     for hz in hz {
@@ -453,8 +464,8 @@ fn in_ft8_each_callsign_stands_turned_on_its_signal_until_the_band_changes_or_th
         "a click on a callsign asks for the same offsets as without callsigns"
     );
     band.press_the_switch(true);
-    band.assert_on_signals(T0, &stations, 0.0, "switched on again");
-    band.assert_these_alone(&[&stations, &pair, &strongest], "switched on again");
+    band.assert_on_signals(T0, &other_stations, 0.0, "switched on again");
+    band.assert_these_alone(&[&other_stations, &pair, &strongest], "switched on again");
 
     // The band changes within a period of which some messages are decoded already.
     let third = T0 + 30_000;
@@ -471,7 +482,7 @@ fn in_ft8_each_callsign_stands_turned_on_its_signal_until_the_band_changes_or_th
     band.hear_until(third + 15_000);
     band.page.items(A, period(third, messages(&early, third)));
     band.hear_until(third + 24_000);
-    band.assert_these_alone(&[], "a station of the band left is not on this one");
+    band.assert_these_alone(&[], "an OtherStation of the band left is not on this one");
     let fourth = third + 15_000;
     let new = [signal(301, "EA3CCC", 700.0, -8)];
     band.hear_period(fourth, &new);

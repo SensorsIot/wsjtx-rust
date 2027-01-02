@@ -15,11 +15,11 @@ pub const IN_ONE_PROGRAM: u64 = 42;
 /// Longer than the longest tone of a message, from the start of its period.
 pub const SENT_MS: i64 = 5_700;
 
-/// The other stations. Two QSOs in a row with the same one would be logged once.
+/// The OtherStations. Two QSOs in a row with the same one would be logged once.
 const CALLS: [&str; 4] = ["W9XYZ", "N0ABC", "K5DEF", "W3GHI"];
 
-/// Those of the courses that begin with his R and report, one for each course of a program: from a
-/// station that is in the log already it would belong to the logged QSO and give no record.
+/// Those of the courses that begin with his R and report, one for each course of a program: from an
+/// OtherStation that is in the log already it would belong to the logged QSO and give no record.
 #[rustfmt::skip]
 const REPORTERS: [&str; IN_ONE_PROGRAM as usize] = [
     "W4AAA", "W4AAB", "W4AAC", "W4AAD", "W4AAE", "W4AAF", "W4AAG", "W4AAH", "W4AAI", "W4AAJ",
@@ -29,8 +29,8 @@ const REPORTERS: [&str; IN_ONE_PROGRAM as usize] = [
     "W4ABO", "W4ABP",
 ];
 
-/// What of the QSO a course plays, always up to our last message. The operator chooses the station
-/// at the first message heard.
+/// What of the QSO a course plays, always up to our last message. The operator chooses the
+/// OtherStation at the first message heard.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[allow(
     clippy::enum_variant_names,
@@ -271,7 +271,7 @@ impl Thing {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Course {
     pub stretch: Stretch,
-    /// The other station.
+    /// The OtherStation.
     pub his: &'static str,
     /// Our messages it plays; only a course cut down plays fewer than the stretch has.
     pub own: usize,
@@ -290,7 +290,7 @@ impl Course {
         }
     }
 
-    /// Each undisturbed QSO, in lists for one program each; the stations take turns in a list.
+    /// Each undisturbed QSO, in lists for one program each; the OtherStations take turns in a list.
     pub fn every_undisturbed() -> Vec<Vec<Course>> {
         let of_program = |first: usize| {
             let stretches = Stretch::ALL.into_iter().enumerate();

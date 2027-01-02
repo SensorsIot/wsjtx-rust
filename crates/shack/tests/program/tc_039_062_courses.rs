@@ -24,8 +24,8 @@ pub fn started(folder: &TestFolder) -> Course {
     Course::start(&start, OperatingMode::Ft4)
 }
 
-/// Auto calls this station on his CQ, he answers at once, and the QSO is logged; `also` is on the
-/// band in both periods in which he sends.
+/// Auto calls this OtherStation on his CQ, he answers at once, and the QSO is logged; `also` is on
+/// the band in both periods in which he sends.
 #[track_caller]
 pub fn works(course: &mut Course, other: &Other, also: &[Signal]) {
     works_on(course, other, &other.cq(""), also);
@@ -38,7 +38,7 @@ fn works_on(course: &mut Course, other: &Other, cq: &Signal, also: &[Signal]) {
     works_called(course, other, cq, also);
 }
 
-/// The rest of a QSO whose other station has been called on this CQ, from his answer on.
+/// The rest of a QSO whose OtherStation has been called on this CQ, from his answer on.
 #[track_caller]
 fn works_called(course: &mut Course, other: &Other, cq: &Signal, also: &[Signal]) {
     let call = other.callsign;
@@ -50,7 +50,7 @@ fn works_called(course: &mut Course, other: &Other, cq: &Signal, also: &[Signal]
     course.sends(&format!("{call} K1ABC 73"));
 }
 
-/// The rest of a QSO whose other station has called the shack, from the report on.
+/// The rest of a QSO whose OtherStation has called the shack, from the report on.
 #[track_caller]
 pub fn works_caller(course: &mut Course, other: &Other, also: &[Signal]) {
     let call = other.callsign;
@@ -102,7 +102,7 @@ fn auto_works_the_stations_by_distance_and_calls_cq_when_nobody_is_left() {
         snr_db: -11.0,
         ..Other::new("VK3ABC", "QF22", 700.0)
     };
-    /// The operator's Tx offset, clear of every station heard.
+    /// The operator's Tx offset, clear of every OtherStation heard.
     const OPERATORS_HZ: f64 = 2000.0;
 
     let folder = TestFolder::new();
@@ -225,13 +225,13 @@ fn a_caller_comes_first_also_before_a_station_that_does_not_answer_who_is_else_g
     course.ends();
 }
 
-/// The controls name this station as given up after its UnansweredCalls.
+/// The controls name this OtherStation as given up after its UnansweredCalls.
 #[track_caller]
 pub fn given_up(course: &Course, other: &Other) {
     left_for(course, other, LeaveReason::Repetitions);
 }
 
-/// The controls name this station as left for this reason.
+/// The controls name this OtherStation as left for this reason.
 #[track_caller]
 pub fn left_for(course: &Course, other: &Other, leave_reason: LeaveReason) {
     let left = Leaving {
@@ -244,7 +244,7 @@ pub fn left_for(course: &Course, other: &Other, leave_reason: LeaveReason) {
     );
 }
 
-/// The operator has put this station on the ignore list to have no QSO with it.
+/// The operator has put this OtherStation on the ignore list to have no QSO with it.
 #[track_caller]
 pub fn ignores(course: &Course, other: &Other) {
     changes_ignore_list(course, other.callsign, true);
@@ -263,7 +263,7 @@ pub fn changes_ignore_list(course: &Course, entry: &str, ignore: bool) {
     assert!(taken(&answer), "{entry} on the ignore list: {answer:?}");
 }
 
-/// Else a station the operator wants no QSO with gets one as soon as nobody else is there.
+/// Else an OtherStation the operator wants no QSO with gets one as soon as nobody else is there.
 // Proves: TC-039-062
 #[test]
 fn an_ignored_caller_is_never_called_though_the_station_called_is_silent_and_nobody_else_calls() {
@@ -300,8 +300,8 @@ pub fn contest_on(band: &str) -> Contest {
 }
 
 /// The bands of a contest say where a QSO counts. Else Auto transmits by itself where nothing is won
-/// by it, or lets somebody wait there who calls the operator, for a station that never answered; or it
-/// breaks off a QSO there for the next caller.
+/// by it, or lets somebody wait there who calls the operator, for an OtherStation that never
+/// answered; or it breaks off a QSO there for the next caller.
 // Proves: TC-039-062
 #[test]
 fn off_the_bands_of_the_contest_auto_works_who_calls_one_after_the_other_and_sends_nothing_else() {
@@ -354,7 +354,7 @@ fn off_the_bands_of_the_contest_auto_works_who_calls_one_after_the_other_and_sen
     works_caller(&mut course, &CALLS_MEANWHILE, &cq);
     nobody_is_called(&course);
 
-    // The operator chooses a station himself, and it does not answer.
+    // The operator chooses an OtherStation himself, and it does not answer.
     course.hears_all(&cq);
     course.double_clicks(&cq[0].text);
     course.sends("JA1ABC K1ABC FN42");
@@ -473,8 +473,8 @@ fn auto_switched_off_lets_an_answered_qso_run_to_its_end_and_a_call_go_on_until_
     course.ends();
 }
 
-/// Else the transmitter calls a silent station longer than the operator has set, only because he has
-/// switched something on the page meanwhile.
+/// Else the transmitter calls a silent OtherStation longer than the operator has set, only because
+/// he has switched something on the page meanwhile.
 // Proves: TC-039-062
 #[test]
 fn a_silent_station_gets_the_calls_of_the_strategy_selected_last_whatever_is_switched_meanwhile() {
@@ -534,14 +534,14 @@ fn a_silent_station_gets_the_calls_of_the_strategy_selected_last_whatever_is_swi
     course.ends();
 }
 
-/// The station called works W6ABC instead of answering.
+/// The OtherStation called works W6ABC instead of answering.
 const WORKS_ANOTHER: Other = Other::new("JA1ABC", "PM95", 1700.0);
 
-/// The next station of the list.
+/// The next OtherStation of the list.
 const NEXT: Other = Other::new("W9XYZ", "EN37", 1200.0);
 
-/// The operating strategy selected gives a station up after four UnansweredCalls, and not because
-/// it works another one.
+/// The operating strategy selected gives an OtherStation up after four UnansweredCalls, and not
+/// because it works another one.
 #[track_caller]
 pub fn leaves_after_four_calls(course: &Course) {
     course.program.strategy_changed(A, |strategy| {
@@ -551,7 +551,7 @@ pub fn leaves_after_four_calls(course: &Course) {
     });
 }
 
-/// The operating strategy selected is "Default" as shipped, which leaves a station that works
+/// The operating strategy selected is "Default" as shipped, which leaves an OtherStation that works
 /// another one.
 #[track_caller]
 pub fn leaves_who_works_another(course: &Course) {
@@ -560,7 +560,7 @@ pub fn leaves_who_works_another(course: &Course) {
     assert!(strategy.auto_keys.leave_when_working_another);
 }
 
-/// The page shows this many calls left before the station called is given up.
+/// The page shows this many calls left before the OtherStation called is given up.
 #[track_caller]
 fn calls_left(course: &Course, remaining: i64) {
     let left = LeaveCount { remaining };
@@ -573,7 +573,7 @@ fn calls_left(course: &Course, remaining: i64) {
     );
 }
 
-/// The page shows whom the station called works.
+/// The page shows whom the OtherStation called works.
 #[track_caller]
 fn busy_with(course: &Course, other: Option<&str>) {
     assert_eq!(
@@ -583,10 +583,10 @@ fn busy_with(course: &Course, other: Option<&str>) {
     );
 }
 
-/// The shack, whose limit is four calls, is about to call this station on his CQ. He works three
-/// others one after the other instead, each over three periods: every call goes out, and the calls
-/// left go down only when he begins with a new one. Then he is heard beginning with the fourth.
-/// `also` is on the band in each of his periods.
+/// The shack, whose limit is four calls, is about to call this OtherStation on his CQ. He works
+/// three others one after the other instead, each over three periods: every call goes out, and the
+/// calls left go down only when he begins with a new one. Then he is heard beginning with the
+/// fourth. `also` is on the band in each of his periods.
 #[track_caller]
 pub fn works_four_others(course: &mut Course, him: &Other, also: &[Signal]) {
     let call = format!("{} K1ABC FN42", him.callsign);
@@ -600,7 +600,7 @@ pub fn works_four_others(course: &mut Course, him: &Other, also: &[Signal]) {
             course.hears_all(&with(to(other, end), also));
             course.begins(&call);
             calls_left(course, left);
-            // His RR73 ends his QSO with that station.
+            // His RR73 ends his QSO with that OtherStation.
             busy_with(course, (end != "RR73").then_some(other));
             course.transmission_ends();
         }
@@ -608,8 +608,8 @@ pub fn works_four_others(course: &mut Course, him: &Other, also: &[Signal]) {
     course.hears_all(&with(to("VE3ABC", "-10"), also));
 }
 
-/// WORKS_ANOTHER is given up: Auto works the next station, with `also` on the band, and does not
-/// answer his new CQ, which comes within his retry pause.
+/// WORKS_ANOTHER is given up: Auto works the next OtherStation, with `also` on the band, and does
+/// not answer his new CQ, which comes within his retry pause.
 #[track_caller]
 fn the_next_one_is_worked(mut course: Course, also: &[Signal]) {
     works(&mut course, &NEXT, also);
@@ -621,8 +621,8 @@ fn the_next_one_is_worked(mut course: Course, also: &[Signal]) {
     course.ends();
 }
 
-/// Else the shack leaves a station that it could have worked between two of his QSOs, or calls
-/// without end one that never answers.
+/// Else the shack leaves an OtherStation that it could have worked between two of his QSOs, or
+/// calls without end one that never answers.
 // Proves: TC-039-062
 #[test]
 fn a_station_that_works_others_is_called_until_he_begins_with_the_fourth_and_then_the_next_one() {
@@ -635,7 +635,7 @@ fn a_station_that_works_others_is_called_until_he_begins_with_the_fourth_and_the
     the_next_one_is_worked(course, &[WORKS_ANOTHER.sends("VE3ABC JA1ABC RR73")]);
 }
 
-/// Else the transmitter calls without end a station that went to another one and is gone.
+/// Else the transmitter calls without end an OtherStation that went to another one and is gone.
 // Proves: TC-039-062
 #[test]
 fn a_station_heard_once_working_another_and_then_no_more_is_given_up_and_the_next_one_called() {
@@ -660,7 +660,7 @@ fn a_station_heard_once_working_another_and_then_no_more_is_given_up_and_the_nex
 }
 
 /// On a slow PC the last list comes after the next own period has begun. Else the radio is keyed
-/// there twice, first for the station given up, or the next one is called a period later.
+/// there twice, first for the OtherStation given up, or the next one is called a period later.
 // Proves: TC-039-062
 #[test]
 fn a_late_list_that_gives_a_station_up_keys_the_radio_once_for_the_next_one_in_that_period() {
@@ -696,8 +696,8 @@ fn sends_at_once(course: &mut Course, message: &str, heard: &Signal) {
     course.sent_in(heard.period_start_ms + period_ms(OperatingMode::Ft4));
 }
 
-/// Else Auto loses four periods on a station that works somebody else, or loses the station itself,
-/// which is free again a moment later, to the retry pause.
+/// Else Auto loses four periods on an OtherStation that works somebody else, or loses the
+/// OtherStation itself, which is free again a moment later, to the retry pause.
 // Proves: TC-039-062
 #[test]
 fn a_station_that_works_another_is_left_at_once_and_called_again_as_soon_as_it_is_free() {
@@ -733,7 +733,8 @@ fn a_station_that_works_another_is_left_at_once_and_called_again_as_soon_as_it_i
 }
 
 /// On a slow PC the list comes after the next own period has begun. Else the radio is keyed there
-/// twice, first for the station that works another one, or the next one is called a period later.
+/// twice, first for the OtherStation that works another one, or the next one is called a period
+/// later.
 // Proves: TC-039-062
 #[test]
 fn a_late_list_with_the_station_working_another_keys_the_radio_once_for_the_next_one() {
@@ -788,8 +789,8 @@ fn a_station_in_qso_with_another_is_called_at_its_cq_and_not_again_once_it_is_wo
     course.ends();
 }
 
-/// Else Auto calls the station again at once that the operator has just stopped calling, or that does
-/// not hear us; or it forgets for the whole evening a station that still calls CQ.
+/// Else Auto calls the OtherStation again at once that the operator has just stopped calling, or
+/// that does not hear us; or it forgets for the whole evening an OtherStation that still calls CQ.
 // Proves: TC-039-062
 #[test]
 fn a_station_halted_and_one_given_up_are_called_again_at_their_cq_only_after_10_minutes() {
@@ -829,8 +830,8 @@ fn a_station_halted_and_one_given_up_are_called_again_at_their_cq_only_after_10_
     course.ends();
 }
 
-/// Else Auto calls a station again at once that has just fallen silent, and the page shows it as worth
-/// a call, only because somebody else was answered in the moment it was given up.
+/// Else Auto calls an OtherStation again at once that has just fallen silent, and the page shows it
+/// as worth a call, only because somebody else was answered in the moment it was given up.
 // Proves: TC-039-062
 #[test]
 fn a_station_given_up_as_a_caller_is_answered_waits_10_minutes_too_before_auto_calls_it() {
@@ -869,7 +870,10 @@ fn a_station_given_up_as_a_caller_is_answered_waits_10_minutes_too_before_auto_c
         course.sends_nothing(1);
         shown_as(course, &cq, RankingClass::Wait);
         let row = course.program.ranking_of(A, &cq.text).expect("his row");
-        assert_eq!(row.highlight, None, "a station that waits has no colour");
+        assert_eq!(
+            row.highlight, None,
+            "an OtherStation that waits has no colour"
+        );
     };
     waits(&course);
     course.sets_auto(true);
@@ -887,9 +891,9 @@ fn a_station_given_up_as_a_caller_is_answered_waits_10_minutes_too_before_auto_c
     course.ends();
 }
 
-/// Under Default a new DXCC entity goes before a farther station, or the operator misses it. And a
-/// callsign he has worked here is not called again, whether its entity is confirmed or not: else Auto
-/// transmits to the same stations all evening.
+/// Under Default a new DXCC entity goes before a farther OtherStation, or the operator misses it.
+/// And a callsign he has worked here is not called again, whether its entity is confirmed or not:
+/// else Auto transmits to the same OtherStations all evening.
 // Proves: TC-039-062
 #[test]
 fn under_default_auto_calls_the_nearer_new_entity_then_the_farther_station_and_no_worked_callsign()
@@ -897,9 +901,9 @@ fn under_default_auto_calls_the_nearer_new_entity_then_the_farther_station_and_n
     /// His entity is worked on 40 m, and on this band in FT8.
     const NEAR_NEW_ENTITY: Other = Other::new("DL1ABC", "JO51", 700.0);
     const FAR_WORKED_ENTITY: Other = Other::new("JA1ABC", "PM95", 1200.0);
-    /// The only station of his entity in the log.
+    /// The only OtherStation of his entity in the log.
     const WORKED: Other = Other::new("VK3ABC", "QF22", 1700.0);
-    /// His entity is confirmed here by another station.
+    /// His entity is confirmed here by another OtherStation.
     const WORKED_IN_CONFIRMED: Other = Other::new("G4ABC", "IO91", 2300.0);
 
     let folder = TestFolder::new();
@@ -996,7 +1000,8 @@ fn for_new_dxcc_auto_calls_the_entity_never_worked_here_and_the_operator_the_unc
     course.ends();
 }
 
-/// Else a station called at the end of its QSO is left because it repeats a message of that QSO.
+/// Else an OtherStation called at the end of its QSO is left because it repeats a message of that
+/// QSO.
 // Proves: TC-039-062
 #[test]
 fn a_station_that_goes_on_with_the_one_it_worked_is_called_on_until_it_begins_with_another() {
@@ -1043,8 +1048,8 @@ fn a_station_that_has_answered_is_not_left_when_it_then_works_another() {
     course.ends();
 }
 
-/// Else a rare station, which works many callers and often two at a time, is left before our turn
-/// comes, or called without end.
+/// Else a rare OtherStation, which works many callers and often two at a time, is left before our
+/// turn comes, or called without end.
 // Proves: TC-039-062
 #[test]
 fn under_a_dxcc_strategy_a_station_that_works_callers_in_parallel_is_left_when_he_begins_the_tenth()

@@ -20,8 +20,8 @@ pub enum ShackTimeCondition {
     Unsynchronized,
 }
 
-/// WsjtRustShack::OwnStation::letter: the station whose end of ShackTime::receiveShackTimePort an
-/// item comes over.
+/// WsjtRustShack::OwnStation::letter: the OwnStation whose end of ShackTime::receiveShackTimePort
+/// an item comes over.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StationLetter {
     A,

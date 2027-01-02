@@ -59,9 +59,9 @@ export function distanceText(ranked) {
   return Number.isFinite(entity?.km) ? `~${entity.km} km` : "";
 }
 
-/** What can be new about a station, the most valuable first, by the name of the flag for what is new at
- * all, with its value; the flag for the band has `_band` behind it. A HighlightClass has the name of its
- * flag. */
+/** What can be new about an OtherStation, the most valuable first, by the name of the flag for what
+ * is new at all, with its value; the flag for the band has `_band` behind it. A HighlightClass has
+ * the name of its flag. */
 const NEW_THINGS = Object.freeze({
   not_worked_before_dxcc_entity: (ranked) => ranked.dxcc_entity?.shown_name,
   not_worked_before_cq_zone: (ranked) => ranked.dxcc_entity?.cq_zone,
@@ -72,7 +72,7 @@ const NEW_THINGS = Object.freeze({
 });
 
 /** The tip of a received row ('CL-010-16'): why it has its highlight, what else is new about its
- * station, and the reason ranking gives.
+ * OtherStation, and the reason ranking gives.
  * @param {object} message
  * @param {object|null|undefined} ranked
  * @returns {string} empty where there is nothing to say */
@@ -91,7 +91,7 @@ export function tipOf(message, ranked) {
   return [...said, ranked.why].filter(Boolean).join(" · ");
 }
 
-/** The help of the mark of who heard the own station ('CL-010-49'). */
+/** The help of the mark of who heard the OwnStation ('CL-010-49'). */
 export const HEARD_HELP =
   "Who heard us a short time ago, by PSK Reporter. A ring: a receiver in the grid square of the row's station or in " +
   "the eight squares around it. A filled disc: the row's station itself. Point at the mark or tap it to see why. It " +
@@ -120,10 +120,10 @@ export function isInSurroundings(square, other) {
   return Math.min(apart, SQUARES_AROUND - apart) <= 1 && Math.abs(one.north - two.north) <= 1;
 }
 
-/** Who heard the own station, for the row of a station ('CL-010-49').
+/** Who heard the OwnStation, for the row of an OtherStation ('CL-010-49').
  * @param {{callsign: string, grid_square?: string, spot_seconds: number, snr_db?: number}[]} receivers
  *   heard_by_receivers
- * @param {string|null} callsign the row's station
+ * @param {string|null} callsign the row's OtherStation
  * @param {string|null|undefined} square its grid square
  * @returns {{kind: "station"|"surroundings", receivers: object[]}|null} */
 export function heardFor(receivers, callsign, square) {
@@ -133,7 +133,7 @@ export function heardFor(receivers, callsign, square) {
   return near.length > 0 ? { kind: "surroundings", receivers: near } : null;
 }
 
-/** How long ago a receiver heard the own station, in whole minutes.
+/** How long ago a receiver heard the OwnStation, in whole minutes.
  * @param {number|undefined} spotSeconds
  * @param {unknown} timeMs the shack time as last given
  * @returns {string} empty while one of the two is not given */
@@ -144,7 +144,7 @@ function agoText(spotSeconds, timeMs) {
 
 /** Why a row has its mark.
  * @param {{kind: string, receivers: object[]}} heard
- * @param {string|null|undefined} square the grid square of the row's station
+ * @param {string|null|undefined} square the grid square of the row's OtherStation
  * @param {unknown} timeMs the shack time as last given */
 export function heardText({ kind, receivers }, square, timeMs) {
   const levels = receivers.map((one) => one.snr_db).filter(Number.isFinite);
@@ -169,9 +169,9 @@ export function dtText(seconds) {
 
 /** What Band Activity shows: on top the callers of the newest RankedList, who wait for an answer,
  * also from earlier periods ('CL-010-09'); below them the last period received, and above that the
- * period this station has transmitted in since, which takes nothing away. A period counts from its
- * RankedList on, and none whose RankedList is marked hidden. Deliberately no running list as in
- * WSJT-X: every other row is fresh, and the top line is the station Auto calls.
+ * period this OwnStation has transmitted in since, which takes nothing away. A period counts from
+ * its RankedList on, and none whose RankedList is marked hidden. Deliberately no running list as in
+ * WSJT-X: every other row is fresh, and the top line is the OtherStation Auto calls.
  * @param {import("./link.mjs").Shown} shown
  * @param {{start: number, source: number}|null} erased the latest period that was erased; it and
  *   those before it do not show again
@@ -223,7 +223,7 @@ function metOf(shown, list) {
 
 const isCaller = ({ ranked }) => ranked.result_kind === "calls_own_callsign";
 
-/** Whether Auto may call the station of a message: its class is 0 to 2 ('FR-046'). */
+/** Whether Auto may call the OtherStation of a message: its class is 0 to 2 ('FR-046'). */
 const mayBeCalled = ({ ranked }) => Number.isFinite(ranked.ranking_class) && ranked.ranking_class <= 2;
 
 /** The messages of a period with each caller who waits no more behind those Auto may call; he keeps his
@@ -429,7 +429,7 @@ function buildReason(place) {
  * @param {(callsign: string) => void} with_.giveDxCall
  * @param {(met: object) => void} with_.call
  * @param {(callsign: string, country: string|undefined, event: MouseEvent) => void} with_.offerChoices
- *   country: the ignore_entry of the station's DXCC entity, where that is known
+ *   country: the ignore_entry of the OtherStation's DXCC entity, where that is known
  * @returns {{show(shown: object, shack: object): void, showTime(shack: object): void, erase(): void}}
  *   showTime shows the ages of the marks anew at a tick of the shack time */
 export function buildBandActivity(place, { giveDxCall, call, offerChoices }) {
@@ -451,7 +451,7 @@ export function buildBandActivity(place, { giveDxCall, call, offerChoices }) {
   let mode;
 
   // WSJT-X selects a call on double-click. A single click here gives the DXCall to the log
-  // so the operator can look up a station without interrupting a QSO.
+  // so the operator can look up an OtherStation without interrupting a QSO.
   const giveSender = ({ message }) => {
     const callsign = senderOf(message);
     if (callsign) giveDxCall(callsign);
@@ -641,7 +641,7 @@ function keepAtEnd(list, rows) {
  * @param {HTMLElement} place
  * @param {(met: object) => void} call
  * @returns {{show(shown: object, shack: object): void, showTime(shack: object): void, erase(): void}}
- *   showTime shows the age of the other station's report anew at a tick of the shack time */
+ *   showTime shows the age of the OtherStation's report anew at a tick of the shack time */
 export function buildRxFrequency(place, call) {
   const document = place.ownerDocument;
   const span = (name) => make(document, "span", { "data-value": name });
@@ -696,7 +696,7 @@ export function buildRxFrequency(place, call) {
     last = -1;
     // WSJT-X erases both lists at a change of band only with its option erase_BandActivity, off at
     // first (widgets/mainwindow.cpp, Configuration.cpp). Here both always show nothing of the former
-    // band, so that no station of it is taken for one heard now ('CL-057-04').
+    // band, so that no OtherStation of it is taken for one heard now ('CL-057-04').
     shown.rx_frequency.forEach((message, at) => {
       if (at < erased) return;
       // A message transmit gave has no RankedMessages.

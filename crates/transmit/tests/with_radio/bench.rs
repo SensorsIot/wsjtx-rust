@@ -1,4 +1,4 @@
-//! The real Transmit of station A on the radio thread of the radio controller's tests, with the
+//! The real Transmit of OwnStation A on the radio thread of the radio controller's tests, with the
 //! linked Hamlib and the IC-7300 simulator, in the PC's own time. What it plays is taken by the
 //! FakeOutput of those tests at AudioOutputSeam.
 //!
@@ -63,7 +63,7 @@ impl HamlibSeam for WrittenDown {
 pub struct Bench {
     pub transmit: Transmit,
     pub w: World,
-    /// What a sample is multiplied by at the level the station has at first.
+    /// What a sample is multiplied by at the level the OwnStation has at first.
     pub scale: f32,
     answers: Rc<RefCell<Vec<Answer>>>,
     /// The events of the radio controller already given to transmit.
@@ -73,9 +73,9 @@ pub struct Bench {
 }
 
 impl Bench {
-    /// The radio linked and released on 20 m with this split operation, the station's slice live,
-    /// its Tx offset as given, and nothing but silence played. The look at the simulator comes
-    /// before the product starts.
+    /// The radio linked and released on 20 m with this split operation, the OwnStation's slice
+    /// live, its Tx offset as given, and nothing but silence played. The look at the simulator
+    /// comes before the product starts.
     #[track_caller]
     pub fn new(split: SplitOperation, tx_offset_hz: i64) -> Bench {
         crate::civ::the_simulator_answers_before_the_start();
@@ -183,7 +183,7 @@ impl Bench {
         }
     }
 
-    /// The station's QSO has this message to send in the next period alone.
+    /// The OwnStation's QSO has this message to send in the next period alone.
     pub fn message(&mut self, text: &str) {
         let next = self.w.clock.pc_ms().div_euclid(FT8_PERIOD_MS) + 1;
         let own_parity = match next % 2 {

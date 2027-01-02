@@ -6,8 +6,8 @@ pub mod rx_offset_range {
 }
 
 pub mod free_slot_limits {
-    /// With one period a single missed decode would open the place of a station that is still
-    /// there. More would keep a place closed longer after its station has left.
+    /// With one period a single missed decode would open the place of an OtherStation that is still
+    /// there. More would keep a place closed longer after its OtherStation has left.
     pub const PERIODS_PER_PARITY: usize = 2;
     pub const STEP_HZ: i64 = 10;
 }
@@ -65,7 +65,7 @@ pub mod estimate_limits {
     pub const MAX_DT_MS: i64 = 3000;
     pub const WINDOW_SECONDS: i64 = 120;
     pub const SIDE_MARGIN_MS: i64 = 100;
-    // One mistimed station, however often heard, must not set the shack time.
+    // One mistimed OtherStation, however often heard, must not set the shack time.
     pub const MIN_STATIONS: usize = 4;
     pub const SAME_SIDE_PCT: usize = 80;
 }

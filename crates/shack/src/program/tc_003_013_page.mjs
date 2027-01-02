@@ -33,14 +33,15 @@ const courses = new Map();
 let answer = [];
 let hasSent = false;
 
-/** What `give` gives for the ShackUI (null) and for each station. */
-const ofEach = (give) => new Map([null, ...LETTERS].map((station) => [station, give(station)]));
+/** What `give` gives for the ShackUI (null) and for each OwnStation. */
+const ofEach = (give) => new Map([null, ...LETTERS].map((ownStation) => [ownStation, give(ownStation)]));
 
 function openPage(mark) {
-  // before: the values at the last loss of the connection, by station; turns: those of the opening
-  // after it.
+  // before: the values at the last loss of the connection, by OwnStation; turns: those of the
+  // opening after it.
   const page = { socket: null, timer: null, tab: null, hidden: new Set(), link: null, before: null, turns: null };
-  // What page.mjs does at each change of the ShackUI and at the end of a station (placeStations).
+  // What page.mjs does at each change of the ShackUI and at the end of an OwnStation
+  // (placeStations).
   const askRows = () => {
     const values = page.link.shown(null).values;
     const active = values.get("attached_letters") ?? [];
@@ -70,13 +71,13 @@ function openPage(mark) {
       };
     },
     now: () => 0,
-    changed({ station }) {
-      if (station === null) askRows();
+    changed({ ownStation }) {
+      if (ownStation === null) askRows();
     },
     ended: askRows,
     connected() {},
     opened() {
-      if (page.before) page.turns = ofEach((station) => new Map(page.link.shown(station).turns));
+      if (page.before) page.turns = ofEach((ownStation) => new Map(page.link.shown(ownStation).turns));
     },
   });
   return page;
@@ -109,15 +110,15 @@ function periodShown(period) {
   return { start: period.start, source: period.source, rows };
 }
 
-/** What a page shows of the ShackUI (null) or of a station, by the name of each thing. */
-function shownBy(page, station, tab) {
-  const shown = page.link.shown(station);
+/** What a page shows of the ShackUI (null) or of an OwnStation, by the name of each thing. */
+function shownBy(page, ownStation, tab) {
+  const shown = page.link.shown(ownStation);
   const all = new Map();
   for (const [name, value] of shown.values) {
-    const section = station === null ? sectionOf.get(name) : undefined;
+    const section = ownStation === null ? sectionOf.get(name) : undefined;
     if (section === undefined || section === tab) all.set(`value ${name}`, value);
   }
-  if (station === null) {
+  if (ownStation === null) {
     if (tab !== null) all.set("values of the tab still to be answered", [...shown.stale].sort());
     return all;
   }
@@ -144,13 +145,13 @@ function textOf(value) {
 
 function compare({ open, now }) {
   const before = answer.length;
-  for (const station of [null, ...LETTERS]) {
-    const one = shownBy(open, station, now.tab);
-    const other = shownBy(now, station, now.tab);
+  for (const ownStation of [null, ...LETTERS]) {
+    const one = shownBy(open, ownStation, now.tab);
+    const other = shownBy(now, ownStation, now.tab);
     for (const name of new Set([...one.keys(), ...other.keys()])) {
       if (one.has(name) === other.has(name) && same(one.get(name), other.get(name))) continue;
       const what = name.startsWith("value ") ? "a value" : name;
-      const where = `${station === null ? "ShackUI" : `station ${station}`}, ${name}`;
+      const where = `${ownStation === null ? "ShackUI" : `OwnStation ${ownStation}`}, ${name}`;
       answer.push(`!${what}\t${where}\t${textOf(one.get(name))}\t${textOf(other.get(name))}`);
     }
   }
@@ -163,15 +164,15 @@ function compare({ open, now }) {
  * the connection. */
 function tellJudged(page) {
   if (!page.turns) return;
-  for (const [station, values] of page.before) {
-    const shown = page.link.shown(station);
+  for (const [ownStation, values] of page.before) {
+    const shown = page.link.shown(ownStation);
     for (const [name, value] of values) {
-      const section = station === null ? sectionOf.get(name) : undefined;
+      const section = ownStation === null ? sectionOf.get(name) : undefined;
       // The values of a tab come after the opening, those of another tab are not compared.
       const isJudged =
-        section === undefined ? shown.turns.get(name) === page.turns.get(station).get(name) : section === page.tab;
+        section === undefined ? shown.turns.get(name) === page.turns.get(ownStation).get(name) : section === page.tab;
       if (!isJudged || !shown.values.has(name) || same(value, shown.values.get(name))) continue;
-      answer.push(`+${station === null ? "ShackUI" : "StationUI"} ${name}`);
+      answer.push(`+${ownStation === null ? "ShackUI" : "StationUI"} ${name}`);
     }
   }
   page.before = null;
@@ -206,7 +207,7 @@ function take(lines) {
         course.now.socket.onmessage({ data: rest });
         break;
       case "o":
-        course.open.before = ofEach((station) => new Map(course.open.link.shown(station).values));
+        course.open.before = ofEach((ownStation) => new Map(course.open.link.shown(ownStation).values));
         course.open.turns = null;
         course.open.socket.onclose();
         break;

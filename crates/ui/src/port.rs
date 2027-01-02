@@ -38,7 +38,7 @@ pub struct MostWantedListDate {
 }
 
 /// WsjtRustManualSelector::StationChosen as the link carries it: it names its RankedMessage. The
-/// station gives the manual selector, or Auto while it is on, the RankedMessage itself
+/// OwnStation gives the manual selector, or Auto while it is on, the RankedMessage itself
 /// (StationUI::ranked_message).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct StationChosen {
@@ -69,8 +69,9 @@ pub enum ActAnswer {
     /// (BandChoicePort::bandRefusal, TunePort::refusal) comes as that value.
     Given,
     /// `notFound`: a StationChosen whose RankedMessage is of an earlier source, or of a decoded
-    /// message the band picture does not keep, and of no caller listed. No owner got the act. It is found on the station's
-    /// thread, which has both, so that nothing can go between the check and the act.
+    /// message the band picture does not keep, and of no caller listed. No owner got the act. It is
+    /// found on the OwnStation's thread, which has both, so that nothing can go between the check
+    /// and the act.
     NotFound,
     /// The item with which the owner answers.
     Item(Box<AnswerItem>),

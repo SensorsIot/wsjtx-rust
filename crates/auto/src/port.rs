@@ -15,7 +15,7 @@ pub enum WaitReason {
 /// A call or a CQ Auto has asked the QSO for, and why.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct AutoStart {
-    /// The station called; absent for a CQ.
+    /// The OtherStation called; absent for a CQ.
     pub other_callsign: Option<String>,
     pub start_reason: AutoStartReason,
     /// Why it began nothing; absent where it began.
@@ -26,9 +26,9 @@ pub struct AutoStart {
 pub enum AutoStartReason {
     /// By his DoubleClick ('CL-039-37').
     ChosenByOperator,
-    /// He waits for an answer, and the QSO's station sent nothing new ('CL-039-36').
+    /// He waits for an answer, and the QSO's OtherStation sent nothing new ('CL-039-36').
     CallsStation,
-    /// The station called us during CQ ('CL-097-08').
+    /// The OtherStation called us during CQ ('CL-097-08').
     AnswersCq,
     /// He stands in the top line, and none of the others applies ('CL-039-05').
     TopLine,

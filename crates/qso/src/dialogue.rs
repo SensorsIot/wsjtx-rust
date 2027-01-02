@@ -26,7 +26,7 @@ impl Dialogue {
         self.entries.drain(..over);
     }
 
-    /// Enters a message of the other station.
+    /// Enters a message of the OtherStation.
     pub fn enter_received(&mut self, text: &str, snr_db: i32, period_start_ms: i64) {
         self.enter(false, text, Some(snr_db), period_start_ms);
     }

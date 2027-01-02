@@ -38,15 +38,16 @@ const LAST_FORM_OF_FORMER_DRIVE_NAMES: i64 = 3;
 const LAST_FORM_WITHOUT_HIGHLIGHTS: i64 = 4;
 /// The last form whose StationRecords hold a whole operating strategy.
 const LAST_FORM_OF_WHOLE_STRATEGIES: i64 = 5;
-/// The last form whose AutoKeys may give up a station by time.
+/// The last form whose AutoKeys may give up an OtherStation by time.
 const LAST_FORM_OF_GIVING_UP_BY_TIME: i64 = 6;
-/// The last form whose AutoKeys do not say whether a station that works another one is left.
+/// The last form whose AutoKeys do not say whether an OtherStation that works another one is left.
 const LAST_FORM_WITHOUT_LEAVING_AT_ANOTHER: i64 = 7;
 /// The last form with the former names of the "Move every" settings of AutoKeys.
 const LAST_FORM_OF_FORMER_MOVE_NAMES: i64 = 8;
 /// The last form with two criteria for a new DXCCEntity on the band.
 const LAST_FORM_OF_TWO_DXCC_ON_BAND: i64 = 10;
-/// The last form whose RankingKeys leave stations out by settings of their own, beside the order.
+/// The last form whose RankingKeys leave OtherStations out by settings of their own, beside the
+/// order.
 const LAST_FORM_OF_FILTERS: i64 = 12;
 /// leaveCalls of AutoKeys that gave up by time.
 const LEAVE_CALLS_IN_PLACE_OF_TIME: i64 = 10;
@@ -131,8 +132,8 @@ const NEW: &str = "not_worked_before_";
 const ON_BAND: &str = "_band";
 
 /// What `worked_before_thing` could ask for in an earlier form: its name, the name of that thing in
-/// a criterion, and the things whose criteria find no station that it left out. Empty: of every
-/// thing, since whoever was never worked brings all that he brings as new.
+/// a criterion, and the things whose criteria find no OtherStation that it left out. Empty: of
+/// every thing, since whoever was never worked brings all that he brings as new.
 const FORMER_THINGS: [(&str, &str, &[&str]); 7] = [
     ("callsign_key", "callsign", &[]),
     ("dxcc", "dxcc_entity", &["dxcc_entity", "continent"]),
@@ -143,7 +144,7 @@ const FORMER_THINGS: [(&str, &str, &[&str]); 7] = [
     ("prefix", "prefix", &["prefix"]),
 ];
 
-/// The settings that chose stations in an earlier form, each with the criterion of its name.
+/// The settings that chose OtherStations in an earlier form, each with the criterion of its name.
 const FORMER_LISTS: [(&str, QSOValueCriterion); 3] = [
     ("dxcc_entities", QSOValueCriterion::DxccEntities),
     ("states", QSOValueCriterion::States),
@@ -161,9 +162,9 @@ fn name_of(criterion: QSOValueCriterion) -> String {
     }
 }
 
-/// Makes criteria of what left stations out in the RankingKeys of each operating strategy. A value
-/// of another kind than a list of objects is left to the reading, which refuses it, as in the two
-/// functions that follow.
+/// Makes criteria of what left OtherStations out in the RankingKeys of each operating strategy. A
+/// value of another kind than a list of objects is left to the reading, which refuses it, as in the
+/// two functions that follow.
 fn strategies_by_criteria(members: &mut [(String, Json)]) -> Option<()> {
     for strategy in objects_in(members, "operating_strategies") {
         let default_name = Json::String(builtin_operating_strategies::DEFAULT_NAME.to_owned());
@@ -263,7 +264,7 @@ fn contest_by_criteria(
 /// What the order of an operating strategy of an earlier form begins with so that Auto goes on
 /// leaving out whom "Not worked before" and "Skip stations worked" left out, and what stays of the
 /// order. Since a criterion for something new now also says who is called, one that would bring back
-/// a station "Not worked before" left out goes.
+/// an OtherStation "Not worked before" left out goes.
 fn new_criteria(
     keys: &mut Vec<(String, Json)>,
     mut order: Vec<String>,
@@ -302,8 +303,8 @@ fn new_criteria(
     Some((made.collect(), order))
 }
 
-/// Sets the order of RankingKeys: `first`, a criterion for each setting that chose stations, and
-/// `order` without the criteria that are gone, each once.
+/// Sets the order of RankingKeys: `first`, a criterion for each setting that chose OtherStations,
+/// and `order` without the criteria that are gone, each once.
 fn set_order(keys: &mut Vec<(String, Json)>, first: Vec<String>, order: Vec<String>) {
     let value_of = |name: &str| {
         let found = keys.iter().find(|(member, _)| member == name);

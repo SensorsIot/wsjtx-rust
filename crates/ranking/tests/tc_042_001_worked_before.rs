@@ -102,8 +102,8 @@ fn a_new_callsign_is_judged_by_its_country_new_worked_or_confirmed_here() {
     }
 }
 
-// A strategy of the operator's own without a criterion for something new must not call a station twice
-// on a band, and must call it on the next one.
+// A strategy of the operator's own without a criterion for something new must not call an
+// OtherStation twice on a band, and must call it on the next one.
 // Proves: TC-042-001
 #[test]
 fn without_a_criterion_for_something_new_the_callsign_on_this_band_and_in_this_mode_counts() {
@@ -121,8 +121,8 @@ fn without_a_criterion_for_something_new_the_callsign_on_this_band_and_in_this_m
     }
 }
 
-// With two criteria for something new a station that brings one of them is still worth the call: judged
-// by one alone it would be passed over unseen, or called for nothing.
+// With two criteria for something new an OtherStation that brings one of them is still worth the
+// call: judged by one alone it would be passed over unseen, or called for nothing.
 // Proves: TC-042-001
 #[test]
 fn a_station_is_worked_only_when_no_criterion_finds_it_new_and_confirmed_only_by_all() {
@@ -151,8 +151,9 @@ fn a_station_is_worked_only_when_no_criterion_finds_it_new_and_confirmed_only_by
     }
 }
 
-// What is confirmed with one station is confirmed for every other that brings the same; and what only
-// resembles it is still missing. Else the operator chases what he has, or misses an award.
+// What is confirmed with one OtherStation is confirmed for every other that brings the same; and
+// what only resembles it is still missing. Else the operator chases what he has, or misses an
+// award.
 // Proves: TC-042-001
 #[test]
 fn what_another_station_brought_is_confirmed_for_each_key_by_what_it_compares() {
@@ -202,8 +203,8 @@ fn what_another_station_brought_is_confirmed_for_each_key_by_what_it_compares() 
     }
 }
 
-// What is not known of a station is no reason to call it, and none to call it done either: the
-// operator must read that it is unknown, or he believes he has worked it.
+// What is not known of an OtherStation is no reason to call it, and none to call it done either:
+// the operator must read that it is unknown, or he believes he has worked it.
 // Proves: TC-042-001
 #[test]
 fn what_is_unknown_is_neither_new_nor_confirmed_and_the_reason_says_so() {
@@ -241,8 +242,8 @@ fn what_is_unknown_is_neither_new_nor_confirmed_and_the_reason_says_so() {
     assert!(why.contains("grid unknown"), "{why}");
 }
 
-// Who begins anew at a date, or in a contest at its start, needs every station again: a QSO from before
-// must leave none out. And one from then on must, or he is called twice.
+// Who begins anew at a date, or in a contest at its start, needs every OtherStation again: a QSO
+// from before must leave none out. And one from then on must, or he is called twice.
 // Proves: TC-042-001
 #[test]
 fn only_a_qso_since_worked_since_or_since_the_contest_was_selected_counts() {
@@ -288,7 +289,7 @@ fn in_a_contest_a_grid_field_worked_on_this_band_in_ft8_is_not_new_in_ft4() {
         records: vec![worked],
         ..Setup::default()
     });
-    bench.station(StationAttribute::OperatingMode, |s| {
+    bench.own_station(StationAttribute::OperatingMode, |s| {
         s.mode = OperatingMode::Ft4
     });
     let list = bench.period(vec![japan(), cq("K1ABC", Some("FN42"))]);
@@ -316,8 +317,8 @@ fn by_criterion(
     cqs(&list).into_iter().map(String::from).collect()
 }
 
-// A station of which the state, the grid locator or the country is not known must not go before the
-// others as new: it is preferred for nothing, and its row looks like a right one.
+// An OtherStation of which the state, the grid locator or the country is not known must not go
+// before the others as new: it is preferred for nothing, and its row looks like a right one.
 // Proves: TC-042-001
 #[test]
 fn a_station_whose_state_grid_or_country_is_unknown_is_new_by_no_criterion() {
@@ -396,9 +397,9 @@ fn a_callsign_logged_without_a_grid_locator_brings_no_new_square_and_no_new_fiel
     }
 }
 
-// An FT8 QSO is logged without a state: unless it counts for the state known of the callsign, a
-// station worked today goes first again as a new state. And Western Australia, "WA" in the log too,
-// must not hide Washington from the operator.
+// An FT8 QSO is logged without a state: unless it counts for the state known of the callsign, an
+// OtherStation worked today goes first again as a new state. And Western Australia, "WA" in the log
+// too, must not hide Washington from the operator.
 // Proves: TC-042-001
 #[test]
 fn a_qso_without_a_state_counts_for_the_one_known_of_the_callsign_and_wa_of_australia_for_none() {

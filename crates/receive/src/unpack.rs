@@ -32,7 +32,7 @@ const HIGHEST_POWER_NUMBER: u32 = 18;
 pub struct KnownCallsigns<'a> {
     /// The shack's callsign.
     pub own: &'a str,
-    /// The callsign of the QSO's other station.
+    /// The callsign of the QSO's OtherStation.
     pub other: &'a str,
 }
 

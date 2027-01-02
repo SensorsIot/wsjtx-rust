@@ -219,7 +219,7 @@ fn callsign_of_ranking(field: &CallsignField) -> rp::CallsignField {
         callsign_kind: match field.callsign_kind {
             CallsignFieldKind::IsCallsign => rp::CallsignFieldKind::IsCallsign,
             CallsignFieldKind::IsToken => rp::CallsignFieldKind::IsToken,
-            CallsignFieldKind::IsHash => panic!("no station of a course sends a hash"),
+            CallsignFieldKind::IsHash => panic!("no OtherStation of a course sends a hash"),
         },
         text: field.text.clone(),
         hash_bits: field.hash_bits,
@@ -234,7 +234,7 @@ fn exchange_of_ranking(exchange: &QSOExchange) -> rq::QSOExchange {
             QSOExchangeKind::Grid => rq::QSOExchangeKind::Grid,
             QSOExchangeKind::Report => rq::QSOExchangeKind::Report,
             QSOExchangeKind::RogerOr73 => rq::QSOExchangeKind::RogerOr73,
-            other => panic!("no station of a course sends {other:?}"),
+            other => panic!("no OtherStation of a course sends {other:?}"),
         },
         text_value: exchange.text_value.clone(),
         numeric_value: exchange.numeric_value,

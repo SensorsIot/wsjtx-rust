@@ -28,7 +28,7 @@ struct State {
     ended: bool,
     followers: Vec<Sender<Arc<UiChange>>>,
     shack: Vec<Arc<UiChange>>,
-    stations: [Option<ShownStation>; STATION_LETTERS.len()],
+    own_stations: [Option<ShownStation>; STATION_LETTERS.len()],
 }
 
 #[derive(Default)]
@@ -59,15 +59,15 @@ impl Hub {
         }
     }
 
-    /// The station joins the shack, or leaves it.
-    pub fn station(&self, letter: StationLetter, there: bool) {
+    /// The OwnStation joins the shack, or leaves it.
+    pub fn own_station(&self, letter: StationLetter, there: bool) {
         let mut state = self.lock();
-        state.stations[index_of(letter)] = there.then(ShownStation::default);
-        state.give(&Arc::new(UiChange::Station(letter, there)));
+        state.own_stations[index_of(letter)] = there.then(ShownStation::default);
+        state.give(&Arc::new(UiChange::OwnStation(letter, there)));
     }
 
     /// The changes of the StationUI in their order, and where its items changed, all those it shows.
-    /// Those of a station that has ended come too late: its letter may be another's already.
+    /// Those of an OwnStation that has ended come too late: its letter may be another's already.
     pub fn station_changed(
         &self,
         letter: StationLetter,
@@ -76,19 +76,19 @@ impl Hub {
         items: Option<Vec<SourcedItem>>,
     ) {
         let mut state = self.lock();
-        if place.ends() || state.stations[index_of(letter)].is_none() {
+        if place.ends() || state.own_stations[index_of(letter)].is_none() {
             return;
         }
         for change in changes {
             let change = Arc::new(change);
             if let (UiChange::StationValue(..), Some(shown)) =
-                (change.as_ref(), &mut state.stations[index_of(letter)])
+                (change.as_ref(), &mut state.own_stations[index_of(letter)])
             {
                 keep(&mut shown.values, &change);
             }
             state.give(&change);
         }
-        if let (Some(items), Some(shown)) = (items, &mut state.stations[index_of(letter)]) {
+        if let (Some(items), Some(shown)) = (items, &mut state.own_stations[index_of(letter)]) {
             shown.items = items
                 .into_iter()
                 .map(|item| Arc::new(UiChange::StationItem(letter, item)))
@@ -104,16 +104,16 @@ impl Hub {
     }
 
     pub fn has_station(&self, letter: StationLetter) -> bool {
-        self.lock().stations[index_of(letter)].is_some()
+        self.lock().own_stations[index_of(letter)].is_some()
     }
 
     pub fn follow(&self, changes: Sender<Arc<UiChange>>) -> Vec<Arc<UiChange>> {
         let mut state = self.lock();
         let mut shown = state.shack.clone();
-        for (letter, station) in STATION_LETTERS.into_iter().zip(&state.stations) {
-            if let Some(station) = station {
-                shown.push(Arc::new(UiChange::Station(letter, true)));
-                shown.extend(station.values.iter().chain(&station.items).cloned());
+        for (letter, own_station) in STATION_LETTERS.into_iter().zip(&state.own_stations) {
+            if let Some(own_station) = own_station {
+                shown.push(Arc::new(UiChange::OwnStation(letter, true)));
+                shown.extend(own_station.values.iter().chain(&own_station.items).cloned());
             }
         }
         if !state.ended {
@@ -143,7 +143,7 @@ fn place_of(change: &UiChange) -> usize {
     match change {
         UiChange::ShackValue(value) => value.name() as usize,
         UiChange::StationValue(_, value) => value.name() as usize,
-        UiChange::StationItem(..) | UiChange::Station(..) => 0,
+        UiChange::StationItem(..) | UiChange::OwnStation(..) => 0,
     }
 }
 
@@ -151,8 +151,8 @@ fn place_of(change: &UiChange) -> usize {
 pub(super) struct Uis(pub Arc<Shared>);
 
 impl UisSeam for Uis {
-    fn has_station(&self, station: StationLetter) -> bool {
-        self.0.hub.has_station(station)
+    fn has_station(&self, own_station: StationLetter) -> bool {
+        self.0.hub.has_station(own_station)
     }
 
     fn act(&self, act: UiAct, answered: Answered) {
@@ -166,8 +166,8 @@ impl UisSeam for Uis {
                 }
                 let _ = self.0.to_shack.send(ShackEvent::Act(act, answered));
             }
-            UiAct::Station(letter, act) => {
-                let Some(place) = self.0.stations.get(letter) else {
+            UiAct::OwnStation(letter, act) => {
+                let Some(place) = self.0.own_stations.get(letter) else {
                     answered(ActAnswer::NotFound);
                     return;
                 };
@@ -175,8 +175,8 @@ impl UisSeam for Uis {
                     // Before the shack has it, so that its line stands before what it does.
                     self.0
                         .to_journal(Some(letter), EMERGENCY_HALT_ASKED.to_owned());
-                    // It goes to the shack from here, so that it waits for nothing the station's
-                    // thread does; the station only answers it.
+                    // It goes to the shack from here, so that it waits for nothing the OwnStation's
+                    // thread does; the OwnStation only answers it.
                     let _ = self.0.to_shack.send(ShackEvent::EmergencyHaltRequest);
                 }
                 let _ = place.events.send(StationEvent::Act(act, answered));
@@ -267,7 +267,7 @@ impl LinksSeam<ShackValue> for ShackUiEnds {
     }
 }
 
-/// The ends of the StationUI of the station.
+/// The ends of the StationUI of the OwnStation.
 pub(super) struct StationUiEnds(pub StationLetter, pub Rc<UiEnds<StationAct, UiChange>>);
 
 impl wsjt_rust_ui::StationOwnersSeam for StationUiEnds {

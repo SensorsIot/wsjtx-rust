@@ -1,6 +1,6 @@
 //! TC-097-033 'The criteria of a strategy and of a contest chosen and put in order' (CL-097-12), on the
 //! page.
-//! Why: Auto calls the stations in the order of these criteria. A name that stands for another
+//! Why: Auto calls the OtherStations in the order of these criteria. A name that stands for another
 //! criterion, or an order that is lost or given wrongly, makes it call others than the operator chose.
 
 use crate::prelude::*;
@@ -171,8 +171,8 @@ fn use_control(page: &mut Page, name: &str, of_line: &str) {
     page.click(&format!("{line} {}", control(of_line)));
 }
 
-// Auto would call other stations than the operator chose if a name stood for another criterion, or if
-// the settings got another order than the one he sees.
+// Auto would call OtherStations than the operator chose if a name stood for another criterion, or
+// if the settings got another order than the one he sees.
 // Proves: TC-097-033
 #[test]
 fn criteria_ticked_moved_and_unticked_reach_the_settings_in_the_order_shown() {

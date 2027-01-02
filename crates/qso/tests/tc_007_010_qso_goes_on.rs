@@ -153,8 +153,8 @@ fn is_the_same_in_every_operating_mode(completing: &str, play: fn(&mut Course)) 
     }
 }
 
-// A station called must be worked and logged alike whatever the OperatingMode, or a QSO would stay
-// incomplete in one mode or go to the logs and to LoTW with a wrong mode.
+// An OtherStation called must be worked and logged alike whatever the OperatingMode, or a QSO would
+// stay incomplete in one mode or go to the logs and to LoTW with a wrong mode.
 // Proves: TC-007-010
 #[test]
 fn a_station_called_is_worked_by_the_same_course_in_every_operating_mode() {
@@ -223,8 +223,8 @@ fn the_73_ends_it(b: &mut Bench) {
     b.assert_not_started();
 }
 
-// A station may confirm with RRR. The QSO must be in the log at once, or a halt before our 73 loses
-// it, and he must get our 73.
+// An OtherStation may confirm with RRR. The QSO must be in the log at once, or a halt before our 73
+// loses it, and he must get our 73.
 // Proves: TC-007-010
 #[test]
 fn his_rrr_completes_the_qso_at_once_and_tx5_ends_it() {
@@ -409,7 +409,7 @@ fn a_73_in_free_text_counts_at_25_hz_from_the_tx_offset_and_not_at_26_hz() {
     }
 }
 
-// A repeated locator asks for our report again so the other station can finish.
+// A repeated locator asks for our report again so the OtherStation can finish.
 // Proves: TC-007-010
 #[test]
 fn his_grid_in_rogers_steps_back_to_tx2() {
@@ -430,7 +430,7 @@ fn his_r_and_report_in_rogers_leaves_tx4() {
     one_message(State::Rogers, "R-12");
 }
 
-// His RR73 before our own has gone out must give the other station a final 73.
+// His RR73 before our own has gone out must give the OtherStation a final 73.
 // Proves: TC-007-010
 #[test]
 fn his_rr73_in_rogers_gives_tx5() {
@@ -485,7 +485,7 @@ fn the_fox_s_report_after_the_hound_s_calling_limit_goes_on_and_sends_again() {
     assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA R-07"));
 }
 
-// A message for another station or in our own period must not finish our QSO.
+// A message for another OtherStation or in our own period must not finish our QSO.
 // Proves: TC-007-010
 #[test]
 fn a_message_of_another_to_another_or_of_the_own_parity_changes_nothing() {
@@ -520,7 +520,7 @@ fn a_message_decoded_twice_in_a_period_counts_once() {
     assert_eq!((last.text.as_str(), last.count), ("HB9BLA K1ABC -12", 1));
 }
 
-// A resolved hash must let the right station finish even when its full callsign is missing.
+// A resolved hash must let the right OtherStation finish even when its full callsign is missing.
 // Proves: TC-007-010
 #[test]
 fn a_message_with_his_hash_filled_in_counts() {
@@ -555,7 +555,7 @@ fn the_tx4_completes_a_qso_whose_exchange_is_the_grid_locator() {
     assert_completed(&mut b);
 }
 
-// A Field Day station must be able to finish after exchanging class and section.
+// An OtherStation in Field Day must be able to finish after exchanging class and section.
 // Proves: TC-007-010
 #[test]
 fn the_tx4_completes_a_field_day_qso() {
@@ -565,7 +565,7 @@ fn the_tx4_completes_a_field_day_qso() {
     assert_completed(&mut b);
 }
 
-// An EU VHF station must be able to finish after exchanging serials and locators.
+// An OtherStation in EU VHF must be able to finish after exchanging serials and locators.
 // Proves: TC-007-010
 #[test]
 fn the_tx4_completes_an_eu_vhf_qso() {
@@ -575,7 +575,7 @@ fn the_tx4_completes_an_eu_vhf_qso() {
     assert_completed(&mut b);
 }
 
-// An unknown or unrelated EU VHF hash must not change the reply to our station.
+// An unknown or unrelated EU VHF hash must not change the reply to our OwnStation.
 // Proves: TC-007-010
 #[test]
 fn an_eu_vhf_message_with_another_hash_does_not_count() {
@@ -664,7 +664,7 @@ fn an_exchange_of_another_activity_counts_as_no_message() {
     }
 }
 
-// A delayed transmission notice must not log the station we just started calling.
+// A delayed transmission notice must not log the OtherStation we just started calling.
 // Proves: TC-007-010
 #[test]
 fn a_late_start_of_the_previous_qso_s_message_completes_no_new_qso() {

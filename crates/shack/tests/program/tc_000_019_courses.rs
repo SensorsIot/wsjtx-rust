@@ -10,9 +10,9 @@ use crate::common::ipfix::Collector;
 use crate::common::program::{period_ms, RadioSetup, Start, DIAL_20M_FT4};
 use crate::common::TestFolder;
 
-/// PSK Reporter gets each station the shack hears while the operator allows it, and a station heard
-/// again and again only once within REPEAT_SECONDS: more would flood PSK Reporter, and never again
-/// would let the station vanish from its map.
+/// PSK Reporter gets each OtherStation the shack hears while the operator allows it, and an
+/// OtherStation heard again and again only once within REPEAT_SECONDS: more would flood PSK
+/// Reporter, and never again would let the OtherStation vanish from its map.
 // Proves: TC-000-019
 #[test]
 fn what_is_heard_is_reported_while_the_operator_allows_it_and_what_waits_goes_at_the_switch_off() {
@@ -53,7 +53,7 @@ fn what_is_heard_is_reported_while_the_operator_allows_it_and_what_waits_goes_at
     assert!(now() - first_heard <= repeat, "inconclusive: too late");
     // SECOND once more, in the first period after them.
     course.run(second_heard + repeat - now());
-    let again = "a station heard again within REPEAT_SECONDS is not reported again";
+    let again = "an OtherStation heard again within REPEAT_SECONDS is not reported again";
     assert_eq!(collector.reported().len(), 2, "{again}");
     course.hears_ranked(&SECOND);
     course.run_until("the report of SECOND again", sending, |_| {

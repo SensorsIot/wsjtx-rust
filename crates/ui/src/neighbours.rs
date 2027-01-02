@@ -1,5 +1,6 @@
-//! The definitions of WsjtRustSettings that cross between a station and its controls. The station
-//! takes them and the settings do not, so they stand here and not in the crate of the settings.
+//! The definitions of WsjtRustSettings that cross between an OwnStation and its controls. The
+//! OwnStation takes them and the settings do not, so they stand here and not in the crate of the
+//! settings.
 
 use wsjt_rust_settings::{Activity, OperatingMode, WhatRuns};
 

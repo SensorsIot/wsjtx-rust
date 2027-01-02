@@ -13,26 +13,26 @@ use crate::values::{
     StationRecord, StationUIPlace, Theme, UDPTarget, WaterfallRows, WorkingFrequency,
 };
 
-/// A connection of WsjtRustShack::Shack to settingsPort, with the station at its other end where
+/// A connection of WsjtRustShack::Shack to settingsPort, with the OwnStation at its other end where
 /// it connects several. The connection a request comes over is its sender ('CL-005-07'), and
 /// its answer goes back over it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SettingsConnection {
-    /// settingsUI, of the station's controls.
+    /// settingsUI, of the OwnStation's controls.
     SettingsUI(StationLetter),
     ShackSettingsUI,
     RadioControllerSettings,
-    /// stationSettings, of the station.
+    /// stationSettings, of the OwnStation.
     StationSettings(StationLetter),
-    /// rankingSettings, of the station's ranking.
+    /// rankingSettings, of the OwnStation's ranking.
     RankingSettings(StationLetter),
-    /// qsoSettings, of the station's QSO.
+    /// qsoSettings, of the OwnStation's QSO.
     QsoSettings(StationLetter),
-    /// autoSettings, of the station's Auto.
+    /// autoSettings, of the OwnStation's Auto.
     AutoSettings(StationLetter),
-    /// receiveSettings, of the station's receive.
+    /// receiveSettings, of the OwnStation's receive.
     ReceiveSettings(StationLetter),
-    /// bandPictureSettings, of the station's band picture.
+    /// bandPictureSettings, of the OwnStation's band picture.
     BandPictureSettings(StationLetter),
     ShackLogSettings,
 }

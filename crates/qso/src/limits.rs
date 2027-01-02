@@ -21,14 +21,14 @@ pub mod busy_other_station_limits {
 
 pub mod tu_window {
     // The two intervals in WSJT-X genStdMsgs keep the thanks close to the preceding
-    // exchange. A delayed start could otherwise thank an unrelated station.
+    // exchange. A delayed start could otherwise thank an unrelated OtherStation.
     pub const LAST_TRANSMISSION_S: i64 = 15;
     pub const LAST_RR73_S: i64 = 3;
 }
 
 pub mod unlogged_qso_limits {
     // Less time loses reports during an interruption. More risks carrying an old
-    // exchange into a new QSO with the same station on this band.
+    // exchange into a new QSO with the same OtherStation on this band.
     pub const KEPT_MINUTES: i64 = 30;
 }
 

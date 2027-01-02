@@ -99,7 +99,7 @@ impl<T: GivesShackTime> st::ShackTimeSeam for SettingsClock<T> {
     }
 }
 
-/// The shack as the settings see it: one station, at rest.
+/// The shack as the settings see it: one OwnStation, at rest.
 struct ShackOfSettings;
 
 impl st::ShackSeam for ShackOfSettings {

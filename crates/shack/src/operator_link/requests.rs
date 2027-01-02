@@ -14,8 +14,8 @@ use crate::log_import::{LogImportRequest, LogUpload};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ActName {
     Shack(ShackActName),
-    /// With the station as the request names it, which can be no letter of a station.
-    Station(String, StationActName),
+    /// With the OwnStation as the request names it, which can be no letter of an OwnStation.
+    OwnStation(String, StationActName),
 }
 
 impl ActName {
@@ -23,7 +23,7 @@ impl ActName {
     pub(crate) fn body_bytes_max(&self) -> usize {
         match match self {
             ActName::Shack(name) => name.body_limit(),
-            ActName::Station(_, name) => name.body_limit(),
+            ActName::OwnStation(_, name) => name.body_limit(),
         } {
             BodyLimit::Control => link_limits::CONTROL_BYTES,
             BodyLimit::Settings => link_limits::SETTINGS_BYTES,
@@ -68,28 +68,28 @@ fn read(uis: &Arc<dyn UisSeam>, name: ActName, body: Json) -> Result<Act, LinkAn
         ActName::Shack(name) => ShackAct::read(name, body)
             .map(|act| Act::Ui(UiAct::Shack(act)))
             .map_err(invalid),
-        ActName::Station(station, name) => {
-            // The form is checked before the station, so a body is read for a station that cannot
-            // be too: as one for A, with the station it names standing for A.
-            let letter = letter(&station);
+        ActName::OwnStation(own_station, name) => {
+            // The form is checked before the OwnStation, so a body is read for an OwnStation that
+            // cannot be too: as one for A, with the OwnStation it names standing for A.
+            let letter = letter(&own_station);
             let body = match letter {
                 Some(_) => body,
-                None => as_for_a(&station, body),
+                None => as_for_a(&own_station, body),
             };
             let act = StationAct::read(name, letter.unwrap_or(StationLetter::A), body)
                 .map_err(invalid)?;
             match letter.filter(|&letter| uis.has_station(letter)) {
-                Some(letter) => Ok(Act::Ui(UiAct::Station(letter, act))),
+                Some(letter) => Ok(Act::Ui(UiAct::OwnStation(letter, act))),
                 None => Err(LinkAnswer::refusal(NOT_FOUND, None)),
             }
         }
     }
 }
 
-fn as_for_a(station: &str, mut body: Features) -> Features {
+fn as_for_a(own_station: &str, mut body: Features) -> Features {
     for (name, value) in &mut body {
         if let ("station_letter", Json::String(given)) = (name.as_str(), value) {
-            if given == station {
+            if given == own_station {
                 *given = "A".to_owned();
             } else if given == "A" {
                 *given = "B".to_owned();

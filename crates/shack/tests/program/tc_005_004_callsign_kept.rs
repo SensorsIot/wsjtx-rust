@@ -109,8 +109,8 @@ fn announced(program: &TestProgram) -> Vec<String> {
         .collect()
 }
 
-/// The shack has started again as at any start: in service with this callsign, its station active
-/// with Auto off, and nothing keyed from `from` on, also in the periods after it.
+/// The shack has started again as at any start: in service with this callsign, its OwnStation
+/// active with Auto off, and nothing keyed from `from` on, also in the periods after it.
 #[track_caller]
 fn started_again_as(program: &TestProgram, callsign: &str, from: usize) {
     program.wait_in_service();
@@ -119,7 +119,7 @@ fn started_again_as(program: &TestProgram, callsign: &str, from: usize) {
     assert_eq!(program.callsign().as_deref(), Some(callsign));
     program.run(2 * PERIOD_MS);
     in_service(program);
-    for letter in program.stations() {
+    for letter in program.own_stations() {
         assert!(!program.auto_on(letter), "Auto off at {letter:?}");
         assert!(!program.on_air(letter) && !program.tune_on(letter));
     }
@@ -165,7 +165,7 @@ fn a_changed_callsign_ends_the_shack_as_a_confirmed_closing_does_and_starts_it_a
     assert_eq!(released(&program), 1);
 }
 
-// The operator must find each station's own choices after the callsign changes.
+// The operator must find each OwnStation's own choices after the callsign changes.
 // Proves: TC-005-004
 #[test]
 fn every_station_starts_again_with_its_record() {
@@ -181,7 +181,7 @@ fn every_station_starts_again_with_its_record() {
     let closed = program.record.first_from(from, is_link_close);
     assert!(closed.is_some(), "the link closed at the end");
     started_again_as(&program, NEW_CALLSIGN, from);
-    assert_eq!(program.stations(), [A, B]);
+    assert_eq!(program.own_stations(), [A, B]);
     assert_eq!(program.operating_mode(A), Some(OperatingMode::Ft8));
     assert_eq!(program.operating_mode(B), Some(OperatingMode::Ft4));
 }

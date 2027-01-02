@@ -1,19 +1,20 @@
 //! Which thread drives which part, and what goes between them.
 //!
 //! - The shack's thread: Shack, ShackSettings and the ShackUI. It decides every change of a value
-//!   the stations share.
-//! - A thread for each station: its OwnStation, Receive, BandPicture, Ranking, QSO, Auto,
+//!   the OwnStations share.
+//! - A thread for each OwnStation: its OwnStation, Receive, BandPicture, Ranking, QSO, Auto,
 //!   ManualSelector and StationUI. Receive's decoder has a thread of its own already.
-//! - The radio thread: RadioController with its twins and the Transmit of every station, and
-//!   nothing else, so that neither the start nor the release of a transmission waits for a
-//!   station's decoding or ranking. What goes between a Transmit and the RadioController is a call
-//!   on this thread.
+//! - The radio thread: RadioController with its twins and the Transmit of every OwnStation, and
+//!   nothing else, so that neither the start nor the release of a transmission waits for an
+//!   OwnStation's decoding or ranking. What goes between a Transmit and the RadioController is a
+//!   call on this thread.
 //! - The log thread: the ShackLog.
 //! - The links' threads: OperatorLink and AgentLink.
 //! - The journal's thread: the file of the journal alone, from the program's start to its end. Every
-//!   thread hands it lines and none waits for it. A station's thread hands over its lines before its
-//!   events of the same call, so that they stand before what another thread makes of these. What two
-//!   threads do at the same moment, as at an emergency halt, stands in the order in which they come.
+//!   thread hands it lines and none waits for it. An OwnStation's thread hands over its lines
+//!   before its events of the same call, so that they stand before what another thread makes of
+//!   these. What two threads do at the same moment, as at an emergency halt, stands in the order in
+//!   which they come.
 //!
 //! A part is made in the thread that drives it and never leaves it, so its CodeSeams need not be
 //! Send. Between threads go the events of this module, which no sender waits for, and values as
@@ -22,14 +23,14 @@
 //! share it behind a lock held for one call.
 //!
 //! An owner publishes its values before it sends an event of the same call: with
-//! StationEvent::TransmissionStarted the station reads a Transmit that is on the air.
+//! StationEvent::TransmissionStarted the OwnStation reads a Transmit that is on the air.
 //!
-//! The contest selected is the shack's, and the settings publish it. A station's thread tells Auto
-//! of another contest only once the OwnStation has its activity in force by it, so that both values
-//! Auto reads are the new ones.
+//! The contest selected is the shack's, and the settings publish it. An OwnStation's thread tells
+//! Auto of another contest only once the OwnStation has its activity in force by it, so that both
+//! values Auto reads are the new ones.
 //!
 //! The strategy Auto reads of the OwnStation has the keys that the settings Auto reads give it at
-//! the same moment: a station's thread gives all its parts the same published settings, and the
+//! the same moment: an OwnStation's thread gives all its parts the same published settings, and the
 //! OwnStation has taken them before Auto is told of them or runs.
 //!
 //! In each round the radio thread calls `RadioController::run`, then hands on each `audio_ended`
@@ -37,31 +38,32 @@
 //! at its release deadline: so a transmission whose audio ended in time counts as run to its end,
 //! however late the round comes ('CL-009-03').
 //!
-//! An emergency halt reaches a station's Transmit over the radio thread, and the station by the
-//! shack; the two cross. So both count the emergency halts, each from 0 at the shack's start: the
-//! radio thread each HaltTransmitter it takes and each HaltCauseSeen it sends, the station each
-//! EmergencyHalt it takes. From its startup on until it closes the shack gives the stations exactly
-//! one EmergencyHalt for each of these, and a HaltTransmitter before it gives the stations theirs.
-//! From the entry into `ending` on it gives none, neither for the HaltTransmitter it gives there nor
-//! for a HaltCauseSeen it takes later: the stations have their ShutDownStation, and none of them
-//! transmits again.
+//! An emergency halt reaches an OwnStation's Transmit over the radio thread, and the OwnStation by
+//! the shack; the two cross. So both count the emergency halts, each from 0 at the shack's start:
+//! the radio thread each HaltTransmitter it takes and each HaltCauseSeen it sends, the OwnStation
+//! each EmergencyHalt it takes. From its startup on until it closes the shack gives the OwnStations
+//! exactly one EmergencyHalt for each of these, and a HaltTransmitter before it gives the
+//! OwnStations theirs. From the entry into `ending` on it gives none, neither for the
+//! HaltTransmitter it gives there nor for a HaltCauseSeen it takes later: the OwnStations have
+//! their ShutDownStation, and none of them transmits again.
 //!
 //! What the counts decide ('CL-008-20'):
 //! - The radio thread gives every Transmit `transmit_allowed_changed(false)` at each halt it counts,
 //!   also where that was false already, after the RadioController has halted the transmitter. It
-//!   hands on no `true`, no SetTune that switches on and no FindLevel of a station that had taken
-//!   fewer halts than it has counted (TransmitEvent).
-//! - A station that takes an EmergencyHalt drops each act that waits before it and starts something:
-//!   a StartCQ, a StationChosen, a SetAuto with on true, a SetTune that switches on and a FindLevel.
-//!   Each is answered with ActAnswer::Given, as the owner had it. What ends something is carried
-//!   out: a HaltQSO, a SetAuto with on false and a SetTune that switches off. An act that waits
-//!   behind the EmergencyHalt was given after it: it stays and is carried out.
-//! - A station takes a Transmit's values that know of fewer halts than itself as neither on the air
-//!   nor with a Tune on (TransmitValues::halts). Else a Tune the halt ends would take the station to
-//!   transmit again and clear the cause its controls show.
-//! - A station added later starts with the radio thread's count as the shack's thread has followed
-//!   it: the HaltTransmitters it has given and the HaltCauseSeen it has taken. One that still waits
-//!   for the shack's thread reaches the new station as an EmergencyHalt, and so is counted once.
+//!   hands on no `true`, no SetTune that switches on and no FindLevel of an OwnStation that had
+//!   taken fewer halts than it has counted (TransmitEvent).
+//! - An OwnStation that takes an EmergencyHalt drops each act that waits before it and starts
+//!   something: a StartCQ, a StationChosen, a SetAuto with on true, a SetTune that switches on and
+//!   a FindLevel. Each is answered with ActAnswer::Given, as the owner had it. What ends something
+//!   is carried out: a HaltQSO, a SetAuto with on false and a SetTune that switches off. An act
+//!   that waits behind the EmergencyHalt was given after it: it stays and is carried out.
+//! - An OwnStation takes a Transmit's values that know of fewer halts than itself as neither on the
+//!   air nor with a Tune on (TransmitValues::halts). Else a Tune the halt ends would take the
+//!   OwnStation to transmit again and clear the cause its controls show.
+//! - An OwnStation added later starts with the radio thread's count as the shack's thread has
+//!   followed it: the HaltTransmitters it has given and the HaltCauseSeen it has taken. One that
+//!   still waits for the shack's thread reaches the new OwnStation as an EmergencyHalt, and so is
+//!   counted once.
 
 use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Duration;
@@ -92,8 +94,8 @@ use crate::operator_link::Answered;
 pub enum ShackThread {
     /// The shack's thread.
     Shack,
-    /// The thread of the station.
-    Station(StationLetter),
+    /// The thread of the OwnStation.
+    OwnStation(StationLetter),
     /// The radio thread.
     Radio,
     /// The log thread.
@@ -186,7 +188,7 @@ impl<T> Published<T> {
     }
 }
 
-/// The values of a station's Transmit, all of one moment, as the radio thread publishes them.
+/// The values of an OwnStation's Transmit, all of one moment, as the radio thread publishes them.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TransmitValues {
     /// The emergency halts the radio thread had counted at that moment.
@@ -217,7 +219,7 @@ pub enum ShackEvent {
     LogChanged(ShackLogValue),
     /// A value of the radio controller has been published.
     RadioChanged,
-    /// A value of the station has been published.
+    /// A value of the OwnStation has been published.
     StationChanged(StationLetter),
     /// The PC's audio answers the settings.
     AudioEndpointsReading(AudioEndpointsReading),
@@ -233,16 +235,17 @@ pub enum ShackEvent {
     PcSessionEnds,
 }
 
-/// What a station's thread takes.
+/// What an OwnStation's thread takes.
 pub enum StationEvent {
-    /// The emergency halt. The station counts it and drops the starting acts that wait before it.
+    /// The emergency halt. The OwnStation counts it and drops the starting acts that wait before
+    /// it.
     EmergencyHalt(HaltCause),
     ShutDownStation,
     /// An act in the StationUI.
     Act(StationAct, Answered),
     /// The settings have been published.
     SettingsChanged,
-    /// The settings answer a request of the station.
+    /// The settings answer a request of the OwnStation.
     SettingsAnswer(SettingsConnection, SettingsAnswer),
     /// The records of the shack log, its next ContestSerial or its udpConditions have been
     /// published.
@@ -254,9 +257,9 @@ pub enum StationEvent {
     /// the DialFrequency given before it.
     SliceAudioChanged(SliceAudioValues),
     AudioBlock(AudioBlock),
-    /// A value of the station's slice twin has been published.
+    /// A value of the OwnStation's slice twin has been published.
     SliceChanged,
-    /// The TransmitValues of the station have been published.
+    /// The TransmitValues of the OwnStation have been published.
     TransmitChanged,
     TransmissionStarted(TransmissionStarted),
     PackedText(PackedText),
@@ -284,12 +287,13 @@ pub enum RadioEvent {
     SliceLostAnswer(SliceLostAnswer),
     SetAudioDrive(SetAudioDrive),
     SetTxPower(SetTxPower),
-    /// What the station gives its Transmit.
+    /// What the OwnStation gives its Transmit.
     Transmit(StationLetter, TransmitEvent),
 }
 
-/// What a station gives its Transmit, each change with its value, in the order in which the station
-/// made them: so Transmit sees the end of one QSO before the next one that starts at once.
+/// What an OwnStation gives its Transmit, each change with its value, in the order in which the
+/// OwnStation made them: so Transmit sees the end of one QSO before the next one that starts at
+/// once.
 pub enum TransmitEvent {
     OperatingMode(OperatingMode),
     /// Transmit::transmitAllowed, each as StationReadersSeam::transmit_allowed gives it, also a
@@ -297,8 +301,8 @@ pub enum TransmitEvent {
     TransmitAllowed {
         /// The value. Each false is a halt ('CL-009-16') and is always handed on.
         allowed: bool,
-        /// The emergency halts the station had taken then. The radio thread hands on a `true` only
-        /// where it has counted no more.
+        /// The emergency halts the OwnStation had taken then. The radio thread hands on a `true`
+        /// only where it has counted no more.
         halts: u64,
     },
     AutoOn(bool),
@@ -321,15 +325,15 @@ pub enum TransmitEvent {
     SetTune {
         /// The item.
         set_tune: SetTune,
-        /// The emergency halts the station had taken then. The radio thread drops one that switches
-        /// on where it has counted more; one that switches off it always hands on.
+        /// The emergency halts the OwnStation had taken then. The radio thread drops one that
+        /// switches on where it has counted more; one that switches off it always hands on.
         halts: u64,
     },
     FindLevel {
         /// The item.
         find_level: FindLevel,
-        /// The emergency halts the station had taken then. The radio thread drops the item where it
-        /// has counted more.
+        /// The emergency halts the OwnStation had taken then. The radio thread drops the item where
+        /// it has counted more.
         halts: u64,
     },
 }

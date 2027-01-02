@@ -1,4 +1,4 @@
-//! What is counted for a QSO with a station ('CL-010-44'), and when he is given up by it
+//! What is counted for a QSO with an OtherStation ('CL-010-44'), and when he is given up by it
 //! ('CL-010-45').
 
 use std::collections::{BTreeSet, VecDeque};
@@ -14,14 +14,14 @@ use crate::port::{LeaveCount, LeaveReason, QSOCounts, QSOStage};
 use crate::ranked_list::{messages_of, plain};
 use crate::reading::{Party, Reading};
 
-/// What stands for every unresolved callsign, which is one station of its own ('CL-010-44').
+/// What stands for the unresolved callsigns, which count together as one addressee ('CL-010-44').
 const UNRESOLVED: &str = "...";
 
 /// The transmissions of the QSO remembered. The list of a period can come after the next
 /// transmission has started.
 const REMEMBERED_TRANSMISSIONS: usize = 4;
 
-/// What PSK Reporter says of the other station ('CL-010-45').
+/// What PSK Reporter says of the OtherStation ('CL-010-45').
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PskCase {
     Heard,
@@ -57,31 +57,31 @@ impl PskCase {
     }
 }
 
-/// To whom a message of the other station goes.
+/// To whom a message of the OtherStation goes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Addressee {
     Everybody,
-    /// The shack's callsign or another station's, without the angle brackets of a hashed one.
-    Station(String),
+    /// The callsign of the shack or of an OtherStation, without the angle brackets of a hashed one.
+    Callsign(String),
 }
 
 impl Addressee {
     pub fn of_party(party: &Party) -> Self {
         match party {
             Party::Everybody => Self::Everybody,
-            Party::Unresolved => Self::Station(UNRESOLVED.to_string()),
-            Party::Station { callsign, .. } => Self::Station(callsign.clone()),
+            Party::Unresolved => Self::Callsign(UNRESOLVED.to_string()),
+            Party::Callsign { callsign, .. } => Self::Callsign(callsign.clone()),
         }
     }
 
     fn of_field(field: &CallsignField) -> Self {
         match field.callsign_kind {
             CallsignFieldKind::IsToken => Self::Everybody,
-            _ => Self::Station(plain(field.text.as_deref().unwrap_or(UNRESOLVED))),
+            _ => Self::Callsign(plain(field.text.as_deref().unwrap_or(UNRESOLVED))),
         }
     }
 
-    /// Those of a message in a list; a DXpedition message goes to two stations, a free text names
+    /// Those of a message in a list; a DXpedition message goes to two callsigns, a free text names
     /// none.
     fn of_message(message: &DecodedMessage) -> Vec<Self> {
         let fields = match &message.fields {
@@ -98,7 +98,7 @@ impl Addressee {
         fields.into_iter().map(Self::of_field).collect()
     }
 
-    /// Those of the messages of a station in a list.
+    /// Those of the messages of an OtherStation in a list.
     fn of_list(list: &RankedList, callsign: &str) -> Vec<Self> {
         messages_of(list, callsign)
             .flat_map(Self::of_message)
@@ -106,7 +106,7 @@ impl Addressee {
     }
 }
 
-/// The stations the other station works ('CL-010-44').
+/// The OtherStations the OtherStation works ('CL-010-44').
 #[derive(Debug, Clone, Default)]
 pub struct StationsWorked(BTreeSet<String>);
 
@@ -131,48 +131,48 @@ impl StationsWorked {
             .chain(lists)
             .filter_map(|(start_ms, to)| Some((start_ms, Self::said_by(&to, own_callsign)?)))
             .max_by_key(|(start_ms, _)| *start_ms)
-            .map(|(_, stations)| stations)
+            .map(|(_, other_stations)| other_stations)
             .unwrap_or_default()
     }
 
     /// Those the messages of one period say; None where they do not alter which he works: he sent
-    /// to no station but the shack and called no CQ.
+    /// to nobody but the shack and called no CQ.
     fn said_by(to: &[Addressee], own_callsign: &str) -> Option<Self> {
         let mut to = to
             .iter()
-            .filter(|to| !matches!(to, Addressee::Station(callsign) if callsign == own_callsign))
+            .filter(|to| !matches!(to, Addressee::Callsign(callsign) if callsign == own_callsign))
             .peekable();
         to.peek()?;
-        let stations = to.filter_map(|to| match to {
+        let other_stations = to.filter_map(|to| match to {
             Addressee::Everybody => None,
-            Addressee::Station(callsign) => Some(callsign.clone()),
+            Addressee::Callsign(callsign) => Some(callsign.clone()),
         });
-        Some(Self(stations.collect()))
+        Some(Self(other_stations.collect()))
     }
 
-    /// Whether he sends to a station that is neither the shack nor one of these.
+    /// Whether he sends to somebody who is neither the shack nor one of these.
     fn lack_one_of(&self, to: &[Addressee], own_callsign: &str) -> bool {
         to.iter().any(|to| {
-            matches!(to, Addressee::Station(callsign)
+            matches!(to, Addressee::Callsign(callsign)
                 if callsign != own_callsign && !self.0.contains(callsign))
         })
     }
 
-    /// Whether he is heard and sends to these stations alone.
+    /// Whether he is heard and sends to these OtherStations alone.
     fn are_all_of(&self, to: &[Addressee]) -> bool {
         !to.is_empty()
             && to
                 .iter()
-                .all(|to| matches!(to, Addressee::Station(callsign) if self.0.contains(callsign)))
+                .all(|to| matches!(to, Addressee::Callsign(callsign) if self.0.contains(callsign)))
     }
 }
 
-/// What the messages of the other station in a list say of the call.
+/// What the messages of the OtherStation in a list say of the call.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InList {
     /// He could have answered in its period and did not ('CL-010-44').
     unanswered: bool,
-    /// He sends to a station he was not working before.
+    /// He sends to an OtherStation he was not working before.
     begins_with_another: bool,
 }
 
@@ -183,7 +183,7 @@ pub struct AtList<'a> {
     pub own_callsign: &'a str,
     pub keys: &'a AutoKeys,
     pub period_ms: i64,
-    /// The list is of the other station's parity.
+    /// The list is of the OtherStation's parity.
     pub of_his_parity: bool,
     /// The step of messageToSend.
     pub message_to_send: Number,
@@ -191,7 +191,7 @@ pub struct AtList<'a> {
     pub psk_case: PskCase,
 }
 
-/// The counts of a QSO with a station.
+/// The counts of a QSO with an OtherStation.
 #[derive(Debug, Clone)]
 pub struct Counts {
     /// The period of the message he was called on.
@@ -271,7 +271,7 @@ impl Counts {
         };
     }
 
-    /// Begins the counts anew; the message of the last list and the stations he works stay.
+    /// Begins the counts anew; the message of the last list and the OtherStations he works stay.
     pub fn begin_anew(&mut self) {
         self.zero();
     }
@@ -303,8 +303,8 @@ impl Counts {
         let to = Addressee::of_list(list, now.other_callsign);
         let goes_on_with_others = self.stations_worked.are_all_of(&to);
         let begins_with_another = self.stations_worked.lack_one_of(&to, now.own_callsign);
-        if let Some(stations) = StationsWorked::said_by(&to, now.own_callsign) {
-            self.stations_worked = stations;
+        if let Some(other_stations) = StationsWorked::said_by(&to, now.own_callsign) {
+            self.stations_worked = other_stations;
         }
         let before = self.message_to_send.replace(now.message_to_send);
         let progress = before.is_some_and(|before| before != now.message_to_send);
@@ -372,8 +372,8 @@ impl Counts {
         psk_case: PskCase,
     ) {
         let goes_on_with_others = self.stations_worked.are_all_of(to);
-        if let Some(stations) = StationsWorked::said_by(to, own_callsign) {
-            self.stations_worked = stations;
+        if let Some(other_stations) = StationsWorked::said_by(to, own_callsign) {
+            self.stations_worked = other_stations;
         }
         if brings_new {
             self.begin_anew();

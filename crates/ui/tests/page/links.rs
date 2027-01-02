@@ -35,22 +35,22 @@ enum Given {
 
 impl ForThePage {
     /// A StationUI with these values, which the page has from its opening.
-    pub fn station(&self, values: Vec<StationValue>) -> StationUI {
-        let mut station = StationUI::new(StationUISeams {
+    pub fn own_station(&self, values: Vec<StationValue>) -> StationUI {
+        let mut own_station = StationUI::new(StationUISeams {
             owners: Box::new(Nobody),
             links: Box::new(self.clone()),
         });
         for value in values {
-            station.value(value);
+            own_station.value(value);
         }
         self.0.take();
-        station
+        own_station
     }
 
     pub fn hand_on(&self, page: &mut Page) {
         for given in self.0.take() {
             match given {
-                Given::Value(value) => page.station(A, vec![value]),
+                Given::Value(value) => page.own_station(A, vec![value]),
                 Given::Item(item) => page.item(A, item),
             }
         }
@@ -72,8 +72,8 @@ impl StationLinksSeam for ForThePage {
 }
 
 /// A page opened now, with what the StationUI shows.
-pub fn opened_now(shack: Vec<ShackValue>, station: &StationUI) -> Page {
-    let (values, items) = station.shown();
+pub fn opened_now(shack: Vec<ShackValue>, own_station: &StationUI) -> Page {
+    let (values, items) = own_station.shown();
     let values = values.into_iter().cloned().collect();
     let items = items.into_iter().cloned().collect();
     Page::open(Opening::new(shack, values).items(items))

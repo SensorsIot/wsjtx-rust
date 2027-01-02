@@ -27,7 +27,7 @@ fn report(from: &str) -> DecodedMessage {
     std_fields(call(SHACK_CALL), call(from), exch_report(-10))
 }
 
-/// This station calls the shack with its grid locator.
+/// This OtherStation calls the shack with its grid locator.
 fn calls(from: &str, grid: &str) -> DecodedMessage {
     std_fields(call(SHACK_CALL), call(from), exch_grid(grid))
 }
@@ -76,8 +76,8 @@ fn callers_stand_before_candidates_and_the_strategy_orders_both() {
             "CQ HB9BLA"
         ],
         "the callers by distance, the farthest first though he called a period before, and the \
-         nearest and weakest still before every CQ; then the CQs by distance; what names no other \
-         station last, as decoded"
+         nearest and weakest still before every CQ; then the CQs by distance; what names no \
+         OtherStation last, as decoded"
     );
     let rows = &list.ranked_messages;
     assert_eq!(
@@ -105,7 +105,7 @@ fn callers_stand_before_candidates_and_the_strategy_orders_both() {
     assert_eq!(rows[8].why.as_deref(), Some("my own message"));
 }
 
-/// A message to another station.
+/// A message to another OtherStation.
 fn to_another(from: &str, exchange: wsjt_rust_ranking::qso::QSOExchange) -> DecodedMessage {
     std_fields(call("W1AW"), call(from), exchange)
 }
@@ -141,9 +141,9 @@ fn assert_places_kinds_and_grey(list: &RankedList) {
     }
 }
 
-// Auto calls by the class: one class wrong, and it calls a station the operator has worked or excluded,
-// or passes over one that calls him. Where several apply the highest counts, but who calls us is
-// answered though he is worked or weak, unless he is ignored.
+// Auto calls by the class: one class wrong, and it calls an OtherStation the operator has worked or
+// excluded, or passes over one that calls him. Where several apply the highest counts, but who
+// calls us is answered though he is worked or weak, unless he is ignored.
 // Proves: TC-097-031
 #[test]
 fn each_station_gets_the_class_that_describes_it_and_the_highest_of_several_but_a_caller_is_answered(
@@ -348,7 +348,7 @@ fn setup_of(
 }
 
 // The operator wants a new DXCC entity before anything else under Default, and next one that is new on
-// this band: else Auto spends the opening on a far and strong station of a country he has.
+// this band: else Auto spends the opening on a far and strong OtherStation of a country he has.
 // Proves: TC-097-031
 #[test]
 fn under_default_a_never_worked_entity_precedes_one_new_on_the_band_and_that_a_farther_worked_one()
@@ -499,8 +499,8 @@ fn each_delivered_contest_sorts_the_same_messages_by_its_own_criteria() {
 }
 
 // What the operator selects in "CQ directives", "DXCC entities", "States" and "Region" goes first,
-// before a stronger station; and the others stay to be called. Where he has selected nothing, the
-// criterion below decides, or it would be lost unseen.
+// before a stronger OtherStation; and the others stay to be called. Where he has selected nothing,
+// the criterion below decides, or it would be lost unseen.
 // Proves: TC-097-031
 #[test]
 fn each_criterion_with_a_setting_puts_what_is_selected_first_and_nobody_where_nothing_is() {
@@ -588,9 +588,9 @@ fn each_criterion_with_a_setting_puts_what_is_selected_first_and_nobody_where_no
     }
 }
 
-// The operator's first criterion must decide even when a stronger station was decoded earlier, alike
-// among the stations that call the shack and among the others; else his strategy counts for nothing
-// as soon as several call.
+// The operator's first criterion must decide even when a stronger OtherStation was decoded earlier,
+// alike among the OtherStations that call the shack and among the others; else his strategy counts
+// for nothing as soon as several call.
 // Proves: TC-097-031
 #[test]
 fn strategy_keys_break_ties_in_the_chosen_sequence() {
@@ -675,8 +675,8 @@ fn strategy_keys_break_ties_in_the_chosen_sequence() {
     );
 }
 
-// A real CQ must stay ahead of a stronger station that only ends its QSO, or Auto calls one that may
-// be gone; and after RRR the QSO still goes on.
+// A real CQ must stay ahead of a stronger OtherStation that only ends its QSO, or Auto calls one
+// that may be gone; and after RRR the QSO still goes on.
 // Proves: TC-097-031
 #[test]
 fn cq_precedes_signoffs_and_rrr_is_no_signoff() {
@@ -705,7 +705,7 @@ fn cq_precedes_signoffs_and_rrr_is_no_signoff() {
     assert_eq!(first.ranked_messages[3].why.as_deref(), Some("not a CQ"));
 }
 
-// An ignored station must never displace a usable CQ or ring, even when he calls us.
+// An ignored OtherStation must never displace a usable CQ or ring, even when he calls us.
 // Proves: TC-042-009
 #[test]
 fn ignored_calls_and_directed_cqs_stay_out_under_both_selections() {
@@ -717,7 +717,7 @@ fn ignored_calls_and_directed_cqs_stay_out_under_both_selections() {
         for pattern in ["K?A*", "K*B*", "K1ABC"] {
             b.ranking.ignore_command(ignore(pattern)).unwrap();
         }
-        b.station.borrow_mut().uncallable = Some("JA1XYZ".into());
+        b.own_station.borrow_mut().uncallable = Some("JA1XYZ".into());
         let list = b.period(vec![
             report("K1ABC"),
             std_fields(token("CQ AS"), call("K2ABC"), exch_blank()),
@@ -787,12 +787,12 @@ fn bench_with_areas() -> Bench {
 }
 
 /// Turkey has two names in Band Activity. Else the operator ignores Turkey, and Auto still works most
-/// of its stations, or he cannot take it off by the name he sees.
+/// of its OtherStations, or he cannot take it off by the name he sees.
 // Proves: TC-042-009
 #[test]
 fn turkey_put_on_by_either_of_its_names_stands_once_and_ignores_both_parts_until_taken_off() {
     const NAMES: [&str; 2] = ["Turkey", "AS Turkey"];
-    const STATIONS: [(&str, &str); 2] = [("CQ TA2ABC", "AS Turkey"), ("CQ TA1ABC", "Turkey")];
+    const OTHER_STATIONS: [(&str, &str); 2] = [("CQ TA2ABC", "AS Turkey"), ("CQ TA1ABC", "Turkey")];
     for put_on in NAMES {
         for taken_off in NAMES {
             let run = format!("put on as {put_on}, taken off as {taken_off}");
@@ -804,7 +804,7 @@ fn turkey_put_on_by_either_of_its_names_stands_once_and_ignores_both_parts_until
                 assert_eq!(b.ranking.ignore_list(), ["Turkey"], "{run}: {name} added");
             }
             let list = b.period(signals());
-            for (content, shown_name) in STATIONS {
+            for (content, shown_name) in OTHER_STATIONS {
                 let row = ranked(&list, content);
                 let country = row.dxcc_entity.as_ref().expect("its country");
                 assert_eq!(country.shown_name, shown_name, "{run}");
@@ -822,7 +822,7 @@ fn turkey_put_on_by_either_of_its_names_stands_once_and_ignores_both_parts_until
             b.ranking.ignore_command(take_off).unwrap();
             assert!(b.ranking.ignore_list().is_empty(), "{run}");
             let list = b.period(signals());
-            for (content, _) in STATIONS {
+            for (content, _) in OTHER_STATIONS {
                 let class = class_of(&list, content);
                 assert_eq!(class, Some(Class::CallsCQ), "{run}: {content} again");
             }
@@ -831,7 +831,7 @@ fn turkey_put_on_by_either_of_its_names_stands_once_and_ignores_both_parts_until
 }
 
 /// The field of the list gives capitals, and ITALY has the form of a callsign too. Else the entry
-/// ignores nobody, or a station in Sicily, which counts as Italy, slips through.
+/// ignores nobody, or an OtherStation in Sicily, which counts as Italy, slips through.
 // Proves: TC-042-009
 #[test]
 fn italy_in_small_letters_or_capitals_stands_once_and_ignores_sicily_too_beside_a_pattern() {
@@ -914,8 +914,8 @@ fn ignore_list_refuses_changes_without_losing_an_entry() {
             "{new}"
         );
     }
-    b.station(StationAttribute::Band, |s| s.band = Some("40m".into()));
-    b.station(StationAttribute::AutoOn, |s| s.auto = true);
+    b.own_station(StationAttribute::Band, |s| s.band = Some("40m".into()));
+    b.own_station(StationAttribute::AutoOn, |s| s.auto = true);
     assert_eq!(
         b.ranking
             .ignore_command(ignore("123"))
@@ -933,13 +933,14 @@ fn ignore_list_refuses_changes_without_losing_an_entry() {
     assert_eq!(b.ranking.ignore_list(), before);
     let class = |b: &mut Bench| b.period(vec![report("K0ABC")]).ranked_messages[0].ranking_class;
     assert_eq!(class(&mut b), Some(Class::Ignored));
-    b.station(StationAttribute::AutoOn, |s| s.auto = false);
+    b.own_station(StationAttribute::AutoOn, |s| s.auto = false);
     b.ranking.clear_ignore_list(ClearIgnoreList).unwrap();
     assert_eq!(class(&mut b), Some(Class::CallsUs));
 }
 
-// A station just left must not be called on its next CQ, but one that calls the shack and waits must
-// not be held back by the pause; and the pause must end when it says, or the station stays lost.
+// An OtherStation just left must not be called on its next CQ, but one that calls the shack and
+// waits must not be held back by the pause; and the pause must end when it says, or the
+// OtherStation stays lost.
 // Proves: TC-097-032
 #[test]
 fn a_station_halted_or_given_up_waits_10_minutes_to_the_exact_boundary_unless_it_calls_us() {
@@ -970,11 +971,11 @@ fn a_station_halted_or_given_up_waits_10_minutes_to_the_exact_boundary_unless_it
         assert_eq!(class_of(&repeat, CQ), Some(Class::Wait), "{reason:?}");
         b.answered("K1ABC");
 
-        b.station(StationAttribute::OperatingMode, |s| {
+        b.own_station(StationAttribute::OperatingMode, |s| {
             s.mode = OperatingMode::Ft4
         });
         assert_eq!(class_now(&mut b), Some(Class::CallsCQ), "not in FT4");
-        b.station(StationAttribute::OperatingMode, |s| {
+        b.own_station(StationAttribute::OperatingMode, |s| {
             s.mode = OperatingMode::Ft8
         });
         b.period_start = T0 + WAIT_MS - PERIOD_MS;
@@ -984,17 +985,17 @@ fn a_station_halted_or_given_up_waits_10_minutes_to_the_exact_boundary_unless_it
     }
 }
 
-/// The QSO with this station begins.
+/// The QSO with this OtherStation begins.
 fn begin_with(b: &mut Bench, callsign: &str) {
-    b.station(StationAttribute::OtherCallsign, |s| {
+    b.own_station(StationAttribute::OtherCallsign, |s| {
         s.other = Some(callsign.into());
         s.left = None;
     });
 }
 
-/// The QSO ends; the station left by it with the reason, or none.
+/// The QSO ends; the OtherStation left by it with the reason, or none.
 fn end_with_left(b: &mut Bench, left: Option<(&str, LeaveReason)>) {
-    b.station(StationAttribute::OtherCallsign, |s| {
+    b.own_station(StationAttribute::OtherCallsign, |s| {
         s.other = None;
         s.left = left.map(|(other_callsign, leave_reason)| Leaving {
             other_callsign: other_callsign.into(),
@@ -1004,7 +1005,8 @@ fn end_with_left(b: &mut Bench, left: Option<(&str, LeaveReason)>) {
 }
 
 // Who works somebody else is not disturbed, but was not called in vain either: called once it is free,
-// else a rare station is lost for 10 minutes. The same holds for a QSO that ended in any other way.
+// else a rare OtherStation is lost for 10 minutes. The same holds for a QSO that ended in any other
+// way.
 // Proves: TC-097-032
 #[test]
 fn a_station_left_as_it_works_another_or_after_another_end_is_called_at_its_next_cq() {
@@ -1025,9 +1027,9 @@ fn a_station_left_as_it_works_another_or_after_another_end_is_called_at_its_next
     }
 }
 
-// A station just worked must not be called on its CQ, or Auto works it again and again; but one who
-// waits for an answer gets it, and leaves the top as soon as he has it. The Hound must miss no answer
-// of the Fox.
+// An OtherStation just worked must not be called on its CQ, or Auto works it again and again; but
+// one who waits for an answer gets it, and leaves the top as soon as he has it. The Hound must miss
+// no answer of the Fox.
 // Proves: TC-097-032
 #[test]
 fn who_waits_calls_us_though_worked_until_he_is_answered_and_for_the_hound_all_but_rr73_and_73() {
@@ -1066,9 +1068,9 @@ fn who_waits_calls_us_though_worked_until_he_is_answered_and_for_the_hound_all_b
         Some(Class::WorkedBefore)
     );
     {
-        let mut station = b.station.borrow_mut();
-        station.waiting.clear();
-        station.activity = Activity::Hound;
+        let mut own_station = b.own_station.borrow_mut();
+        own_station.waiting.clear();
+        own_station.activity = Activity::Hound;
     }
     let hound = b.period(vec![
         end("JA1ABC", "RR73"),
@@ -1257,9 +1259,9 @@ fn shown(b: &Bench, content: &str) -> (Option<(String, HighlightClass)>, Option<
     seen(message)
 }
 
-// Green must mean a CQ worth a call: the operator would call stations he has worked, or answer a CQ
-// meant for others, and would miss one he may work again. One worked and not confirmed is neither
-// green nor grey: he can still be called by hand for the confirmation.
+// Green must mean a CQ worth a call: the operator would call OtherStations he has worked, or answer
+// a CQ meant for others, and would miss one he may work again. One worked and not confirmed is
+// neither green nor grey: he can still be called by hand for the confirmation.
 // Proves: TC-055-013
 #[test]
 fn only_a_cq_worth_a_call_is_green_as_log_band_continent_and_minimum_snr_change() {
@@ -1270,7 +1272,8 @@ fn only_a_cq_worth_a_call_is_green_as_log_band_continent_and_minimum_snr_change(
     const FOR_NA: &str = "CQ NA JA1ABC PM95";
     let from_japan = |to| std_fields(token(to), call("JA1ABC"), exch_grid("PM95"));
 
-    // Continent, zone and country of every station are worked: only the class cq can colour a CQ.
+    // Continent, zone and country of every OtherStation are worked: only the class cq can colour a
+    // CQ.
     let before = |callsign, band| rec(callsign, Some(band), "20261213", "120000").confirmed();
     let mut b = Bench::start(Setup {
         records: vec![
@@ -1317,11 +1320,11 @@ fn only_a_cq_worth_a_call_is_green_as_log_band_continent_and_minimum_snr_change(
     assert_eq!(shown(&b, K1ABC), worked, "his next CQ");
     assert_eq!(class_of(&next, K1ABC), Some(Class::WorkedBefore));
 
-    b.station(StationAttribute::Band, |s| s.band = Some("40m".into()));
+    b.own_station(StationAttribute::Band, |s| s.band = Some("40m".into()));
     b.period(vec![cq("K1ABC", Some("FN42"))]);
     assert_eq!(shown(&b, K1ABC), green, "not worked on 40m");
 
-    b.station(StationAttribute::Band, |s| s.band = Some("20m".into()));
+    b.own_station(StationAttribute::Band, |s| s.band = Some("20m".into()));
     let both = || vec![cq("K2ABC", Some("FN42")), cq("DL1ABC", Some("JO51"))];
     b.period(both());
     assert_eq!(shown(&b, K2ABC), green, "not worked yet");
@@ -1360,9 +1363,9 @@ fn only_a_cq_worth_a_call_is_green_as_log_band_continent_and_minimum_snr_change(
     }
 }
 
-// A colour says that the station can be called. That of a sign-off which only a later message of the
-// period makes worth a call must reach both displays, or the operator misses him; and after a QSO is
-// logged no row may keep a colour that its list denies.
+// A colour says that the OtherStation can be called. That of a sign-off which only a later message
+// of the period makes worth a call must reach both displays, or the operator misses him; and after
+// a QSO is logged no row may keep a colour that its list denies.
 // Proves: TC-055-013
 #[test]
 fn a_us_state_sent_later_colours_the_row_in_both_displays_and_it_stays_so_after_a_qso() {
@@ -1399,11 +1402,11 @@ fn a_us_state_sent_later_colours_the_row_in_both_displays_and_it_stays_so_after_
     );
     assert_eq!(shown(&b, SIGN_OFF), (None, None), "his QSO is in the log");
     let (colour, grey) = shown(&b, W9XYZ);
-    assert!(colour.is_some(), "the other station can still be called");
+    assert!(colour.is_some(), "the OtherStation can still be called");
     assert_eq!(grey, None);
 }
 
-// A QSO outside today's window must still look worked when a station is eligible again.
+// A QSO outside today's window must still look worked when an OtherStation is eligible again.
 // Proves: TC-055-013
 #[test]
 fn log_and_distance_facts_are_independent_of_the_strategy_window() {
@@ -1459,9 +1462,9 @@ fn contest_by_multiplier() -> wsjt_rust_ranking::settings::Contest {
     contest
 }
 
-// A new multiplier can be worth more than a louder distant station and must stand out on the page,
-// while a duplicate, which counts nothing, must not look worth a call. The stations that call the
-// shack stand in the same order, and there the duplicate gets his answer too.
+// A new multiplier can be worth more than a louder distant OtherStation and must stand out on the
+// page, while a duplicate, which counts nothing, must not look worth a call. The OtherStations that
+// call the shack stand in the same order, and there the duplicate gets his answer too.
 // Proves: TC-063-015
 #[test]
 fn contest_orders_multipliers_points_signal_and_decode_and_marks_duplicates() {
@@ -1637,7 +1640,7 @@ fn alert_history_keeps_rings_distinct_from_repeated_candidates() {
     let alerts = b.ranking.operator_alert_history();
     assert_eq!(alerts.len(), 1);
     assert_eq!(alerts[0].sound, None);
-    b.station(StationAttribute::AutoOn, |s| s.auto = true);
+    b.own_station(StationAttribute::AutoOn, |s| s.auto = true);
     assert_eq!(
         b.ranking
             .clear_operator_alerts(ClearOperatorAlerts)
@@ -1646,7 +1649,7 @@ fn alert_history_keeps_rings_distinct_from_repeated_candidates() {
         RankingRefusalReason::AutoIsOn
     );
     assert_eq!(b.ranking.operator_alert_history().len(), 1);
-    b.station(StationAttribute::AutoOn, |s| s.auto = false);
+    b.own_station(StationAttribute::AutoOn, |s| s.auto = false);
     b.ranking
         .clear_operator_alerts(ClearOperatorAlerts)
         .unwrap();
@@ -1674,7 +1677,7 @@ fn alert_history_keeps_rings_distinct_from_repeated_candidates() {
         assert_eq!(list.ranked_messages[0].rank, Some(0));
         assert_eq!(b.ranking.operator_alert_history().len(), 3, "no other ring");
     }
-    b.station(StationAttribute::OtherCallsign, |s| {
+    b.own_station(StationAttribute::OtherCallsign, |s| {
         s.waiting.clear();
         s.other = Some("K1ABC".into())
     });
@@ -1721,25 +1724,26 @@ fn new_country_priority_follows_band_and_mode_as_the_log_fills() {
             .push(rec("W1AW", Some("20m"), T0_DATE, "112000").confirmed())
     });
     assert_eq!(order(&b.last_list()), ["CQ JA1ABC", "CQ K1ABC"]);
-    b.station(StationAttribute::OperatingMode, |s| {
+    b.own_station(StationAttribute::OperatingMode, |s| {
         s.mode = OperatingMode::Ft4
     });
     let ft4 = b.period(vec![cq("JA1ABC", None).snr(2), cq("K1ABC", None).snr(-9)]);
     assert_eq!(order(&ft4), ["CQ K1ABC", "CQ JA1ABC"]);
 }
 
-/// What a criterion compares of a station: its callsign, grid locator and US state.
+/// What a criterion compares of an OtherStation: its callsign, grid locator and US state.
 type Brings = (&'static str, &'static str, Option<&'static str>);
 
-// Each criterion must prefer the station that brings what it names, or Auto calls the wrong one. What
-// was worked in FT8 alone is still needed in FT4, and what was worked counts also before it is
-// confirmed: else the operator misses a station he needs, or calls one he has worked.
+// Each criterion must prefer the OtherStation that brings what it names, or Auto calls the wrong
+// one. What was worked in FT8 alone is still needed in FT4, and what was worked counts also before
+// it is confirmed: else the operator misses an OtherStation he needs, or calls one he has worked.
 // Proves: TC-097-031
 #[test]
 fn each_new_criterion_prefers_what_was_never_worked_or_not_on_this_band_in_this_mode() {
     use Key::*;
-    // Of each criterion and its "on Band": a worked station, two that differ in what it compares,
-    // of which the first brings what was worked, and a station that brings what the second does.
+    // Of each criterion and its "on Band": a worked OtherStation, two that differ in what it
+    // compares, of which the first brings what was worked, and an OtherStation that brings what the
+    // second does.
     let rows: [([Key; 2], [Brings; 4]); 9] = [
         (
             [NotWorkedBeforeDXCCEntity, NotWorkedBeforeDXCCEntityBand],
@@ -1832,9 +1836,9 @@ fn each_new_criterion_prefers_what_was_never_worked_or_not_on_this_band_in_this_
         record.state = state.map(String::from);
         record
     };
-    let signals = |stations: [Brings; 2]| {
+    let signals = |other_stations: [Brings; 2]| {
         let mut messages = Vec::new();
-        for (callsign, grid, state) in stations {
+        for (callsign, grid, state) in other_stations {
             messages.push(cq(callsign, Some(grid)));
             messages.extend(state.map(|state| state_sent(callsign, state)));
         }
@@ -1865,7 +1869,7 @@ fn each_new_criterion_prefers_what_was_never_worked_or_not_on_this_band_in_this_
             let why = format!("{order:?}, the other on another band and in FT4");
             assert_eq!(cqs(&b.last_list()), first_is(prefers_on_band), "{why}");
 
-            b.station(StationAttribute::OperatingMode, |s| {
+            b.own_station(StationAttribute::OperatingMode, |s| {
                 s.mode = OperatingMode::Ft4
             });
             let list = b.period(signals([other, same]));
@@ -1917,8 +1921,8 @@ fn a_contest_with_an_order_sorts_by_it_and_counts_its_own_qsos_on_the_band_in_ei
         record.contest_id = Some(CONTEST_ADIF_ID.into());
         record
     };
-    // A worked station, two callers of which the first brings what was worked, and a station that
-    // brings what the second does.
+    // A worked OtherStation, two callers of which the first brings what was worked, and an
+    // OtherStation that brings what the second does.
     for (criterion, [worked_one, same, other, like_other]) in [
         (
             NotWorkedBeforeDXCCEntityBand,
@@ -1972,7 +1976,7 @@ fn a_contest_with_an_order_sorts_by_it_and_counts_its_own_qsos_on_the_band_in_ei
             ],
             ..Setup::default()
         });
-        b.station(StationAttribute::OperatingMode, |s| {
+        b.own_station(StationAttribute::OperatingMode, |s| {
             s.mode = OperatingMode::Ft4
         });
         let [same_row, other_row] =
@@ -2049,14 +2053,14 @@ fn a_new_multiplier_cannot_override_band_or_callability() {
         first.ranked_messages[0].why.as_deref(),
         Some("new multiplier · 3 points")
     );
-    b.station.borrow_mut().uncallable = Some("K1ABC".into());
+    b.own_station.borrow_mut().uncallable = Some("K1ABC".into());
     let blocked = b.period(signals());
     assert_eq!(order(&blocked)[0], "CQ JA1ABC PM95");
     let r = &blocked.ranked_messages[1];
     assert_eq!(r.ranking_class, Some(Class::Ignored));
     assert_eq!(r.why.as_deref(), Some("cannot be called"));
-    b.station.borrow_mut().uncallable = None;
-    b.station(StationAttribute::Band, |s| s.band = Some("40m".into()));
+    b.own_station.borrow_mut().uncallable = None;
+    b.own_station(StationAttribute::Band, |s| s.band = Some("40m".into()));
     let off = b.period(signals());
     assert!(off.off_band);
     let is_not_suitable = |r: &RankedMessage| r.ranking_class == Some(Class::NotSuitable);

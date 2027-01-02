@@ -39,17 +39,18 @@ impl ShackAct {
 }
 
 impl StationAct {
-    /// The act of a request's name and body at the station, else the first fault
-    /// (`invalidRequest`), as ShackAct::read; after them a `station_letter` that is not `station`;
-    /// and last, of a `set_log_fields`, a `tx_power` that is no positive decimal of at most 16
-    /// characters, then a `propagation_mode` that is no value of the ADIF enumeration Propagation
-    /// Mode, in capitals (WsjtRustShack::OwnStation). An absent one of the two is no fault.
+    /// The act of a request's name and body at the OwnStation, else the first fault
+    /// (`invalidRequest`), as ShackAct::read; after them a `station_letter` that is not
+    /// `own_station`; and last, of a `set_log_fields`, a `tx_power` that is no positive decimal of
+    /// at most 16 characters, then a `propagation_mode` that is no value of the ADIF enumeration
+    /// Propagation Mode, in capitals (WsjtRustShack::OwnStation). An absent one of the two is no
+    /// fault.
     pub fn read(
         name: StationActName,
-        station: StationLetter,
+        own_station: StationLetter,
         body: Features,
     ) -> Result<Self, FaultyField> {
-        read::station_act(name, station, body)
+        read::station_act(name, own_station, body)
     }
 }
 

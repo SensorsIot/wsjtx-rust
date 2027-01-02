@@ -1,7 +1,7 @@
-//! One station on the radio thread of the radio controller's tests: the real OwnStation, QSO, Auto
-//! and Transmit over the real RadioController, on one thread and the clock of `World`.
+//! One OwnStation on the radio thread of the radio controller's tests: the real OwnStation, QSO,
+//! Auto and Transmit over the real RadioController, on one thread and the clock of `World`.
 //!
-//! The program's own glue is not here: `Station` hands on what one part gives another, as the
+//! The program's own glue is not here: `CourseStation` hands on what one part gives another, as the
 //! program does it, in the order given and after the call that gave it.
 
 use std::cell::{Cell, OnceCell, RefCell};
@@ -40,7 +40,7 @@ use crate::radio_thread::{working_frequency, Clock, Setup, World, A};
 use crate::{HIS, OWN};
 
 const OWN_GRID: &str = "JN47PN";
-/// The stations that call CQ all the time, one in each parity: Auto always has one to call.
+/// The OtherStations that call CQ all the time, one in each parity: Auto always has one to call.
 const CALLERS: [&str; 2] = ["G4ABC", "DL1AA"];
 const TX_HZ: i64 = 1500;
 
@@ -107,14 +107,14 @@ enum Item {
     HaltQso,
     // To Auto.
     QsoEnded(QSOEnded),
-    // To the station.
+    // To the OwnStation.
     Changed(StationValue),
     Set(Setting),
     RunStation,
     HaltCauseSeen(HaltCause),
 }
 
-/// What the QSO sets at the station.
+/// What the QSO sets at the OwnStation.
 enum Setting {
     OwnParity(PeriodParity),
     LastTransmissionStart(i64),
@@ -484,7 +484,7 @@ impl auto::JournalSeam for Ends {
     fn auto_start(&mut self, _: auto::AutoStart) {}
 }
 
-// The station.
+// The OwnStation.
 
 impl ReceiveSeam for Ends {
     fn slice_live(&self) -> bool {
@@ -561,9 +561,9 @@ impl StationReadersSeam for Ends {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The station.
+// The OwnStation.
 
-pub struct Station {
+pub struct CourseStation {
     pub w: World,
     ends: Ends,
     own: OwnStation,
@@ -580,7 +580,7 @@ pub struct Station {
     pub started: usize,
 }
 
-impl Drop for Station {
+impl Drop for CourseStation {
     /// The QSO has the ends, and the ends have the QSO.
     fn drop(&mut self) {
         self.ends.0.qso.take();
@@ -596,10 +596,10 @@ fn values_of(ends: &Ends) -> StationValues {
     })
 }
 
-impl Station {
+impl CourseStation {
     /// The shack in service, its radio linked and at rest, `into_period_ms` into an even period;
     /// HIS has just called CQ in the period before.
-    pub fn new(mode: OperatingMode, into_period_ms: i64) -> Station {
+    pub fn new(mode: OperatingMode, into_period_ms: i64) -> CourseStation {
         let values = Values {
             mode,
             auto_on: false,
@@ -638,11 +638,11 @@ impl Station {
             seams.shack = seam();
         });
         let clock = ends.0.clock.set(w.clock.clone());
-        assert!(clock.is_ok(), "one World for a station");
+        assert!(clock.is_ok(), "one World for an OwnStation");
 
         let qso = QSO::new(qso::QSOSeams {
             settings: seam(),
-            station: seam(),
+            own_station: seam(),
             selector: seam(),
             transmit: seam(),
             receive: seam(),
@@ -676,7 +676,7 @@ impl Station {
         let now = w.clock.pc_ms();
         let even = (now.div_euclid(2 * period) + 1) * 2 * period;
         w.clock.move_pc(even + into_period_ms - now);
-        let mut station = Station {
+        let mut own_station = CourseStation {
             his_newest: bp::DecodedMessage {
                 period_start_ms: even - period,
                 ..standard("CQ", HIS, "FN42")
@@ -691,8 +691,8 @@ impl Station {
             halts: Vec::new(),
             started: 0,
         };
-        station.hand_on();
-        station
+        own_station.hand_on();
+        own_station
     }
 
     pub fn mode(&self) -> OperatingMode {
@@ -708,13 +708,13 @@ impl Station {
         self.hand_on();
     }
 
-    /// The station's own thread goes on.
+    /// The OwnStation's own thread goes on.
     pub fn qso_runs(&mut self) {
         self.at_qso(QSO::run);
         self.hand_on();
     }
 
-    /// The HaltCauseSeen that have halted the station since the last time.
+    /// The HaltCauseSeen that have halted the OwnStation since the last time.
     pub fn halts(&mut self) -> Vec<HaltCause> {
         std::mem::take(&mut self.halts)
     }
@@ -785,8 +785,8 @@ impl Station {
         }
     }
 
-    /// An emergency halt, as the shack gives it: the radio controller first, then the station. What
-    /// the station gives at it goes out before everything that waits.
+    /// An emergency halt, as the shack gives it: the radio controller first, then the OwnStation.
+    /// What the OwnStation gives at it goes out before everything that waits.
     fn emergency_halt(&mut self, cause: HaltCause) {
         self.w.rc.halt_transmitter(HaltTransmitter);
         self.w.pump();
@@ -817,7 +817,7 @@ impl Station {
     }
 
     /// A call of the QSO, or one of Auto, which calls the QSO: its qsoActive goes before what the
-    /// call gave, and the station follows.
+    /// call gave, and the OwnStation follows.
     fn calls_qso<T>(&mut self, call: impl FnOnce(&mut Self) -> T) -> T {
         let waiting = self.ends.0.items.take();
         let answer = call(self);
@@ -868,7 +868,7 @@ impl Station {
                         settings: seam(),
                         receive: seam(),
                         transmit: seam(),
-                        station: seam(),
+                        own_station: seam(),
                         journal: seam(),
                     }));
                 } else {
@@ -1037,7 +1037,7 @@ impl Station {
         self.hand_on();
     }
 
-    /// Whether the station took it.
+    /// Whether the OwnStation took it.
     pub fn choose_mode(&mut self, operating_mode: OperatingMode) -> bool {
         let taken = self
             .own

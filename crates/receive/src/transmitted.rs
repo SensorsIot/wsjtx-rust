@@ -1,4 +1,4 @@
-//! Receive's memory of the periods the station transmitted in ('CL-061-04').
+//! Receive's memory of the periods the OwnStation transmitted in ('CL-061-04').
 
 use std::collections::BTreeSet;
 
@@ -12,7 +12,7 @@ use crate::shack_clock::{period_ms, period_start_ms};
 pub struct TransmitPeriods(BTreeSet<i64>);
 
 impl TransmitPeriods {
-    /// The station transmits at this shack time.
+    /// The OwnStation transmits at this shack time.
     pub fn mark(&mut self, time_ms: i64, mode: OperatingMode) {
         self.0.insert(period_start_ms(time_ms, OperatingMode::Ft4));
         while self.kept(mode) > KEPT_PERIODS {

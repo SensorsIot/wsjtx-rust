@@ -1,4 +1,4 @@
-//! WsjtRustShack: the shack, its stations, the operator link and the agent link.
+//! WsjtRustShack: the shack, its OwnStations, the operator link and the agent link.
 //!
 //! `Shack` and `OwnStation` are the two parts with a life of their own; each is driven through its
 //! calls, and the parts it holds stand behind its CodeSeams. `threads` says which thread drives
@@ -19,10 +19,10 @@ mod log_import;
 )]
 mod operating_system;
 mod operator_link;
+mod own_station;
 mod program;
 mod shack;
 mod socket;
-mod station;
 mod threads;
 
 pub use agent_link::{AgentAnswer, AgentLink, AgentRequest};
@@ -43,6 +43,11 @@ pub use operator_link::{
     ListenRefusalCode, Listening, MainWindow, OperatorLink, OperatorLinkSeams, PageOpening,
     ShackTimeSeam, StartProgramSeam, UiAct, UiChange, UisSeam, WindowPlace,
 };
+pub use own_station::{
+    ActDone, ActOutcome, OwnStation, ReceiveSeam, StationHalt, StationHalted, StationLife,
+    StationQsoSeam, StationReadersSeam, StationSeams, StationSettingsSeam, StationValue,
+    TransmitSeam,
+};
 pub use program::{data_directory, run, AnsweringFiller, Filler, ProgramSeams, ShackProgram};
 pub use shack::{
     OtherShackSeam, PassedTimeMs, PassedTimeSeam, PcSeams, PcSessionSeam, RadioControllerSeam,
@@ -50,11 +55,6 @@ pub use shack::{
     ShackWindows, StartErrorSeam, StationsSeam,
 };
 pub use socket::{ClientMessage, ClientRequest, ServerMessage, SettingsSection, SpectrumDetail};
-pub use station::{
-    ActDone, ActOutcome, OwnStation, ReceiveSeam, StationHalt, StationHalted, StationLife,
-    StationQsoSeam, StationReadersSeam, StationSeams, StationSettingsSeam, StationValue,
-    TransmitSeam,
-};
 pub use threads::{
     LogEvent, OperatingSystemThreadPace, Published, RadioEvent, Rest, ShackEvent, ShackThread,
     StationEvent, ThreadPaceSeam, TransmitEvent, TransmitValues,

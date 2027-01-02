@@ -1,14 +1,15 @@
 //! TC-003-013 "In invented courses the open page shows what a page opened now shows".
 //!
-//! The program changes values, gives items and lets stations come and go, the connection is lost and
-//! comes back, and the operator opens tabs of Settings, all in any order. After every step the page that
-//! is open must show what a page opened at that moment shows. A course is made from its number, so every
-//! run plays the same ones. One that breaks a rule is cut down until nothing more can be left out.
+//! The program changes values, gives items and lets OwnStations come and go, the connection is lost
+//! and comes back, and the operator opens tabs of Settings, all in any order. After every step the
+//! page that is open must show what a page opened at that moment shows. A course is made from its
+//! number, so every run plays the same ones. One that breaks a rule is cut down until nothing more
+//! can be left out.
 //!
 //! Real are the UIs, the hub, the feed of a socket and the code of the page (`tc_003_013_page.mjs`,
-//! in node). Ranking and the rest of a station are invented here: `Station` gives its items as
-//! ranking's part does, the RankedMessages of a period before its RankedList, one period after the
-//! other, and only the latest RankedList again.
+//! in node). Ranking and the rest of an OwnStation are invented here: `InventedStation` gives its
+//! items as ranking's part does, the RankedMessages of a period before its RankedList, one period
+//! after the other, and only the latest RankedList again.
 
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
@@ -61,10 +62,10 @@ use super::uis::{Hub, ShackUiEnds, StationUiEnds, UiEnds};
 use crate::convert::Convert;
 use crate::operator_link::page_feed::{Next, PageFeed, Shown};
 use crate::operator_link::UiChange;
+use crate::own_station::letter_name;
 use crate::socket::{
     ClientMessage, ClientRequest, ServerMessage, SettingsSection, CONTEST_NAMES, STRATEGY_NAMES,
 };
-use crate::station::letter_name;
 use crate::threads::TransmitValues;
 
 const COURSES: u64 = 2500;
@@ -82,13 +83,13 @@ const ALL_DUE_MS: i64 = crate::limits::socket_protocol::TICK_THIN_MS;
 
 // The rules, as a failure prints them; those of the page's comparison add what differs.
 const SAME: &str = "the open page shows what a page opened now shows";
-const ROWS: &str = "a station that is there gives its waterfall to the page that shows it";
+const ROWS: &str = "an OwnStation that is there gives its waterfall to the page that shows it";
 const PANIC: &str = "neither the program nor the test panics";
 
 // ---------------------------------------------------------------------------------------------
 // A course.
 
-/// A message a station decodes.
+/// A message an OwnStation decodes.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Hears {
     /// A DXpedition message, which has two RankedMessages; true: that of the SecondCallsign first.
@@ -99,7 +100,7 @@ struct Hears {
 
 #[derive(Debug, Clone, PartialEq)]
 enum Does {
-    /// A station joins the shack; `late`: only then the one before it gives its last change.
+    /// An OwnStation joins the shack; `late`: only then the one before it gives its last change.
     Comes(usize, bool),
     Leaves(usize),
     /// The letters of the attached slices, as bits.
@@ -111,20 +112,20 @@ enum Does {
     /// The RankedList of the period comes; `changed` has two bits for each message, what has
     /// changed of it since it came; `gap`: the periods without a list behind it.
     PeriodEnds {
-        station: usize,
+        own_station: usize,
         changed: u64,
         late: bool,
         tally: Option<u32>,
         gap: u8,
     },
-    /// The station transmits in a period, and its RankedList comes.
+    /// The OwnStation transmits in a period, and its RankedList comes.
     Transmits(usize),
     /// A QSO is logged: the latest RankedList again and then the RankedMessages.
     LogChanges(usize, Option<u32>),
     HighlightsChange(usize),
     QsoEnds(usize, u64),
     /// The receiver starts anew; true: the clock was set back, and the period just listed comes
-    /// again, for which receive then does not know whether the station transmitted in it.
+    /// again, for which receive then does not know whether the OwnStation transmitted in it.
     NewSource(usize, bool),
     ReceiverStops(usize),
     Band(usize, u8),
@@ -155,7 +156,7 @@ enum Reaches {
 #[derive(Debug, Clone, PartialEq)]
 struct Step {
     does: Does,
-    /// The station waits with it, and shows it together with its next change.
+    /// The OwnStation waits with it, and shows it together with its next change.
     held: bool,
     /// The program has what the page asked for only after the change.
     page_waits: bool,
@@ -182,8 +183,8 @@ impl Dice {
     fn one_of<T: Copy>(&mut self, all: &[T]) -> T {
         all[self.below(all.len() as u64) as usize]
     }
-    /// A station; most is of the first.
-    fn station(&mut self) -> usize {
+    /// An OwnStation; most is of the first.
+    fn own_station(&mut self) -> usize {
         match self.below(10) {
             0..=6 => 0,
             7..=8 => 1,
@@ -199,8 +200,8 @@ impl Dice {
 /// StationUI. Over the courses every name has its turn, so that a fault of a single one is found.
 struct Often {
     shack: ShackValueName,
-    station: StationValueName,
-    /// The station whose value it is.
+    own_station: StationValueName,
+    /// The OwnStation whose value it is.
     of: usize,
     /// The values given last.
     shack_v: u8,
@@ -212,8 +213,8 @@ impl Often {
         let turn = number as usize;
         Often {
             shack: ShackValueName::ALL[turn % ShackValueName::ALL.len()],
-            station: StationValueName::ALL[turn % StationValueName::ALL.len()],
-            of: dice.station(),
+            own_station: StationValueName::ALL[turn % StationValueName::ALL.len()],
+            of: dice.own_station(),
             shack_v: 0,
             station_v: 0,
         }
@@ -246,7 +247,7 @@ impl Often {
 
     fn station_changes(&mut self, dice: &mut Dice) -> Does {
         self.station_v = Self::another(self.station_v, dice);
-        match self.station {
+        match self.own_station {
             StationValueName::Band => Does::Band(self.of, self.station_v),
             StationValueName::OperatingMode => Does::Mode(self.of, self.station_v == 1),
             name => Does::StationValue(self.of, name, self.station_v),
@@ -344,7 +345,7 @@ fn invent(number: u64) -> Vec<Step> {
 }
 
 fn invent_one(dice: &mut Dice, many_rows: bool) -> Does {
-    let s = dice.station();
+    let s = dice.own_station();
     match dice.below(100) {
         0..=5 => Does::Comes(s, dice.percent(30)),
         6..=9 => Does::Leaves(s),
@@ -369,7 +370,7 @@ fn invent_one(dice: &mut Dice, many_rows: bool) -> Does {
             Does::Decodes(s, hears.collect())
         }
         44..=57 => Does::PeriodEnds {
-            station: s,
+            own_station: s,
             changed: dice.roll() & dice.roll(),
             late: dice.percent(25),
             tally: dice.tally(),
@@ -855,7 +856,7 @@ fn mode(ft4: bool) -> StationValue {
 }
 
 // ---------------------------------------------------------------------------------------------
-// A station, with what ranking gives its StationUI.
+// An OwnStation, with what ranking gives its StationUI.
 
 /// A decoded message as ranking keeps it, with what it says of it now.
 struct Heard {
@@ -868,7 +869,7 @@ struct Heard {
     facts: u32,
 }
 
-struct Station {
+struct InventedStation {
     letter: StationLetter,
     ui: StationUI,
     ends: Rc<UiEnds<StationAct, UiChange>>,
@@ -899,7 +900,7 @@ struct Station {
     notes: Vec<&'static str>,
 }
 
-impl Station {
+impl InventedStation {
     fn new(letter: StationLetter) -> Self {
         let ends = Rc::<UiEnds<StationAct, UiChange>>::default();
         let transmit = TransmitValues {
@@ -912,7 +913,7 @@ impl Station {
             tune_remaining_seconds: 0,
             period_gone_pct: 0,
         };
-        Station {
+        InventedStation {
             letter,
             ui: StationUI::new(StationUISeams {
                 owners: Box::new(StationUiEnds(letter, Rc::clone(&ends))),
@@ -1285,7 +1286,7 @@ impl Station {
 
 /// A value that waits in a feed, as it was when it began to wait and as it is now.
 struct Waits {
-    station: Option<StationLetter>,
+    own_station: Option<StationLetter>,
     name: &'static str,
     of_tab: bool,
     first: Json,
@@ -1320,22 +1321,22 @@ impl Socket {
 
     /// Notes a value that begins to wait, or changes while it waits.
     fn note_waits(&mut self, shown: &Shown) {
-        let (station, name, of_tab, value) = match shown {
-            Shown::Value(station, name, value) => (*station, *name, false, value),
+        let (own_station, name, of_tab, value) = match shown {
+            Shown::Value(own_station, name, value) => (*own_station, *name, false, value),
             Shown::OfTab(section, name, value) if self.tab == Some(*section) => {
                 (None, *name, true, value)
             }
-            Shown::Station(letter, false) => {
-                self.waits.retain(|one| one.station != Some(*letter));
+            Shown::OwnStation(letter, false) => {
+                self.waits.retain(|one| one.own_station != Some(*letter));
                 return;
             }
             _ => return,
         };
         let mut waits = self.waits.iter_mut();
-        match waits.find(|one| (one.station, one.name) == (station, name)) {
+        match waits.find(|one| (one.own_station, one.name) == (own_station, name)) {
             Some(one) => one.latest = value.clone(),
             None => self.waits.push(Waits {
-                station,
+                own_station,
                 name,
                 of_tab,
                 first: value.clone(),
@@ -1349,8 +1350,12 @@ impl Socket {
         let mut newer_went = Vec::new();
         self.waits.retain(|one| {
             let goes = match message {
-                ServerMessage::Values { station, values } => {
-                    *station == one.station && values.iter().any(|(name, _)| *name == one.name)
+                ServerMessage::Values {
+                    own_station,
+                    values,
+                } => {
+                    *own_station == one.own_station
+                        && values.iter().any(|(name, _)| *name == one.name)
                 }
                 ServerMessage::StationTick { .. } => [
                     ShackValueName::CurrentTimeMs.as_str(),
@@ -1360,7 +1365,7 @@ impl Socket {
                 _ => false,
             };
             if goes && one.first != one.latest {
-                newer_went.push((one.station, one.name));
+                newer_went.push((one.own_station, one.name));
             }
             !goes
         });
@@ -1372,10 +1377,10 @@ impl Socket {
         let ClientMessage { id, request } =
             ClientMessage::read(text).expect("the page sends what the program reads");
         match request {
-            ClientRequest::Spectrum(station, spectrum) => {
-                // The refusal of a station that is not there shows nothing on the page.
-                if hub.has_station(station) {
-                    self.feed.subscribe(id, station, spectrum);
+            ClientRequest::Spectrum(own_station, spectrum) => {
+                // The refusal of an OwnStation that is not there shows nothing on the page.
+                if hub.has_station(own_station) {
+                    self.feed.subscribe(id, own_station, spectrum);
                 }
             }
             ClientRequest::Settings(section) => {
@@ -1398,7 +1403,7 @@ impl Socket {
     }
 
     /// The messages that are due now, at most so many, each as a line that begins with `mark`. Gives
-    /// the stations whose rows are among them.
+    /// the OwnStations whose rows are among them.
     fn send(&mut self, most: usize, mark: char, out: &mut String) -> Vec<StationLetter> {
         let mut rows = Vec::new();
         for _ in 0..most {
@@ -1411,14 +1416,17 @@ impl Socket {
                 }
                 Some(Next::Message(message)) => message,
             };
-            if let ServerMessage::Item { station, name, .. } = &message {
+            if let ServerMessage::Item {
+                own_station, name, ..
+            } = &message
+            {
                 if [
                     StationItemName::SpectrumRow.as_str(),
                     StationItemName::DetailedSpectrumRow.as_str(),
                 ]
                 .contains(name)
                 {
-                    rows.push(*station);
+                    rows.push(*own_station);
                     // The page keeps no row.
                     continue;
                 }
@@ -1470,9 +1478,9 @@ struct Play<'a> {
     hub: Hub,
     shack: ShackUI,
     shack_ends: Rc<UiEnds<wsjt_rust_ui::ShackAct, ShackValue>>,
-    stations: [Option<Station>; 3],
+    own_stations: [Option<InventedStation>; 3],
     /// The one that had the letter before.
-    gone: [Option<Station>; 3],
+    gone: [Option<InventedStation>; 3],
     open: Option<Socket>,
     /// The page opened now; there while the two are compared.
     opened_now: Option<Socket>,
@@ -1507,7 +1515,7 @@ impl<'a> Play<'a> {
                 links: Box::new(ShackUiEnds(Rc::clone(&ends))),
             }),
             shack_ends: ends,
-            stations: Default::default(),
+            own_stations: Default::default(),
             gone: Default::default(),
             open: None,
             opened_now: None,
@@ -1636,8 +1644,8 @@ impl<'a> Play<'a> {
             "=" => {
                 self.saw("comparisons");
                 let newer_went = self.open.as_mut().map(|open| open.newer_went.split_off(0));
-                for (station, name) in newer_went.into_iter().flatten() {
-                    let value = value_of(station.is_some(), name);
+                for (own_station, name) in newer_went.into_iter().flatten() {
+                    let value = value_of(own_station.is_some(), name);
                     *self.judged.entry((WHILE_WAITING, value)).or_default() += 1;
                 }
                 if self.tab.is_some() {
@@ -1666,7 +1674,7 @@ impl<'a> Play<'a> {
         }
     }
 
-    /// Whether each station that is there gives its rows to the page, where the page shows it.
+    /// Whether each OwnStation that is there gives its rows to the page, where the page shows it.
     fn rows_arrive(&mut self) {
         let detailed = match self.rows {
             WaterfallRows::Off => return,
@@ -1674,19 +1682,23 @@ impl<'a> Play<'a> {
             WaterfallRows::Thin => false,
         };
         let mut wanted = Vec::new();
-        for (at, station) in self.stations.iter().enumerate() {
+        for (at, own_station) in self.own_stations.iter().enumerate() {
             let is_shown = self.attached >> at & 1 == 1 && self.in_view[at];
-            if let Some(station) = station.as_ref().filter(|s| s.given && is_shown) {
+            if let Some(own_station) = own_station.as_ref().filter(|s| s.given && is_shown) {
                 let row = wsjt_rust_ui::SourcedItem {
                     source: None,
                     hidden: false,
                     sources: Vec::new(),
-                    item: Station::row(detailed),
+                    item: InventedStation::row(detailed),
                 };
-                let change = UiChange::StationItem(station.letter, row);
-                self.hub
-                    .station_changed(station.letter, &station.place, vec![change], None);
-                wanted.push(station.letter);
+                let change = UiChange::StationItem(own_station.letter, row);
+                self.hub.station_changed(
+                    own_station.letter,
+                    &own_station.place,
+                    vec![change],
+                    None,
+                );
+                wanted.push(own_station.letter);
             }
         }
         let Some(open) = self.open.as_mut().filter(|_| !wanted.is_empty()) else {
@@ -1703,7 +1715,7 @@ impl<'a> Play<'a> {
             self.broken = Some(Broken {
                 rule: ROWS.into(),
                 what: format!(
-                    "\n  => no row of station {} reaches the open page",
+                    "\n  => no row of OwnStation {} reaches the open page",
                     missing.join(", ")
                 ),
             });
@@ -1711,16 +1723,16 @@ impl<'a> Play<'a> {
         }
     }
 
-    /// The station acts, where it is there, and shows it.
-    fn station(&mut self, s: usize, held: bool, acts: impl FnOnce(&mut Station)) {
-        if let Some(station) = &mut self.stations[s] {
-            station.begin();
-            acts(station);
-            for what in std::mem::take(&mut station.notes) {
+    /// The OwnStation acts, where it is there, and shows it.
+    fn own_station(&mut self, s: usize, held: bool, acts: impl FnOnce(&mut InventedStation)) {
+        if let Some(own_station) = &mut self.own_stations[s] {
+            own_station.begin();
+            acts(own_station);
+            for what in std::mem::take(&mut own_station.notes) {
                 *self.seen.entry(what).or_default() += 1;
             }
             if !held {
-                station.show(&self.hub);
+                own_station.show(&self.hub);
             }
         }
     }
@@ -1729,26 +1741,26 @@ impl<'a> Play<'a> {
         let held = step.held;
         match &step.does {
             Does::Comes(s, late) => {
-                if self.stations[*s].is_none() {
-                    self.hub.station(LETTERS[*s], true);
+                if self.own_stations[*s].is_none() {
+                    self.hub.own_station(LETTERS[*s], true);
                     if let Some(gone) = self.gone[*s].as_mut().filter(|_| *late) {
                         gone.value(station_value(StationValueName::RxOffset, 2).expect("a value"));
                         gone.item(StationItem::SentMessage(sent(0)));
                         gone.show(&self.hub);
                     }
                     if self.gone[*s].is_some() {
-                        self.saw("a station back");
+                        self.saw("an OwnStation back");
                     }
-                    self.stations[*s] = Some(Station::new(LETTERS[*s]));
-                    self.station(*s, held, |_| {});
+                    self.own_stations[*s] = Some(InventedStation::new(LETTERS[*s]));
+                    self.own_station(*s, held, |_| {});
                 }
             }
             Does::Leaves(s) => {
-                if let Some(station) = self.stations[*s].take() {
-                    station.place.end();
-                    self.hub.station(station.letter, false);
-                    self.gone[*s] = Some(station);
-                    self.saw("a station gone");
+                if let Some(own_station) = self.own_stations[*s].take() {
+                    own_station.place.end();
+                    self.hub.own_station(own_station.letter, false);
+                    self.gone[*s] = Some(own_station);
+                    self.saw("an OwnStation gone");
                 }
             }
             Does::Attached(attached) => {
@@ -1769,80 +1781,88 @@ impl<'a> Play<'a> {
             }
             Does::StationValue(s, name, v) => {
                 if let Some(value) = station_value(*name, *v) {
-                    self.station(*s, held, |station| station.value(value));
+                    self.own_station(*s, held, |own_station| own_station.value(value));
                 }
             }
             Does::Decodes(s, hears) => {
-                self.station(*s, held, |station| station.decodes(hears));
+                self.own_station(*s, held, |own_station| own_station.decodes(hears));
             }
             Does::PeriodEnds {
-                station,
+                own_station,
                 changed,
                 late,
                 tally,
                 gap,
-            } => self.station(*station, held, |station| {
-                station.tally = *tally;
-                station.period_ends(false, *late, *changed, *gap);
+            } => self.own_station(*own_station, held, |own_station| {
+                own_station.tally = *tally;
+                own_station.period_ends(false, *late, *changed, *gap);
             }),
-            Does::Transmits(s) => self.station(*s, held, |station| {
-                station.item(StationItem::SentMessage(sent(station.period)));
-                station.period_ends(true, false, 0, 0);
+            Does::Transmits(s) => self.own_station(*s, held, |own_station| {
+                own_station.item(StationItem::SentMessage(sent(own_station.period)));
+                own_station.period_ends(true, false, 0, 0);
             }),
-            Does::LogChanges(s, tally) => self.station(*s, held, |station| {
-                station.tally = *tally;
-                station.kept.iter_mut().for_each(|heard| heard.look += 1);
-                station.list();
-                (0..station.kept.len()).for_each(|at| station.by_itself(at));
+            Does::LogChanges(s, tally) => self.own_station(*s, held, |own_station| {
+                own_station.tally = *tally;
+                own_station
+                    .kept
+                    .iter_mut()
+                    .for_each(|heard| heard.look += 1);
+                own_station.list();
+                (0..own_station.kept.len()).for_each(|at| own_station.by_itself(at));
             }),
-            Does::HighlightsChange(s) => self.station(*s, held, |station| {
-                station.highlight += 1;
-                if !station.span().is_empty() {
-                    station.list();
+            Does::HighlightsChange(s) => self.own_station(*s, held, |own_station| {
+                own_station.highlight += 1;
+                if !own_station.span().is_empty() {
+                    own_station.list();
                 }
-                (0..station.kept.len()).for_each(|at| station.by_itself(at));
+                (0..own_station.kept.len()).for_each(|at| own_station.by_itself(at));
             }),
-            Does::QsoEnds(s, changed) => self.station(*s, held, |station| {
-                station.change(*changed);
-                station.list();
+            Does::QsoEnds(s, changed) => self.own_station(*s, held, |own_station| {
+                own_station.change(*changed);
+                own_station.list();
             }),
             Does::NewSource(s, same) => {
-                self.station(*s, held, |station| station.new_source(*same));
+                self.own_station(*s, held, |own_station| own_station.new_source(*same));
             }
-            Does::ReceiverStops(s) => self.station(*s, held, |station| {
-                station.drop_kept();
-                station.ready = false;
+            Does::ReceiverStops(s) => self.own_station(*s, held, |own_station| {
+                own_station.drop_kept();
+                own_station.ready = false;
             }),
-            Does::Band(s, v) => self.station(*s, held, |station| {
-                if station.next_number > station.first_number {
-                    station
+            Does::Band(s, v) => self.own_station(*s, held, |own_station| {
+                if own_station.next_number > own_station.first_number {
+                    own_station
                         .notes
                         .push("a band changed before the RankedList of the period");
                 }
-                station.rx_frequency_band(*v);
-                station.kept.iter_mut().for_each(|heard| heard.look += 1);
-                (0..station.kept.len()).for_each(|at| station.by_itself(at));
-                station.value(band(*v));
+                own_station.rx_frequency_band(*v);
+                own_station
+                    .kept
+                    .iter_mut()
+                    .for_each(|heard| heard.look += 1);
+                (0..own_station.kept.len()).for_each(|at| own_station.by_itself(at));
+                own_station.value(band(*v));
             }),
             Does::Mode(s, ft4) => {
-                self.station(*s, held, |station| station.value(mode(*ft4)));
+                self.own_station(*s, held, |own_station| own_station.value(mode(*ft4)));
             }
-            Does::Sends(s, count) => self.station(*s, held, |station| {
+            Does::Sends(s, count) => self.own_station(*s, held, |own_station| {
                 for nth in 0..*count {
-                    station.item(StationItem::SentMessage(sent(i64::from(nth))));
+                    own_station.item(StationItem::SentMessage(sent(i64::from(nth))));
                 }
             }),
-            Does::QsoKept(s) => self.station(*s, held, |station| {
-                station.item(StationItem::QsoKept(QSOKept { qso: log_qso(1) }));
+            Does::QsoKept(s) => self.own_station(*s, held, |own_station| {
+                own_station.item(StationItem::QsoKept(QSOKept { qso: log_qso(1) }));
             }),
-            Does::QsoInLogAlready(s) => self.station(*s, held, |station| {
+            Does::QsoInLogAlready(s) => self.own_station(*s, held, |own_station| {
                 let other_callsign = "K1ABC".into();
-                station.item(StationItem::QsoInLogAlready(QSOInLogAlready {
+                own_station.item(StationItem::QsoInLogAlready(QSOInLogAlready {
                     other_callsign,
                 }));
             }),
             Does::SpectrumRow(s) => {
-                self.station(*s, held, |station| station.item(Station::row(false)));
+                self.own_station(*s, held, |own_station| {
+                    own_station.item(InventedStation::row(false))
+                });
             }
             Does::ConnectionLost => {
                 if self.open.take().is_some() {
@@ -1883,7 +1903,7 @@ fn sent(period: i64) -> Message {
 // A course in plain words.
 
 fn in_words(step: &Step) -> String {
-    let name = |s: &usize| format!("station {}", letter_name(LETTERS[*s]));
+    let name = |s: &usize| format!("OwnStation {}", letter_name(LETTERS[*s]));
     let tallied = |tally: &Option<u32>| match tally {
         Some(qsos) => format!("a tally of {qsos}"),
         None => "no tally".into(),
@@ -1932,14 +1952,14 @@ fn in_words(step: &Step) -> String {
             format!("{} decodes {}", name(s), hears.join(" and "))
         }
         Does::PeriodEnds {
-            station,
+            own_station,
             changed,
             late,
             tally,
             gap,
         } => format!(
             "the RankedList of the period of {} comes, {}{}{}{}",
-            name(station),
+            name(own_station),
             tallied(tally),
             if *late { ", decoded late" } else { "" },
             if *changed != 0 {
@@ -2274,8 +2294,8 @@ fn told(node: &Mutex<Node>, course: Vec<Step>) -> String {
 const OCCURS: [&str; 15] = [
     "comparisons",
     "a row of the waterfall asked for",
-    "a station gone",
-    "a station back",
+    "an OwnStation gone",
+    "an OwnStation back",
     "a connection back",
     "a tab of Settings open at a comparison",
     "a RankedList again without its messages",
@@ -2294,14 +2314,14 @@ const OCCURS: [&str; 15] = [
 fn to_judge() -> Vec<(&'static str, String)> {
     let shack = ShackValueName::ALL.iter().map(|name| name.as_str());
     let shack = shack.chain([STRATEGY_NAMES, CONTEST_NAMES]);
-    // The letter of a station never changes.
-    let station = StationValueName::ALL
+    // The letter of an OwnStation never changes.
+    let own_station = StationValueName::ALL
         .iter()
         .filter(|name| **name != StationValueName::StationLetter)
         .map(|name| name.as_str());
     let values: Vec<_> = shack
         .map(|name| (false, name))
-        .chain(station.map(|name| (true, name)))
+        .chain(own_station.map(|name| (true, name)))
         .collect();
     // These two come anew with every station.tick, and both pages have had one at a comparison.
     let of_tick = [
@@ -2315,9 +2335,9 @@ fn to_judge() -> Vec<(&'static str, String)> {
     lost.chain(waiting).collect()
 }
 
-// A page left open all day must not show another shack than one opened now: the operator would call a
-// station that is gone, or miss the one that is there. The faults met so far came from an order of
-// changes nobody had thought of.
+// A page left open all day must not show another shack than one opened now: the operator would call
+// an OwnStation that is gone, or miss the one that is there. The faults met so far came from an
+// order of changes nobody had thought of.
 // Proves: TC-003-013
 #[test]
 fn in_invented_courses_the_open_page_shows_what_a_page_opened_now_shows() {

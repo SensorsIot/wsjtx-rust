@@ -227,7 +227,7 @@ fn a_radio_at_another_port_or_another_rate_is_found_by_the_first_search() {
 }
 
 // A radio that needs nearly all the time its model has for an answer: were every question to the
-// kept place shortened, it would never be found again there and the station stayed off the air.
+// kept place shortened, it would never be found again there and the OwnStation stayed off the air.
 // Proves: TC-044-040
 #[test]
 fn a_slow_radio_at_its_kept_place_is_found_at_the_latest_after_one_search() {

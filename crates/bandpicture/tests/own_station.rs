@@ -1,4 +1,4 @@
-//! A station receives messages and spots with no network or radio.
+//! An OwnStation receives messages and spots with no network or radio.
 mod common;
 
 use std::cell::RefCell;
@@ -58,7 +58,7 @@ impl NameResolutionSeam for Offline {
     }
 }
 
-fn station() -> (Bench, Arc<Offline>) {
+fn own_station() -> (Bench, Arc<Offline>) {
     let offline = Arc::new(Offline::default());
     let b = Bench::filled(Setup::default(), |seams, _| {
         seams.name_resolution = offline.clone()
@@ -84,11 +84,11 @@ fn batches(offline: &Arc<Offline>, owners: usize) -> usize {
 
 const INTERVAL: i64 = SEND_SECONDS * 1000;
 
-// False spots would tell other operators that a station was heard on a band where it was not.
+// False spots would tell other operators that an OtherStation was heard on a band where it was not.
 // Proves: TC-039-066
 #[test]
 fn only_a_reliable_other_station_on_the_decoder_dial_is_reported() {
-    let (mut b, offline) = station();
+    let (mut b, offline) = own_station();
     let owners = Arc::strong_count(&offline);
     b.send_reports(true);
     // After the initial templates there is no periodic lookup without a sender.
@@ -133,11 +133,12 @@ fn only_a_reliable_other_station_on_the_decoder_dial_is_reported() {
     assert_eq!(batches(&offline, owners), templates + 1);
 }
 
-// A failed upload must be visible, and switching off an inactive station must not release queued spots.
+// A failed upload must be visible, and switching off an inactive OwnStation must not release queued
+// spots.
 // Proves: TC-039-067
 #[test]
 fn loss_is_visible_and_an_inactive_switch_off_sends_nothing() {
-    let (mut b, offline) = station();
+    let (mut b, offline) = own_station();
     let owners = Arc::strong_count(&offline);
     b.advance(INTERVAL);
     assert_eq!(batches(&offline, owners), 0, "reporting starts disabled");
@@ -179,7 +180,8 @@ impl PskSpotsSeam for Feed {
     }
 }
 
-// Silence after losing PSK Reporter must not make the operator give up on a station that heard the call.
+// Silence after losing PSK Reporter must not make the operator give up on an OtherStation that
+// heard the call.
 // Proves: TC-039-068
 #[test]
 fn hearing_distinguishes_a_report_from_silence_and_missing_evidence() {
@@ -276,7 +278,7 @@ fn receivers_come_with_their_square_and_go_with_their_spots() {
         spot_seconds,
         snr_db: Some(snr_db),
     };
-    assert_eq!(receivers(&b), [], "nobody has heard the station yet");
+    assert_eq!(receivers(&b), [], "nobody has heard the OwnStation yet");
 
     give(
         &mut b,
@@ -307,7 +309,7 @@ fn receivers_come_with_their_square_and_go_with_their_spots() {
         "a missing or faulty locator gives no square, and the receiver stays"
     );
 
-    // One hears the station again, now elsewhere, and its older spot comes late.
+    // One hears the OwnStation again, now elsewhere, and its older spot comes late.
     b.advance(60_000);
     give(
         &mut b,

@@ -260,7 +260,7 @@ pub fn until_linked(w: &mut World) {
     w.run_ms(1000);
 }
 
-/// Until the station's transmit has been told its slice is live: what Transmit needs before it
+/// Until the OwnStation's transmit has been told its slice is live: what Transmit needs before it
 /// takes a SetTune or a FindLevel ('CL-111-06'). A linked radio is not enough; the slice goes live
 /// only after the first poll.
 #[track_caller]

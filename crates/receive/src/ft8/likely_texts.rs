@@ -1,4 +1,4 @@
-//! The texts that one station is likely to send another (Protocol.md 3.5.10 and 3.5.11;
+//! The texts that one callsign is likely to send to another (Protocol.md 3.5.10 and 3.5.11;
 //! lib/ft8/ft8_a7.f90 and lib/qra/q65/q65_set_list.f90).
 
 /// The number of the texts of [`likely_text`].
@@ -38,7 +38,7 @@ pub fn without_portable(callsign: &str) -> Option<&str> {
     before.filter(|before| before.len() > 1)
 }
 
-/// A station that sends and the one it sends to.
+/// Who sends, and to whom.
 #[derive(Debug, Clone, Copy)]
 pub struct Pair<'a> {
     /// The callsign it sends to, or CQ.

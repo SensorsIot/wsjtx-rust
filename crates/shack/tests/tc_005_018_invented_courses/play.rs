@@ -154,7 +154,7 @@ impl Seen {
                 }
                 _ => {}
             },
-            UiChange::ShackValue(_) | UiChange::Station(..) => {}
+            UiChange::ShackValue(_) | UiChange::OwnStation(..) => {}
         }
     }
 
@@ -394,7 +394,7 @@ impl Player {
                 .put_audio(start, OperatingMode::Ft4, audio_of(text));
         }
         self.run_to(self.begins_ms);
-        assert!(self.p.receive_ready(A), "the station receives again");
+        assert!(self.p.receive_ready(A), "the OwnStation receives again");
         self.settles();
         self.seen.course_begins();
         self.proofs.clear();
@@ -452,7 +452,8 @@ impl Player {
                 let act = StationAct::StationChosen(StationChosen {
                     ranked_message: *ranked_message,
                 });
-                self.answers.push(self.p.act_later(UiAct::Station(A, act)));
+                self.answers
+                    .push(self.p.act_later(UiAct::OwnStation(A, act)));
                 is_chosen = true;
                 self.says(format!(
                     "the operator chooses {}, heard with '{first}'",
@@ -764,7 +765,7 @@ impl Player {
             self.saves(targets(&[LOG]));
         }
         let halt = StationAct::HaltQso(HaltQSO);
-        let halted = self.p.act_later(UiAct::Station(A, halt));
+        let halted = self.p.act_later(UiAct::OwnStation(A, halt));
         self.answer(&halted);
         self.settles();
         let limit = self.now() + 2 * ROUND_MS;

@@ -716,7 +716,7 @@ impl Bench {
         )
     }
 
-    /// The operator's SelectContest at station A; None ends the selection.
+    /// The operator's SelectContest at OwnStation A; None ends the selection.
     pub fn select_contest(&mut self, id: Option<&str>) -> SettingsAnswer {
         self.ask(
             SettingsConnection::SettingsUI(StationLetter::A),

@@ -1,4 +1,4 @@
-//! BandPicture::periodDialFrequency, and whether the station's DialFrequency holds for a decoded
+//! BandPicture::periodDialFrequency, and whether the OwnStation's DialFrequency holds for a decoded
 //! message ('CL-039-28').
 
 use crate::limits::reception_report_limits::{
@@ -10,7 +10,7 @@ use crate::seams::{MonotonicMs, ShackTimeReading};
 #[derive(Default)]
 pub(crate) struct Dial {
     present_hz: Option<f64>,
-    /// The last DialFrequency of the station.
+    /// The last DialFrequency of the OwnStation.
     last_hz: Option<f64>,
     /// The shack time of its last change.
     changed_seconds: i64,

@@ -160,7 +160,7 @@
       return response({ status: 404, body: { v: 1, code: "notFound", message: "not found" } });
     }
     const parts = url.pathname.split("/").filter((p) => p !== "");
-    const station = parts[0] === "stations" ? parts[1] : null;
+    const ownStation = parts[0] === "stations" ? parts[1] : null;
     const name = parts[parts.length - 1];
     const text = init && typeof init.body === "string" ? init.body : null;
     let body = null;
@@ -169,7 +169,7 @@
     } catch (e) {
       body = text;
     }
-    records.posts.push({ station, name, body, path: url.pathname });
+    records.posts.push({ own_station: ownStation, name, body, path: url.pathname });
     return give(answerOf(name));
   }
 

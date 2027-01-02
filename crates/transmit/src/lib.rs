@@ -1,21 +1,21 @@
 //! WsjtRustTransmit::Transmit.
 //!
-//! The Transmit of every station runs on the radio thread, beside the RadioController, so that
-//! neither the start nor the release of a transmission waits for a station's decoding or ranking.
-//! It is made on that thread and never leaves it, so none of its CodeSeams need be `Send`.
+//! The Transmit of every OwnStation runs on the radio thread, beside the RadioController, so that
+//! neither the start nor the release of a transmission waits for an OwnStation's decoding or
+//! ranking. It is made on that thread and never leaves it, so none of its CodeSeams need be `Send`.
 //!
 //! - TransmitterTwinSeam stays on the radio thread.
-//! - QsoSeam, ReceiveSeam and RxFrequencySeam hand their items to the station's thread. These
-//!   items are `Send`, and so is every change and item the station gives Transmit; they come in the
-//!   order in which the station gave them. Their fillers put an item in the other thread's queue
-//!   and do not wait.
+//! - QsoSeam, ReceiveSeam and RxFrequencySeam hand their items to the OwnStation's thread. These
+//!   items are `Send`, and so is every change and item the OwnStation gives Transmit; they come in
+//!   the order in which the OwnStation gave them. Their fillers put an item in the other thread's
+//!   queue and do not wait.
 //! - JournalSeam hands its items to the thread that writes the journal, and does not wait.
 //! - ShackTimeSeam reads the ShackTime, which several threads share.
-//! - The station reads the values of Transmit as the radio thread last published them.
+//! - The OwnStation reads the values of Transmit as the radio thread last published them.
 //!
 //! At an emergency halt the radio thread itself gives every Transmit
-//! `transmit_allowed_changed(false)`, without the way over the station ('CL-008-20'). A true the
-//! station gave before it took that halt is not handed on.
+//! `transmit_allowed_changed(false)`, without the way over the OwnStation ('CL-008-20'). A true the
+//! OwnStation gave before it took that halt is not handed on.
 
 #![forbid(unsafe_code)]
 #![cfg_attr(not(test), deny(clippy::unwrap_used))]

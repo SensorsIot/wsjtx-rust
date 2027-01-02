@@ -69,7 +69,10 @@ fn a_station_calling_cq_is_worked_by_a_double_click_and_each_log_gets_the_qso_on
         panic!("QSO Logged and then Logged ADIF, once each: {given:?}");
     };
     assert_eq!(dx_call, OTHER);
-    assert!(id.ends_with(" - A") && adif_id == id, "of station A: {id}");
+    assert!(
+        id.ends_with(" - A") && adif_id == id,
+        "of OwnStation A: {id}"
+    );
     let adif = adif_records(text);
     assert_eq!(adif.len(), 1, "one record: {text}");
     assert_eq!(field(&adif[0], "call"), Some(OTHER));
@@ -99,7 +102,7 @@ fn dial_moved_and_set_back(course: &Course) {
     assert_eq!(program.dial_shown(A), Some(DIAL_20M_FT4));
 }
 
-// A split CQ must end at the station that answers it, who is worked without a DoubleClick, and
+// A split CQ must end at the OtherStation that answers it, who is worked without a DoubleClick, and
 // return the dial to the listening frequency.
 // Proves: TC-000-001
 #[test]
@@ -155,7 +158,7 @@ fn an_emergency_halt_in_a_transmission_ends_all_sending_at_once_and_his_rr73_sti
 const FOX_HZ: f64 = 600.0;
 
 /// A Hound answers a DXpedition on the DXpedition's own frequency, also with Auto on and after it has
-/// worked another station: elsewhere it does not hear the answer, and the QSO is lost.
+/// worked another OtherStation: elsewhere it does not hear the answer, and the QSO is lost.
 // Proves: TC-000-001
 #[test]
 fn a_dxpedition_is_worked_by_the_hounds_rules_and_logged_once() {
@@ -184,7 +187,7 @@ fn a_dxpedition_is_worked_by_the_hounds_rules_and_logged_once() {
     let report = course.report_for("K1ABC W9XYZ -10");
     let answer = format!("W9XYZ K1ABC R{report}");
     course.sends(&answer);
-    // The Fox works another station for a period, so the Hound answers again.
+    // The Fox works another OtherStation for a period, so the Hound answers again.
     fox_sends(&course, "N5KO W9XYZ -07");
     course.sends(&answer);
     // The Fox's RR73 completes it, and the Hound sends no 73.

@@ -12,7 +12,7 @@ use crate::common::program::{RadioSetup, Start};
 use crate::common::TestFolder;
 use crate::tc_039_062_courses::{leaves_who_works_another, works_caller};
 
-/// The transmissions of one message without an answer, after which a station is given up.
+/// The transmissions of one message without an answer, after which an OtherStation is given up.
 const LIMIT: usize = 4;
 
 /// Who calls the callers.
@@ -27,8 +27,8 @@ fn to(other: &Other, end: &str) -> String {
     format!("{} K1ABC {end}", other.callsign)
 }
 
-/// The shack calls this station on his CQ: Auto by itself, and by hand the operator double-clicks him
-/// while he calls CQ.
+/// The shack calls this OtherStation on his CQ: Auto by itself, and by hand the operator
+/// double-clicks him while he calls CQ.
 #[track_caller]
 fn calls(course: &mut Course, by: By, other: &Other) {
     let cq = other.cq("");
@@ -96,8 +96,8 @@ fn a_running_qso_is_protected(mode: OperatingMode, by: By) {
     works_caller(&mut course, &SECOND, &[]);
     course.hears_all(&[SECOND.says("73")]);
 
-    // A station has answered our call, and its RR73 is missed once, while another one calls. When it
-    // comes, our 73 goes out before the other one is called.
+    // An OtherStation has answered our call, and its RR73 is missed once, while another one calls.
+    // When it comes, our 73 goes out before the other one is called.
     calls(&mut course, by, &ANSWERS);
     let r_and_report = answers(&mut course, &ANSWERS);
     course.hears_all(&[THIRD.calls()]);
@@ -137,7 +137,7 @@ fn a_running_qso_is_protected(mode: OperatingMode, by: By) {
     works_caller(&mut course, &FIFTH, &[]);
     course.hears_all(&[FIFTH.says("73")]);
 
-    // A station has answered and is gone for good, while another one calls.
+    // An OtherStation has answered and is gone for good, while another one calls.
     calls(&mut course, by, &FALLS_SILENT);
     let r_and_report = answers(&mut course, &FALLS_SILENT);
     for _ in 1..LIMIT {
@@ -151,8 +151,9 @@ fn a_running_qso_is_protected(mode: OperatingMode, by: By) {
     course.ends();
 }
 
-/// Else one message that is not decoded costs a QSO as good as made, a caller waits for a station that
-/// never answered or is gone, or the shack calls one that is busy with somebody else.
+/// Else one message that is not decoded costs a QSO as good as made, a caller waits for an
+/// OtherStation that never answered or is gone, or the shack calls one that is busy with somebody
+/// else.
 // Proves: TC-010-062
 #[test]
 fn in_ft8_with_auto_who_has_exchanged_messages_with_us_is_kept_up_to_the_limit_then_the_caller_is_called(

@@ -27,8 +27,8 @@ use wsjt_rust_ui::ActId;
 
 use super::uis::Hub;
 use crate::journal::{Journal, JournalLine};
+use crate::own_station::letter_name;
 use crate::shack::{PassedTimeMs, PassedTimeSeam, ShackLife, ShackStartRefusal, STATION_LETTERS};
-use crate::station::letter_name;
 use crate::threads::{
     LogEvent, Published, RadioEvent, Rest, ShackEvent, ShackThread, StationEvent, ThreadPaceSeam,
     TransmitValues,
@@ -51,7 +51,7 @@ pub(super) struct Shared {
     pub to_log: Sender<LogEvent>,
     /// The same in every run.
     pub journal: Journal,
-    pub stations: Stations,
+    pub own_stations: OwnStations,
     pub hub: Hub,
     /// None until the shack's thread has made the settings, before it starts any other thread.
     pub settings: Published<Option<Arc<Settings>>>,
@@ -88,7 +88,7 @@ impl Shared {
             to_radio: queues.to_radio,
             to_log: queues.to_log,
             journal,
-            stations: Stations::default(),
+            own_stations: OwnStations::default(),
             hub: Hub::default(),
             settings: Published::new(None),
             radio: Published::new(None),
@@ -113,17 +113,17 @@ impl Shared {
     }
 
     /// The line of an event of now.
-    pub fn journal_line(&self, station: Option<StationLetter>, text: String) -> JournalLine {
+    pub fn journal_line(&self, own_station: Option<StationLetter>, text: String) -> JournalLine {
         JournalLine {
             at: self.clock.current_time(),
-            station,
+            own_station,
             text,
         }
     }
 
     /// An event of now goes into the journal.
-    pub fn to_journal(&self, station: Option<StationLetter>, text: String) {
-        self.journal.write(self.journal_line(station, text));
+    pub fn to_journal(&self, own_station: Option<StationLetter>, text: String) {
+        self.journal.write(self.journal_line(own_station, text));
     }
 
     /// An identity no other act of this run has.
@@ -215,23 +215,23 @@ fn rest<E>(
     first
 }
 
-/// The stations of the shack, as every thread finds them.
+/// The OwnStations of the shack, as every thread finds them.
 #[derive(Default)]
-pub(super) struct Stations {
+pub(super) struct OwnStations {
     places: RwLock<[Option<Arc<StationPlace>>; STATION_LETTERS.len()]>,
 }
 
-/// One station of the shack, from its start to its end.
+/// One OwnStation of the shack, from its start to its end.
 pub(super) struct StationPlace {
     pub events: Sender<StationEvent>,
     /// The values of its Transmit, which the radio thread publishes.
     pub transmit: Published<TransmitValues>,
     /// None until its thread has made its parts.
-    pub station: Published<Option<StationValues>>,
+    pub own_station: Published<Option<StationValues>>,
     ends: AtomicBool,
 }
 
-/// What a station's thread publishes.
+/// What an OwnStation's thread publishes.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct StationValues {
     pub in_shutdown: bool,
@@ -246,12 +246,12 @@ impl StationPlace {
         Self {
             events,
             transmit: Published::new(transmit),
-            station: Published::new(None),
+            own_station: Published::new(None),
             ends: AtomicBool::new(false),
         }
     }
 
-    /// The station leaves the shack; its thread ends.
+    /// The OwnStation leaves the shack; its thread ends.
     pub fn end(&self) {
         self.ends.store(true, Ordering::Release);
     }
@@ -261,18 +261,18 @@ impl StationPlace {
     }
 }
 
-impl Stations {
+impl OwnStations {
     pub fn get(&self, letter: StationLetter) -> Option<Arc<StationPlace>> {
         self.places.read().unwrap_or_else(PoisonError::into_inner)[index_of(letter)].clone()
     }
 
-    /// Every station, in the order of the letters.
+    /// Every OwnStation, in the order of the letters.
     pub fn all(&self) -> Vec<Arc<StationPlace>> {
         let places = self.places.read().unwrap_or_else(PoisonError::into_inner);
         places.iter().flatten().cloned().collect()
     }
 
-    /// The station of the letter from now on; gives the one that was there.
+    /// The OwnStation of the letter from now on; gives the one that was there.
     pub fn set(
         &self,
         letter: StationLetter,
@@ -282,22 +282,22 @@ impl Stations {
         std::mem::replace(&mut places[index_of(letter)], place)
     }
 
-    /// Sends the event to the station, where the shack has it.
+    /// Sends the event to the OwnStation, where the shack has it.
     pub fn send(&self, letter: StationLetter, event: StationEvent) {
         if let Some(place) = self.get(letter) {
             let _ = place.events.send(event);
         }
     }
 
-    /// What each station has published, in the order of the letters.
+    /// What each OwnStation has published, in the order of the letters.
     pub fn read<V>(&self, value: impl Fn(&StationValues) -> V) -> Vec<V> {
         self.all()
             .iter()
-            .filter_map(|place| place.station.read().as_ref().as_ref().map(&value))
+            .filter_map(|place| place.own_station.read().as_ref().as_ref().map(&value))
             .collect()
     }
 
-    /// What the Transmit of each station has published, in the order of the letters.
+    /// What the Transmit of each OwnStation has published, in the order of the letters.
     pub fn read_transmit<V>(&self, value: impl Fn(&TransmitValues) -> V) -> Vec<V> {
         self.all()
             .iter()

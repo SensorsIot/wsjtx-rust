@@ -30,7 +30,7 @@ struct Period {
 }
 
 impl Period {
-    /// Whether the station transmitted in it, by its RankedList.
+    /// Whether the OwnStation transmitted in it, by its RankedList.
     fn transmit(&self) -> Option<bool> {
         match &self.list.as_ref()?.item {
             StationItem::RankedList(list) => Some(list.period_decoded.transmit_period),
@@ -82,9 +82,9 @@ pub(super) struct ShownItems {
     /// ('CL-003-08').
     hidden_list: Option<SourcedItem>,
     rows: VecDeque<SourcedItem>,
-    /// The last band the station had, also while it has none; absent until the first one.
+    /// The last band the OwnStation had, also while it has none; absent until the first one.
     rx_band: Option<String>,
-    /// When the station came to that band from another one.
+    /// When the OwnStation came to that band from another one.
     rx_band_since: Option<CurrentTimeMs>,
     /// How many RankedMessages have come by themselves.
     came_by_themselves: u64,
@@ -114,8 +114,8 @@ impl ShownItems {
         Some(latest)
     }
 
-    /// The station has the band. Where it had another one before, Rx Frequency begins empty; gives
-    /// what tells the pages that are open.
+    /// The OwnStation has the band. Where it had another one before, Rx Frequency begins empty;
+    /// gives what tells the pages that are open.
     pub(super) fn rx_band(&mut self, band: &str, now: CurrentTimeMs) -> Option<SourcedItem> {
         let before = self.rx_band.replace(band.to_owned())?;
         if before == band {
@@ -131,8 +131,8 @@ impl ShownItems {
         })
     }
 
-    /// Whether the period began before the station came to its band: its audio is at least partly of
-    /// the former one.
+    /// Whether the period began before the OwnStation came to its band: its audio is at least
+    /// partly of the former one.
     fn is_of_former_band(&self, period_start_ms: i64) -> bool {
         self.rx_band_since
             .is_some_and(|since| period_start_ms < since.0)
@@ -318,9 +318,9 @@ impl ShownItems {
         earlier.find(is_held).unwrap_or(key)
     }
 
-    /// Keeps of the periods with a RankedList the last, and where the station transmitted in it the
-    /// last received one before it. One listed again can have become the other kind: the shack time
-    /// was set back into it.
+    /// Keeps of the periods with a RankedList the last, and where the OwnStation transmitted in it
+    /// the last received one before it. One listed again can have become the other kind: the shack
+    /// time was set back into it.
     fn keep_last_received(&mut self) {
         let (mut is_last, mut only_transmitted_since) = (true, true);
         let mut kept = Vec::new();

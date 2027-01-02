@@ -3,7 +3,7 @@ use crate::prelude::*;
 use wsjt_rust_radiocontroller::HaltCause;
 use wsjt_rust_ui::{RankedMessageRef, StationAct, StationChosen, TransmitCondition};
 
-// The operator needs to know when the station is actually on the air, even during Tune.
+// The operator needs to know when the OwnStation is actually on the air, even during Tune.
 // Proves: TC-111-026
 #[test]
 fn the_transmission_starts_and_ends_independently_of_permission_and_tune() {
@@ -11,7 +11,7 @@ fn the_transmission_starts_and_ends_independently_of_permission_and_tune() {
     const PERCENT_GONE: i64 = 37;
     for window in [Window::Wide, Window::Phone, Window::Detached] {
         let mut page = window.open();
-        page.station(A, vec![StationValue::PeriodGonePct(PERCENT_GONE)]);
+        page.own_station(A, vec![StationValue::PeriodGonePct(PERCENT_GONE)]);
         assert_transmits(&mut page, window, "Tx on", false);
         let halted = Condition(TransmitCondition::Halted);
         let cause = StationValue::EmergencyHaltCause(Some(HaltCause::OperatorAsked));
@@ -32,10 +32,10 @@ fn the_transmission_starts_and_ends_independently_of_permission_and_tune() {
                 true,
             ),
         ] {
-            page.station(A, values);
+            page.own_station(A, values);
             assert_transmits(&mut page, window, may_transmit, is_on_air);
         }
-        // The period comes from the station alone, and the bar does not run on by itself.
+        // The period comes from the OwnStation alone, and the bar does not run on by itself.
         page.advance(500);
         let gone = window.run(&mut page, &format!("return {PERIOD_BAR}.value;"));
         assert_eq!(number(&gone), PERCENT_GONE as f64, "{window:?}");
@@ -43,11 +43,11 @@ fn the_transmission_starts_and_ends_independently_of_permission_and_tune() {
     }
 }
 
-/// The period bar of station A in the document of its window.
+/// The period bar of OwnStation A in the document of its window.
 const PERIOD_BAR: &str = "doc.querySelector('[data-ui=\"station\"][data-station=\"A\"] [data-value=\"period_gone_pct\"]')";
 
-/// Whether the station may transmit stands once in the window, in its tab or, detached, beside "Back to
-/// the tabs"; and the period bar is red exactly while the station is on the air.
+/// Whether the OwnStation may transmit stands once in the window, in its tab or, detached, beside
+/// "Back to the tabs"; and the period bar is red exactly while the OwnStation is on the air.
 #[track_caller]
 fn assert_transmits(page: &mut Page, window: Window, may_transmit: &str, is_on_air: bool) {
     page.settle();
@@ -69,7 +69,7 @@ fn assert_transmits(page: &mut Page, window: Window, may_transmit: &str, is_on_a
     assert_eq!(
         shown,
         string(may_transmit),
-        "{window:?}: whether the station may transmit"
+        "{window:?}: whether the OwnStation may transmit"
     );
     let times = window.run(
         page,
@@ -86,11 +86,12 @@ fn assert_transmits(page: &mut Page, window: Window, may_transmit: &str, is_on_a
     assert_eq!(
         state,
         Json::Bool(is_on_air),
-        "{window:?}, {may_transmit}: the period bar is red while the station is on the air"
+        "{window:?}, {may_transmit}: the period bar is red while the OwnStation is on the air"
     );
 }
 
-// A reused message number must never redirect a call from an older Rx Frequency row to another station.
+// A reused message number must never redirect a call from an older Rx Frequency row to another
+// OtherStation.
 // Proves: TC-050-011
 #[test]
 fn the_received_row_keeps_its_source_when_message_numbers_restart() {
@@ -138,7 +139,7 @@ fn the_received_row_keeps_its_source_when_message_numbers_restart() {
     page.double_click(&first);
     let post = page.one_post();
     assert_eq!(page.shown_text(&result_a()), reason);
-    assert_eq!(post.station.as_deref(), Some("A"));
+    assert_eq!(post.own_station.as_deref(), Some("A"));
     assert_eq!(
         post.station_act(),
         StationAct::StationChosen(StationChosen {
@@ -177,7 +178,7 @@ fn the_slot_at_release_sets_tx_free_reports_a_refusal_and_auto_leaves_tx_equals_
     let [left, top, right, bottom] = place(&mut page, &a("[data-slot]"));
     let (x, y) = ((left + right) / 2.0, (top + bottom) / 2.0);
     page.press_at(x, y, "left", 0);
-    page.station(A, vec![slots(1050)]);
+    page.own_station(A, vec![slots(1050)]);
     page.settle();
     page.assert_no_post();
     page.release_at(x, y, "left", 0);
@@ -188,7 +189,7 @@ fn the_slot_at_release_sets_tx_free_reports_a_refusal_and_auto_leaves_tx_equals_
         })
     );
 
-    page.station(A, vec![StationValue::TxOffset(1050.0)]);
+    page.own_station(A, vec![StationValue::TxOffset(1050.0)]);
     answer_with(
         &mut page,
         "move_to_free_slot",
@@ -217,7 +218,7 @@ fn the_slot_at_release_sets_tx_free_reports_a_refusal_and_auto_leaves_tx_equals_
     assert_eq!(posts.len(), 3, "Tx=Rx by hand gives one request: {posts:?}");
     assert_eq!(posts[2].station_act(), to_rx_offset);
 
-    page.station(A, vec![StationValue::AutoOn(true)]);
+    page.own_station(A, vec![StationValue::AutoOn(true)]);
     page.settle();
     let canvas = a("[data-canvas=\"waterfall\"]");
     let [left, top, right, bottom] = place(&mut page, &canvas);

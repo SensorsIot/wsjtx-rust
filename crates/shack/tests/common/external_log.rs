@@ -29,7 +29,7 @@ pub fn settings_with_one_given(messages: Vec<UDPMessage>) -> KeptShackSettings {
     settings
 }
 
-/// The external log was given one QSO, once, with this station.
+/// The external log was given one QSO, once, with this OtherStation.
 #[track_caller]
 pub fn has_once(program: &TestProgram, callsign: &str) {
     let given = program.udp.sent_to(PORT);
@@ -45,10 +45,10 @@ const STATUS: u32 = 1;
 const QSO_LOGGED: u32 = 5;
 const LOGGED_ADIF: u32 = 12;
 
-/// One datagram, under the Id of its station.
+/// One datagram, under the Id of its OwnStation.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Given {
-    /// `dx_call` is empty where the station works nobody.
+    /// `dx_call` is empty where the OwnStation works nobody.
     Status {
         id: String,
         dx_call: String,

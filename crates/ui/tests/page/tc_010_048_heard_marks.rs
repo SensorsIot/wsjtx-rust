@@ -13,9 +13,9 @@ const JN39: &str = "CQ DL5ABC JN39";
 const JO30: &str = "CQ DL7AA JO30";
 /// The first square east of the 180th meridian; RO91 is the last one west of it.
 const AO01: &str = "CQ KL7AA AO01";
-/// Without a square: its station sent none since the start.
+/// Without a square: its OtherStation sent none since the start.
 const NO_SQUARE: &str = "HB9BLA K1ABC RR73";
-/// Without a locator of its own: its station sent JN38 before.
+/// Without a locator of its own: its OtherStation sent JN38 before.
 const SENT_BEFORE: &str = "HB9BLA F5AAA 73";
 const ROWS: [&str; 7] = [JN39, NO_SQUARE, JN37, AO01, JN48, SENT_BEFORE, JO30];
 
@@ -25,7 +25,7 @@ const NOW: i64 = T0 / 1000 + 3;
 const NEAR: Option<&str> = Some("surroundings");
 const ITSELF: Option<&str> = Some("station");
 
-/// A receiver that heard the station so many seconds ago.
+/// A receiver that heard the OwnStation so many seconds ago.
 fn heard(callsign: &str, square: Option<&str>, ago: i64, snr_db: Option<i32>) -> SpotReceiver {
     SpotReceiver {
         callsign: callsign.into(),
@@ -36,7 +36,7 @@ fn heard(callsign: &str, square: Option<&str>, ago: i64, snr_db: Option<i32>) ->
 }
 
 fn give_receivers(page: &mut Page, receivers: Vec<SpotReceiver>) {
-    page.station(A, vec![StationValue::HeardByReceivers(receivers)]);
+    page.own_station(A, vec![StationValue::HeardByReceivers(receivers)]);
     page.settle();
 }
 
@@ -114,12 +114,12 @@ fn reason(page: &mut Page, content: &str) -> String {
     page.help(&mark(content)).expect("the mark says why")
 }
 
-// The operator must see why a station is marked and when that evidence expires.
+// The operator must see why an OtherStation is marked and when that evidence expires.
 // Proves: TC-010-048
 #[test]
 fn the_rows_near_a_receiver_are_marked_with_the_reason_until_its_spot_goes() {
     let mut page = with_rows(Window::Wide);
-    assert_marks(&mut page, &[], "nobody has heard the station");
+    assert_marks(&mut page, &[], "nobody has heard the OwnStation");
 
     let receivers = vec![heard("HB9ZZZ", Some("JN37"), 60, Some(-12))];
     give_receivers(&mut page, receivers);
@@ -141,8 +141,8 @@ fn the_rows_near_a_receiver_are_marked_with_the_reason_until_its_spot_goes() {
     let near = [(AO01, NEAR)];
     assert_marks(&mut page, &near, "heard just beyond the 180th meridian");
 
-    // Two of the rows' stations heard the station themselves, one of them without a square; the third
-    // receiver has none and is no station of a row.
+    // Two of the rows' OtherStations heard the OwnStation themselves, one of them without a square;
+    // the third receiver has none and is no OtherStation of a row.
     let receivers = vec![
         heard("DL1XYZ", Some("JN48"), 20, Some(-9)),
         heard("K1ABC", None, 130, None),
@@ -156,11 +156,11 @@ fn the_rows_near_a_receiver_are_marked_with_the_reason_until_its_spot_goes() {
         (SENT_BEFORE, NEAR),
         (NO_SQUARE, ITSELF),
     ];
-    assert_marks(&mut page, &marks, "heard by stations of the rows");
+    assert_marks(&mut page, &marks, "heard by OtherStations of the rows");
     let own = reason(&mut page, JN48);
     assert!(
         own.starts_with("Hears us") && own.contains("-9 dB") && own.contains("0 min ago"),
-        "the SNR and the age of the station's own spot: {own}"
+        "the SNR and the age of the OtherStation's own spot: {own}"
     );
     let own = reason(&mut page, NO_SQUARE);
     assert!(

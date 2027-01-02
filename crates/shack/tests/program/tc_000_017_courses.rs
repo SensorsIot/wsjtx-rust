@@ -98,7 +98,7 @@ fn with_the_pc_clock_far_off_a_cq_waits_until_the_shack_time_is_synchronized() {
     });
     for cq in &cqs {
         let heard = course.program.heard(A, &cq.text);
-        assert_eq!(heard, None, "no station is decoded");
+        assert_eq!(heard, None, "no OtherStation is decoded");
     }
 
     course.starts_cq();

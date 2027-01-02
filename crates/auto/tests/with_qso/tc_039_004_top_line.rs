@@ -5,8 +5,8 @@ use wsjt_rust_settings::{Activity, AutoKeys, Contest};
 
 use crate::bench::*;
 
-// Auto must work the station the operator sees in the top line, whether it calls us, calls CQ or is
-// about to be free, and not the next one in the list.
+// Auto must work the OtherStation the operator sees in the top line, whether it calls us, calls CQ
+// or is about to be free, and not the next one in the list.
 // Proves: TC-039-004
 #[test]
 fn the_station_in_the_top_line_is_called_once_if_it_calls_us_calls_cq_or_ends_its_qso() {
@@ -43,7 +43,7 @@ fn with_nobody_of_the_first_three_classes_auto_calls_cq_if_set_and_else_nobody()
     }
 }
 
-// A refused call must cost only this opportunity and never send a call to the second station.
+// A refused call must cost only this opportunity and never send a call to the second OtherStation.
 // Proves: TC-039-004
 #[test]
 fn a_call_that_begins_nothing_leaves_the_second_uncalled_and_the_next_list_is_taken() {
@@ -66,7 +66,7 @@ fn a_call_that_begins_nothing_leaves_the_second_uncalled_and_the_next_list_is_ta
     assert_eq!(b.asked(), [called(OTHER)]);
 }
 
-// An incomplete period must neither start a transmission nor cost a station a reply.
+// An incomplete period must neither start a transmission nor cost an OtherStation a reply.
 // Proves: TC-039-004
 #[test]
 fn an_incomplete_list_decides_nothing() {
@@ -113,7 +113,7 @@ fn near_completion() -> Bench {
     b
 }
 
-// Auto must use the completing period so the next station need not call again.
+// Auto must use the completing period so the next OtherStation need not call again.
 // Proves: TC-039-004
 #[test]
 fn after_a_completion_before_its_list_that_list_picks_the_next() {
@@ -123,7 +123,8 @@ fn after_a_completion_before_its_list_that_list_picks_the_next() {
     assert_eq!(b.asked(), [called(OTHER)]);
 }
 
-// When a QSO ends after its list, Auto must use the new order to avoid calling the wrong station.
+// When a QSO ends after its list, Auto must use the new order to avoid calling the wrong
+// OtherStation.
 // Proves: TC-039-004
 #[test]
 fn after_a_completion_after_its_list_the_top_line_of_that_list_given_again_is_called() {
@@ -193,7 +194,7 @@ fn calls_again(b: &mut Bench) {
     assert_eq!(b.asked(), [called(HIS)]);
 }
 
-// Auto must wait for receive to recover so the station can hear an answer.
+// Auto must wait for receive to recover so the OwnStation can hear an answer.
 // Proves: TC-039-004
 #[test]
 fn nobody_is_called_while_receive_is_not_ready() {
@@ -203,7 +204,7 @@ fn nobody_is_called_while_receive_is_not_ready() {
     calls_again(&mut b);
 }
 
-// Auto must wait for a usable callsign and grid so the station can send its own details.
+// Auto must wait for a usable callsign and grid so the OwnStation can send its own details.
 // Proves: TC-039-004
 #[test]
 fn nobody_is_called_without_a_standard_callsign_or_without_a_grid_locator() {
@@ -231,7 +232,7 @@ fn a_standard_callsign_with_p_or_r_is_standard() {
     }
 }
 
-// Auto must wait for the longer EU VHF grid so the station can send its exchange.
+// Auto must wait for the longer EU VHF grid so the OwnStation can send its exchange.
 // Proves: TC-039-004
 #[test]
 fn nobody_is_called_under_eu_vhf_with_a_grid_locator_of_four_characters() {

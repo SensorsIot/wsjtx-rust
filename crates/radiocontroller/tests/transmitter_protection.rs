@@ -220,13 +220,14 @@ fn output_loss_revokes_approval_and_discards_audio() {
     });
 }
 
-// A listening QSO must keep its turn and the next caller must not be overtaken by another station.
+// A listening QSO must keep its turn and the next caller must not be overtaken by another
+// OwnStation.
 // Proves: TC-009-026
 #[test]
 fn a_qso_holds_the_transmitter_then_waiters_go_in_order() {
     let mut w = World::linked(Setup::flex(3).direct());
-    for station in [A, B, C] {
-        w.need(station, Some(ForQso));
+    for own_station in [A, B, C] {
+        w.need(own_station, Some(ForQso));
     }
     w.keyed_for(A, ForMessage);
     let mark = w.mark();

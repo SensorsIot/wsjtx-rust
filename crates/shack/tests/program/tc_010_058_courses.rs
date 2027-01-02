@@ -32,7 +32,7 @@ fn given(course: &Course) -> Vec<Given> {
     datagrams.iter().map(|d| external_log::read(d)).collect()
 }
 
-/// The station the external log was told last that the shack works; empty for nobody.
+/// The OtherStation the external log was told last that the shack works; empty for nobody.
 #[track_caller]
 fn shown_in_the_external_log(course: &Course) -> String {
     let told = given(course)
@@ -102,8 +102,8 @@ fn all_who_call_are_worked_until_nobody_does(mode: OperatingMode) {
     course.ends();
 }
 
-/// Else a station that answers is lost while the operator is not at the screen, the external log does
-/// not show him, or the transmitter goes on without being asked once nobody calls.
+/// Else an OtherStation that answers is lost while the operator is not at the screen, the external
+/// log does not show him, or the transmitter goes on without being asked once nobody calls.
 // Proves: TC-010-058
 #[test]
 fn in_ft8_who_answers_a_cq_and_who_calls_after_him_are_worked_without_a_click_until_nobody_calls() {

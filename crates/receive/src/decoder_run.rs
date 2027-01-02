@@ -28,7 +28,7 @@ const DOUBTFUL_QUALITY: f64 = 0.17;
 pub struct Knowledge {
     /// The shack's callsign; empty without one.
     pub own_callsign: String,
-    /// The callsign of the QSO's other station; empty without one.
+    /// The callsign of the QSO's OtherStation; empty without one.
     pub other_callsign: String,
     /// His grid locator; empty without one.
     pub other_grid: String,
@@ -61,7 +61,7 @@ impl Knowledge {
         usable(&self.own_callsign)
     }
 
-    /// The other station's callsign, where it is long enough for the decoder.
+    /// The OtherStation's callsign, where it is long enough for the decoder.
     pub fn other(&self) -> Option<&str> {
         usable(&self.other_callsign)
     }
@@ -186,7 +186,7 @@ pub trait RunHost {
     fn halts(&mut self) -> bool;
 }
 
-/// The callsigns of the station, shared by its decoder and by what it transmits.
+/// The callsigns of the OwnStation, shared by its decoder and by what it transmits.
 #[derive(Debug, Clone, Default)]
 pub struct SharedCallsigns(Arc<Mutex<Callsigns>>);
 

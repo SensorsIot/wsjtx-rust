@@ -15,7 +15,7 @@ const CEILING_DB: i64 = -16;
 
 /// The operator raises the OutputPower while he transmits, and the radio gets it only afterwards. A
 /// transmission judged by a power the radio does not have yet is driven into the ALC, and a ceiling
-/// found at the old power keeps the station weak at the new one.
+/// found at the old power keeps the OwnStation weak at the new one.
 // Proves: TC-044-034
 #[test]
 fn a_power_raised_on_the_air_is_judged_from_the_next_transmission_and_ends_the_ceiling() {

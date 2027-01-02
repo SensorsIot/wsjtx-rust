@@ -677,7 +677,7 @@ fn member_features(
     Ok(())
 }
 
-/// Whether a station has selected the operator's own strategy of this name ('CL-119-09').
+/// Whether an OwnStation has selected the operator's own strategy of this name ('CL-119-09').
 fn selected(shack: &dyn ShackSeam, name: &str) -> bool {
     shack
         .selected_strategies()
@@ -773,18 +773,18 @@ fn update_entry(
     update: &UpdateEntry,
 ) -> Result<Action, Refusal> {
     use SettingsCollection as S;
-    let station = match connection {
+    let own_station = match connection {
         SettingsConnection::ShackSettingsUI => None,
         SettingsConnection::StationSettings(letter) if update.collection == S::StationRecords => {
             Some(letter)
         }
         _ => return Err(invalid(Some("collection".into()))),
     };
-    if station.is_none() && update.collection == S::StationRecords {
+    if own_station.is_none() && update.collection == S::StationRecords {
         return Err(invalid(Some("collection".into())));
     }
     revision_form(connection, update.expected_revision)?;
-    if let Some(letter) = station {
+    if let Some(letter) = own_station {
         if update.key != format!("{letter:?}") {
             return Err(invalid(Some("key".into())));
         }
@@ -890,7 +890,7 @@ fn update_entry(
             }
         }
     }
-    if station.is_none() {
+    if own_station.is_none() {
         revision_matches(
             update.expected_revision,
             collection_revision(store, update.collection),

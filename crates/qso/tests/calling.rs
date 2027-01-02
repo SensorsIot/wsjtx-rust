@@ -106,8 +106,8 @@ fn calls_count_once_and_progress_resets_the_limit() {
     assert!(b.log.borrow().records().is_empty());
 }
 
-// A station that hears us but never answers must not hold the shack in a contest: without the limit the
-// transmitter calls it without end.
+// An OtherStation that hears us but never answers must not hold the shack in a contest: without the
+// limit the transmitter calls it without end.
 // Proves: TC-010-050
 #[test]
 fn a_silent_station_that_hears_us_and_stands_first_is_given_up_at_the_contest_limit() {
@@ -196,7 +196,7 @@ fn calling_with_a_limit_of(calls: i64) -> Bench {
 }
 
 // A message held back a call too early makes the next call start late or costs it; one still ready
-// after the last call keys the transmitter for a station that is given up.
+// after the last call keys the transmitter for an OtherStation that is given up.
 // Proves: TC-010-050
 #[test]
 fn the_next_call_stays_ready_after_every_unanswered_call_but_the_last() {
@@ -225,7 +225,7 @@ fn the_next_call_stays_ready_after_every_unanswered_call_but_the_last() {
 }
 
 // On a full band the list of a period can come during the next call. Counted only then, the call on
-// the air is the last one, and a whole further call would go to a station given up.
+// the air is the last one, and a whole further call would go to an OtherStation given up.
 // Proves: TC-010-050
 #[test]
 fn a_list_that_comes_during_the_last_call_withdraws_the_message_before_the_next_own_period() {
@@ -247,8 +247,8 @@ fn a_list_that_comes_during_the_last_call_withdraws_the_message_before_the_next_
     assert_eq!(b.qso.left().unwrap().leave_reason, LeaveReason::Repetitions);
 }
 
-// A period can be decoded only in part or not at all. That is no reason to give the station up, and
-// without a message to send the shack would stay silent without end.
+// A period can be decoded only in part or not at all. That is no reason to give the OtherStation
+// up, and without a message to send the shack would stay silent without end.
 // Proves: TC-010-050
 #[test]
 fn after_the_last_call_an_incomplete_list_or_the_next_one_after_a_missing_list_lets_the_calls_go_on(
@@ -278,18 +278,18 @@ fn after_the_last_call_an_incomplete_list_or_the_next_one_after_a_missing_list_l
     b.assert_not_started();
 }
 
-/// "HB9BLA W9XYZ ...", a message of the third station to the shack.
+/// "HB9BLA W9XYZ ...", a message of the third OtherStation to the shack.
 fn other_to_me(tail: &str) -> wsjt_rust_bandpicture::DecodedMessage {
     standard(OWN, OTHER, tail)
 }
 
-/// The third station waits with this message.
+/// The third OtherStation waits with this message.
 fn waits_with(tail: &str) -> [(String, String); 1] {
     [(OTHER.into(), format!("{OWN} {OTHER} {tail}"))]
 }
 
 // With Auto on another caller can take his place after any call he has not answered. A message left
-// ready would key the transmitter for a station while Auto calls another one.
+// ready would key the transmitter for an OtherStation while Auto calls another one.
 // Proves: TC-010-050
 #[test]
 fn with_auto_on_the_message_is_withheld_after_every_call_until_the_list_of_his_period() {
@@ -313,8 +313,9 @@ fn with_auto_on_the_message_is_withheld_after_every_call_until_the_list_of_his_p
     assert!(!b.qso.end_pending());
 }
 
-// Auto leaves a station by this value alone: told too early, he is left before he could answer, and
-// told for another report value, a station that only repeats is called without end.
+// Auto leaves an OtherStation by this value alone: told too early, he is left before he could
+// answer, and told for another report value, an OtherStation that only repeats is called without
+// end.
 // Proves: TC-010-050
 #[test]
 fn nothing_new_is_judged_after_a_call_and_another_report_value_is_nothing_new() {
@@ -409,7 +410,7 @@ fn the_limit_is_passed_during_the_sixth_call() -> (Bench, i64) {
     (b, his_period)
 }
 
-// Else the radio is keyed once more for a station that is given up.
+// Else the radio is keyed once more for an OtherStation that is given up.
 // Proves: TC-010-050
 #[test]
 fn a_lower_limit_selected_when_it_is_passed_already_gives_a_silent_station_up_without_another_call()
@@ -429,7 +430,7 @@ fn a_lower_limit_selected_when_it_is_passed_already_gives_a_silent_station_up_wi
     );
 }
 
-// Else a station that has just answered is dropped, and the QSO with him is lost.
+// Else an OtherStation that has just answered is dropped, and the QSO with him is lost.
 // Proves: TC-010-050
 #[test]
 fn a_station_that_answers_as_a_lower_limit_is_passed_already_is_kept_and_gets_all_its_calls() {
@@ -443,7 +444,8 @@ fn a_station_that_answers_as_a_lower_limit_is_passed_already_is_kept_and_gets_al
     assert_eq!(b.qso.leave_count().unwrap().remaining, 3);
 }
 
-// Else a limit selected by mistake costs the operator the station, or the next call starts late.
+// Else a limit selected by mistake costs the operator the OtherStation, or the next call starts
+// late.
 // Proves: TC-010-050
 #[test]
 fn the_higher_limit_selected_again_before_the_list_gives_the_next_call_back_at_once() {
@@ -456,8 +458,8 @@ fn the_higher_limit_selected_again_before_the_list_gives_the_next_call_back_at_o
     assert_eq!(b.qso.leave_count().unwrap().remaining, 4);
 }
 
-// Else a station is called too long or left too early after a change between a strategy that counts
-// the calls and one that counts the changes of Tx.
+// Else an OtherStation is called too long or left too early after a change between a strategy that
+// counts the calls and one that counts the changes of Tx.
 // Proves: TC-010-050
 #[test]
 fn the_calls_made_count_in_the_way_of_the_other_leave_mode_selected_during_them() {
@@ -505,8 +507,8 @@ fn the_calls_made_count_in_the_way_of_the_other_leave_mode_selected_during_them(
     }
 }
 
-// A contest gives our report another text. Taken for something new, that text would buy a station that
-// does not answer all its calls again.
+// A contest gives our report another text. Taken for something new, that text would buy an
+// OtherStation that does not answer all its calls again.
 // Proves: TC-010-050
 #[test]
 fn a_contest_that_alters_our_repeated_report_does_not_begin_the_count_anew() {
@@ -568,8 +570,8 @@ fn the_count_of_an_interrupted_station_goes_on_after_another_strategy_was_select
     assert_eq!(b.qso.left().unwrap().leave_reason, LeaveReason::Repetitions);
 }
 
-// A station that never hears our RR73 repeats without end. It gets its RR73 up to the limit and must
-// then leave the top, or nobody else is worked; its QSO stays in the log, once.
+// An OtherStation that never hears our RR73 repeats without end. It gets its RR73 up to the limit
+// and must then leave the top, or nobody else is worked; its QSO stays in the log, once.
 // Proves: TC-010-050
 #[test]
 fn who_repeats_after_his_logged_qso_is_given_up_at_the_limit_and_nothing_ends_for_it() {
@@ -600,7 +602,8 @@ fn who_repeats_after_his_logged_qso_is_given_up_at_the_limit_and_nothing_ends_fo
     assert_eq!(b.log.borrow().records().len(), 1);
 }
 
-// Working the LoggedLast station again must notify the controls without duplicating the record.
+// Working the LoggedLast OtherStation again must notify the controls without duplicating the
+// record.
 // Proves: TC-010-051
 #[test]
 fn a_second_completion_on_the_same_band_and_mode_goes_to_the_controls() {
@@ -685,8 +688,8 @@ fn a_late_acknowledgement_recovers_only_an_unexpired_report() {
     }
 }
 
-// An RR73 heard while another station is worked, or none, completes the interrupted QSO at once and
-// must not touch the one in progress; else a finished QSO is lost.
+// An RR73 heard while another OtherStation is worked, or none, completes the interrupted QSO at
+// once and must not touch the one in progress; else a finished QSO is lost.
 // Proves: TC-010-051
 #[test]
 fn an_rr73_for_an_interrupted_qso_logs_it_as_it_is_heard_while_another_or_nobody_is_worked() {
@@ -745,7 +748,7 @@ fn a_caller_waits_until_he_is_answered_or_goes_away_or_the_band_or_mode_changes(
             b.call(his_cq());
         }),
         ("he sends 73", |b| b.hear(other_to_me("73"))),
-        ("he answers another station", |b| {
+        ("he answers another OtherStation", |b| {
             b.hear(standard("DL1AA", OTHER, "-10"))
         }),
         ("the band changes", |b| {
@@ -770,7 +773,7 @@ fn a_caller_waits_until_he_is_answered_or_goes_away_or_the_band_or_mode_changes(
 
         // Chosen and left again before our answer is out.
         assert_eq!(b.call_waiting(OTHER, false), None);
-        assert_eq!(b.waiting(), [], "the QSO's station does not wait");
+        assert_eq!(b.waiting(), [], "the QSO's OtherStation does not wait");
         b.call(his_cq());
         assert_eq!(b.waiting(), waits_with("-12"), "left unanswered");
         b.halt();
@@ -780,8 +783,8 @@ fn a_caller_waits_until_he_is_answered_or_goes_away_or_the_band_or_mode_changes(
     }
 }
 
-// Halt QSO names the station it ended the QSO with, so that Auto does not call it again at once; a
-// halted CQ names nobody, or a station that called in vain would be passed over.
+// Halt QSO names the OtherStation it ended the QSO with, so that Auto does not call it again at
+// once; a halted CQ names nobody, or an OtherStation that called in vain would be passed over.
 // Proves: TC-010-050
 #[test]
 fn halt_qso_gives_the_station_as_left_and_a_halted_cq_gives_none() {
@@ -790,19 +793,19 @@ fn halt_qso_gives_the_station_as_left_and_a_halted_cq_gives_none() {
     b.transmit();
     assert_eq!(b.qso.left(), None, "inconclusive: left already");
     b.halt();
-    let left = b.qso.left().expect("the station halted");
+    let left = b.qso.left().expect("the OtherStation halted");
     assert_eq!(left.other_callsign, HIS);
     assert_eq!(left.leave_reason, LeaveReason::HaltQsoGiven);
 
     b.start_cq();
     b.transmit();
     b.halt();
-    assert_eq!(b.qso.left(), None, "a CQ has no station");
+    assert_eq!(b.qso.left(), None, "a CQ has no OtherStation");
 }
 
-// Halt QSO must keep a station that goes on repeating from being called again, but not for longer
-// than 10 minutes, and neither one that sends the next step nor one met on another band. The same
-// holds for one given up, or he would be called without end.
+// Halt QSO must keep an OtherStation that goes on repeating from being called again, but not for
+// longer than 10 minutes, and neither one that sends the next step nor one met on another band. The
+// same holds for one given up, or he would be called without end.
 // Proves: TC-010-051
 #[test]
 fn for_10_minutes_after_a_halt_a_repeat_does_not_make_him_wait_but_another_step_or_band_does() {
@@ -933,7 +936,8 @@ fn the_hounds_reply_comes_back_only_with_the_list_of_the_foxs_period_and_not_bef
 }
 
 // Leaving the Hound after a timeout must not put the same reply back on the air, and a Hound at its
-// limit must not go on waiting: it would hold the transmitter against the other stations without end.
+// limit must not go on waiting: it would hold the transmitter against the OtherStations without
+// end.
 // Proves: TC-010-052
 #[test]
 fn leaving_the_hound_keeps_a_timed_out_reply_silent() {
@@ -959,8 +963,8 @@ fn leaving_the_hound_keeps_a_timed_out_reply_silent() {
     assert!(b.log.borrow().records().is_empty());
 }
 
-// A busy station must not move our signal, and Free must keep clear of his newest frequency and of a
-// strong signal that nobody can decode, whose place counts as free.
+// A busy OtherStation must not move our signal, and Free must keep clear of his newest frequency
+// and of a strong signal that nobody can decode, whose place counts as free.
 // Proves: TC-010-053
 #[test]
 fn free_respects_the_latest_signal_or_refuses_without_a_move() {

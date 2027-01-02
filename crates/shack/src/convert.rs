@@ -292,6 +292,6 @@ impl Convert<receive::ClockCorrectionMs> for shack_time::ClockCorrectionMs {
 /// The letter as ranking, the band picture and the shack log write it.
 impl Convert<String> for settings::StationLetter {
     fn convert(self) -> String {
-        crate::station::letter_name(self).to_owned()
+        crate::own_station::letter_name(self).to_owned()
     }
 }

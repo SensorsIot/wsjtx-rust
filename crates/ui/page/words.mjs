@@ -32,7 +32,7 @@ export const MESSAGE_LINES = Object.freeze({ LOGGED_SECONDS: 8 });
 /** What shows once a limit of the Hound has halted the sending ('CL-050-05'). */
 export const HOUND_LIMIT_TEXT = "Hound limit reached · not sending";
 
-/** The reason value_not_set_back of the station's own slice gives. */
+/** The reason value_not_set_back of the OwnStation's own slice gives. */
 export const SLICE_NOT_SET_BACK = "a setting of this station's slice could not be set back";
 
 /** Free slot marks, in CSS pixels. */

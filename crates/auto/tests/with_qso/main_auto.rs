@@ -1,5 +1,6 @@
 //! The tests of the part Auto, with the real QSO below it, those of the QSO that need the
-//! RankedLists this Bench gives it, and those of the station that need the real ranking and Auto.
+//! RankedLists this Bench gives it, and those of the OwnStation that need the real ranking and
+//! Auto.
 //!
 //! They name the types of the QSO's neighbours, so the crate needs the dev-dependencies
 //! wsjt-rust-bandpicture, wsjt-rust-shacklog and wsjt-rust-shacktime and a [[test]] entry with this

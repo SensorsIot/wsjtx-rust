@@ -1,5 +1,5 @@
 //! One evaluation: the decoded messages of a span, or one message alone, each given its class
-//! ('CL-097-02') and then sorted by the criteria of the station's operating strategy or of the
+//! ('CL-097-02') and then sorted by the criteria of the OwnStation's operating strategy or of the
 //! shack's contest ('CL-097-03'), with the facts of each ('CL-055-02').
 
 use std::cmp::Ordering;
@@ -84,11 +84,11 @@ pub(crate) struct Inputs {
 #[derive(Debug, Clone)]
 pub(crate) struct Entry {
     pub message: RankedMessage,
-    /// The other station's callsign.
+    /// The OtherStation's callsign.
     pub other: Option<String>,
     /// Its message rings where it is newly decoded ('CL-042-04').
     pub calls_station: bool,
-    /// The other station is on the ignoreList ('CL-042-09').
+    /// The OtherStation is on the ignoreList ('CL-042-09').
     pub is_ignored: bool,
     pub dxcc_name: Option<String>,
 }
@@ -101,8 +101,8 @@ pub(crate) struct Evaluated {
     pub tally: Option<ContestTally>,
 }
 
-/// The other station of a decoded message, with what ranking knows of him.
-struct Station<'v> {
+/// The OtherStation of a decoded message, with what ranking knows of him.
+struct OtherStation<'v> {
     call: &'v str,
     message: &'v DecodedMessage,
     view: &'v View,
@@ -117,7 +117,7 @@ struct Station<'v> {
     is_paused: bool,
 }
 
-/// The kind of a Key: what a criterion or a flag finds new of a station.
+/// The kind of a Key: what a criterion or a flag finds new of an OtherStation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum KeyKind {
     Dxcc,
@@ -131,11 +131,11 @@ enum KeyKind {
     USState,
 }
 
-/// What one "New ..." criterion looks for of a station ('FR-076').
+/// What one "New ..." criterion looks for of an OtherStation ('FR-076').
 struct Sought {
     kind: KeyKind,
     on_band: bool,
-    /// The station has it, by what is known of him.
+    /// The OtherStation has it, by what is known of him.
     is_known: bool,
     /// Absent where `is_known` is false, and on a band that is not known.
     standing: Option<Standing>,
@@ -170,7 +170,7 @@ pub(crate) struct Evaluation<'a> {
     all_set: &'a WorkedSet,
     /// The count of the selected contest; absent without one.
     count: Option<&'a Count>,
-    station: &'a dyn StationSeam,
+    own_station: &'a dyn StationSeam,
     /// The grid square each callsign gave last. For RankedMessage::gridSquare alone: nothing here
     /// ranks or judges by it ('CL-055-02').
     last_grid_squares: &'a HashMap<String, String>,
@@ -181,7 +181,7 @@ impl<'a> Evaluation<'a> {
     pub(crate) fn new(
         inputs: &'a Inputs,
         sets: &'a Sets,
-        station: &'a dyn StationSeam,
+        own_station: &'a dyn StationSeam,
         last_grid_squares: &'a HashMap<String, String>,
     ) -> Self {
         let band = inputs
@@ -198,7 +198,7 @@ impl<'a> Evaluation<'a> {
             selection_set: sets.of_selection(),
             all_set: sets.all(),
             count: sets.count(),
-            station,
+            own_station,
             last_grid_squares,
         }
     }
@@ -220,7 +220,7 @@ impl<'a> Evaluation<'a> {
         }
         // WSJT-X can answer the first eligible reply in "CQ: First". Sort the whole
         // period once so Auto and the operator use the same strategy even when the
-        // station the operator prefers is decoded late.
+        // OtherStation the operator prefers is decoded late.
         items.sort_by(compare);
         let entries = items
             .into_iter()
@@ -259,9 +259,9 @@ impl<'a> Evaluation<'a> {
         period: &[&DecodedMessage],
         first: Option<DXpeditionAddressee>,
     ) -> Item {
-        let station = view.other.as_deref().map(|call| {
+        let other_station = view.other.as_deref().map(|call| {
             let entity = self.sets.country().entity_of(call);
-            Station {
+            OtherStation {
                 call,
                 message,
                 view,
@@ -272,9 +272,9 @@ impl<'a> Evaluation<'a> {
                 entity,
             }
         });
-        let station = station.as_ref();
-        let contest_result = station.and_then(|st| self.contest_result(st));
-        let (ranking_class, mut why) = match station {
+        let other_station = other_station.as_ref();
+        let contest_result = other_station.and_then(|st| self.contest_result(st));
+        let (ranking_class, mut why) = match other_station {
             Some(st) => self.class_of(st, contest_result),
             None => (None, WhyText::NO_OTHER_STATION.to_owned()),
         };
@@ -283,7 +283,7 @@ impl<'a> Evaluation<'a> {
             Some(class) if class.may_be_called() => Some(RankingResultKind::Candidate),
             _ => None,
         };
-        let entity = station.and_then(|s| s.entity.as_ref());
+        let entity = other_station.and_then(|s| s.entity.as_ref());
         let order = &self.inputs.selection.ranking_keys().order;
         if result_kind.is_some() && order.contains(&QSOValueCriterion::MostWanted) {
             if let Some(mw) = entity.and_then(|e| self.most_wanted_rank(e)) {
@@ -307,11 +307,11 @@ impl<'a> Evaluation<'a> {
             highlight: None,
             highlight_class: None,
         };
-        self.add_facts(&mut rm, view, station);
+        self.add_facts(&mut rm, view, other_station);
         let entry = highlight(self.inputs, &rm);
         rm.set_highlight(entry);
         // Messages without a class follow in the order of decoding alone.
-        let criteria = match station.filter(|_| ranking_class.is_some()) {
+        let criteria = match other_station.filter(|_| ranking_class.is_some()) {
             Some(st) => self.criteria(order, st),
             None => Vec::new(),
         };
@@ -320,7 +320,7 @@ impl<'a> Evaluation<'a> {
                 message: rm,
                 other: view.other.clone(),
                 calls_station: self.calls(view),
-                is_ignored: station.is_some_and(|s| s.ignored_why.is_some()),
+                is_ignored: other_station.is_some_and(|s| s.ignored_why.is_some()),
                 dxcc_name: entity.map(|e| e.name.clone()),
             },
             criteria,
@@ -329,7 +329,7 @@ impl<'a> Evaluation<'a> {
         }
     }
 
-    /// Where the other station is: by its message, else by what it sent last.
+    /// Where the OtherStation is: by its message, else by what it sent last.
     fn grid_square(&self, view: &View) -> Option<String> {
         view.grid
             .as_ref()
@@ -337,8 +337,8 @@ impl<'a> Evaluation<'a> {
             .cloned()
     }
 
-    /// Whether a message calls the station: it is to the shack and needs an answer ('CL-010-02'),
-    /// under the Hound any but RR73 and 73 ('CL-024-04').
+    /// Whether a message calls the OwnStation: it is to the shack and needs an answer
+    /// ('CL-010-02'), under the Hound any but RR73 and 73 ('CL-024-04').
     fn calls(&self, view: &View) -> bool {
         let is_answered = match view.signoff {
             Some(Signoff::SeventyThree) => true,
@@ -350,8 +350,8 @@ impl<'a> Evaluation<'a> {
         view.to(&self.inputs.my_call) && !is_answered
     }
 
-    /// Whether the station waits for an answer with this message ('CL-039-40'); under the Hound
-    /// everyone does who calls.
+    /// Whether the OtherStation waits for an answer with this message ('CL-039-40'); under the
+    /// Hound everyone does who calls.
     fn waits(&self, view: &View, call: &str, message: &DecodedMessage) -> bool {
         if self.inputs.activity == Activity::Hound {
             return self.calls(view);
@@ -361,8 +361,8 @@ impl<'a> Evaluation<'a> {
         })
     }
 
-    /// Whether the RetryPause of a station runs in a period, on the station's band and in its
-    /// OperatingMode ('CL-097-15').
+    /// Whether the RetryPause of an OtherStation runs in a period, on the OwnStation's band and in
+    /// its OperatingMode ('CL-097-15').
     fn is_paused(&self, call: &str, period_start_ms: i64) -> bool {
         self.inputs.retry_pauses.iter().any(|pause| {
             pause.other_callsign == call
@@ -372,18 +372,20 @@ impl<'a> Evaluation<'a> {
         })
     }
 
-    /// The other station cannot be called: a fragment of text, or, outside the Hound, by its
+    /// The OtherStation cannot be called: a fragment of text, or, outside the Hound, by its
     /// callsign or by the DXpedition message ('CL-097-02').
-    fn cannot_be_called(&self, st: &Station<'_>) -> bool {
-        let is_for_qso = || st.view.addressee.is_none() && self.station.callsign_callable(st.call);
+    fn cannot_be_called(&self, st: &OtherStation<'_>) -> bool {
+        let is_for_qso =
+            || st.view.addressee.is_none() && self.own_station.callsign_callable(st.call);
         !passes_guard(st.call) || (self.inputs.activity != Activity::Hound && !is_for_qso())
     }
 
-    /// The class of a station with the reason that decides it ('FR-064', 'FR-065'); no class for the
-    /// station itself. The highest number comes first, but for a caller, who gives way to 7 alone.
+    /// The class of an OtherStation with the reason that decides it ('FR-064', 'FR-065'); no class
+    /// for the OwnStation itself. The highest number comes first, but for a caller, who gives way
+    /// to 7 alone.
     fn class_of(
         &self,
-        st: &Station<'_>,
+        st: &OtherStation<'_>,
         contest_result: Option<ContestRankingResult>,
     ) -> (Option<RankingClass>, String) {
         let my_call = self.inputs.my_call.as_str();
@@ -429,7 +431,7 @@ impl<'a> Evaluation<'a> {
     }
 
     /// Why a message is of class 6; none where it is not.
-    fn not_suitable_why(&self, st: &Station<'_>) -> Option<String> {
+    fn not_suitable_why(&self, st: &OtherStation<'_>) -> Option<String> {
         if let Some(why) = self.not_for_us_why(st) {
             return Some(why);
         }
@@ -445,11 +447,11 @@ impl<'a> Evaluation<'a> {
         is_below.then(|| WhyText::BELOW_MIN_SNR.to_owned())
     }
 
-    /// Class 4 or 5 with its reason, by the station's entity ('FR-076') or the rules of the contest;
-    /// none for a station still wanted.
+    /// Class 4 or 5 with its reason, by the OtherStation's entity ('FR-076') or the rules of the
+    /// contest; none for an OtherStation still wanted.
     fn worked_class(
         &self,
-        st: &Station<'_>,
+        st: &OtherStation<'_>,
         contest_result: Option<ContestRankingResult>,
     ) -> Option<(RankingClass, String)> {
         if let Some(result) = contest_result {
@@ -487,9 +489,9 @@ impl<'a> Evaluation<'a> {
         Some((class, reasons.join(WhyText::JOINER)))
     }
 
-    /// The entity of a station ('FR-076'): what the "New ..." criteria of the operating strategy look
-    /// for, else the callsign on this band in the current OperatingMode.
-    fn sought(&self, st: &Station<'_>) -> Vec<Sought> {
+    /// The entity of an OtherStation ('FR-076'): what the "New ..." criteria of the operating
+    /// strategy look for, else the callsign on this band in the current OperatingMode.
+    fn sought(&self, st: &OtherStation<'_>) -> Vec<Sought> {
         let order = &self.inputs.selection.ranking_keys().order;
         let mut looked_for: Vec<_> = order.iter().copied().filter_map(new_of).collect();
         if looked_for.is_empty() {
@@ -523,10 +525,10 @@ impl<'a> Evaluation<'a> {
         names.join(WhyText::THING_SEPARATOR)
     }
 
-    /// What a QSO with a station worth a call brings.
+    /// What a QSO with an OtherStation worth a call brings.
     fn candidate_why(
         &self,
-        st: &Station<'_>,
+        st: &OtherStation<'_>,
         contest_result: Option<ContestRankingResult>,
     ) -> String {
         if contest_result.is_some() {
@@ -543,10 +545,10 @@ impl<'a> Evaluation<'a> {
         format!("{}{}", WhyText::NEW_TEXT, self.names_of(&said))
     }
 
-    /// What a QSO with the station would bring by the count of the selected contest, on the station's
-    /// band, in the class of modes digital, from the grid locator in its message; absent without a
-    /// contest. Off the contest's bands it brings nothing.
-    fn contest_result(&self, st: &Station<'_>) -> Option<ContestRankingResult> {
+    /// What a QSO with the OtherStation would bring by the count of the selected contest, on the
+    /// OwnStation's band, in the class of modes digital, from the grid locator in its message;
+    /// absent without a contest. Off the contest's bands it brings nothing.
+    fn contest_result(&self, st: &OtherStation<'_>) -> Option<ContestRankingResult> {
         let count = self.count?;
         let band = self.band.as_deref().unwrap_or_default();
         let grid = st.view.grid.as_deref();
@@ -569,8 +571,8 @@ impl<'a> Evaluation<'a> {
         })
     }
 
-    /// The why of an ignored station ('CL-042-09'): his callsign, else the pattern or the DXCCEntity
-    /// by which he is.
+    /// The why of an ignored OtherStation ('CL-042-09'): his callsign, else the pattern or the
+    /// DXCCEntity by which he is.
     fn ignored_why(&self, call: &str, entity: Option<&DXCCEntity>) -> Option<String> {
         let entries = || self.inputs.ignore.iter().map(String::as_str);
         let of_country = || {
@@ -588,8 +590,8 @@ impl<'a> Evaluation<'a> {
     }
 
     /// The why of a CQ whose directive names somebody else ('CL-039-39'); none for one for the
-    /// station. WSJT-X judges DX and the continents alone.
-    fn not_for_us_why(&self, st: &Station<'_>) -> Option<String> {
+    /// OwnStation. WSJT-X judges DX and the continents alone.
+    fn not_for_us_why(&self, st: &OtherStation<'_>) -> Option<String> {
         let directive = st.view.cq_directive.as_deref().filter(|_| st.view.cq)?;
         let listed = |words: &[String]| words.iter().any(|w| w.eq_ignore_ascii_case(directive));
         let contest_words = match &self.inputs.selection {
@@ -643,9 +645,9 @@ impl<'a> Evaluation<'a> {
         }
     }
 
-    /// Whether a station is what the setting Region selects; the same for everyone where it selects
-    /// nothing, as in the three that follow.
-    fn is_of_region(&self, st: &Station<'_>) -> bool {
+    /// Whether an OtherStation is what the setting Region selects; the same for everyone where it
+    /// selects nothing, as in the three that follow.
+    fn is_of_region(&self, st: &OtherStation<'_>) -> bool {
         let keys = self.inputs.selection.ranking_keys();
         let other = st.entity.as_ref().map(|e| e.continent);
         match keys.region {
@@ -660,7 +662,7 @@ impl<'a> Evaluation<'a> {
         }
     }
 
-    fn is_of_dxcc_entities(&self, st: &Station<'_>) -> bool {
+    fn is_of_dxcc_entities(&self, st: &OtherStation<'_>) -> bool {
         let keys = self.inputs.selection.ranking_keys();
         let matches = |e: &DXCCEntityEntry| match e.kind {
             DXCCEntityEntryKind::Prefix => {
@@ -674,7 +676,7 @@ impl<'a> Evaluation<'a> {
         keys.dxcc_entities.included.iter().any(matches)
     }
 
-    fn is_of_states(&self, st: &Station<'_>) -> bool {
+    fn is_of_states(&self, st: &OtherStation<'_>) -> bool {
         let listed = &self.inputs.selection.ranking_keys().states.included;
         // Without a list nobody's state is looked for.
         !listed.is_empty()
@@ -683,7 +685,7 @@ impl<'a> Evaluation<'a> {
                 .is_some_and(|state| listed.iter().any(|s| s.eq_ignore_ascii_case(&state)))
     }
 
-    fn is_of_cq_directives(&self, st: &Station<'_>) -> bool {
+    fn is_of_cq_directives(&self, st: &OtherStation<'_>) -> bool {
         let keys = self.inputs.selection.ranking_keys();
         let directive = st.view.cq_directive.as_deref().filter(|_| st.view.cq);
         directive.is_some_and(|directive| {
@@ -693,7 +695,7 @@ impl<'a> Evaluation<'a> {
     }
 
     /// The latest state sent in the period takes precedence over the log.
-    fn us_state(&self, st: &Station<'_>) -> Option<String> {
+    fn us_state(&self, st: &OtherStation<'_>) -> Option<String> {
         let entity = st.entity.as_ref()?;
         if !US_STATE_ENTITIES.contains(&entity.name.as_str()) {
             return None;
@@ -726,7 +728,7 @@ impl<'a> Evaluation<'a> {
     }
 
     /// The distance before rounding to the square of the grid locator
-    /// in the message, else to the station's DXCCEntity.
+    /// in the message, else to the OtherStation's DXCCEntity.
     fn distance_km(&self, view: &View, entity: Option<&DXCCEntity>) -> Option<f64> {
         let shack = self.shack_centre?;
         let target = match view.grid.as_deref().and_then(square_centre) {
@@ -748,8 +750,8 @@ impl<'a> Evaluation<'a> {
         self.selection_set.standing(key, scope, band, mode)
     }
 
-    /// The key of a kind of a station, by a worked set; none while it is not known.
-    fn key_of(&self, set: &WorkedSet, kind: KeyKind, st: &Station<'_>) -> Option<Key> {
+    /// The key of a kind of an OtherStation, by a worked set; none while it is not known.
+    fn key_of(&self, set: &WorkedSet, kind: KeyKind, st: &OtherStation<'_>) -> Option<Key> {
         let entity = st.entity.as_ref();
         match kind {
             KeyKind::Dxcc => entity.map(|e| Key::Dxcc(e.name.clone())),
@@ -767,7 +769,7 @@ impl<'a> Evaluation<'a> {
     }
 
     /// The order keys of 'CL-097-03' from RankingKeys::order, each lower first.
-    fn criteria(&self, order: &[QSOValueCriterion], st: &Station<'_>) -> Vec<i64> {
+    fn criteria(&self, order: &[QSOValueCriterion], st: &OtherStation<'_>) -> Vec<i64> {
         use QSOValueCriterion as C;
         let distance = self.distance_km(st.view, st.entity.as_ref());
         let steps = |step_km| distance.map_or(i64::MAX, |d| -i64::from(whole_steps(d, step_km)));
@@ -808,9 +810,14 @@ impl<'a> Evaluation<'a> {
     }
 
     /// The facts of 'CL-055-02' but the highlight.
-    fn add_facts(&self, rm: &mut RankedMessage, view: &View, station: Option<&Station<'_>>) {
+    fn add_facts(
+        &self,
+        rm: &mut RankedMessage,
+        view: &View,
+        other_station: Option<&OtherStation<'_>>,
+    ) {
         let miles = self.inputs.miles;
-        if let Some(entity) = station.and_then(|s| s.entity.as_ref()) {
+        if let Some(entity) = other_station.and_then(|s| s.entity.as_ref()) {
             let km = self
                 .shack_centre
                 .map(|shack| distance_km(shack, position(entity)));
@@ -835,7 +842,7 @@ impl<'a> Evaluation<'a> {
                 miles: miles.then(|| whole_miles(km)),
             });
         }
-        if let Some(st) = station {
+        if let Some(st) = other_station {
             let set = self.all_set;
             use KeyKind as K;
             use NotWorkedBeforeFlag as F;
@@ -923,9 +930,9 @@ fn new_of(criterion: QSOValueCriterion) -> Option<(KeyKind, bool)> {
     })
 }
 
-/// The grid square in the message of a station, by which a square or a field can be new; none while a
-/// record of the set with its callsign lacks a grid locator ('CL-042-01').
-fn known_grid(set: &WorkedSet, st: &Station<'_>) -> Option<String> {
+/// The grid square in the message of an OtherStation, by which a square or a field can be new; none
+/// while a record of the set with its callsign lacks a grid locator ('CL-042-01').
+fn known_grid(set: &WorkedSet, st: &OtherStation<'_>) -> Option<String> {
     (!set.has_gridless(st.call))
         .then(|| st.view.grid.clone())
         .flatten()
@@ -941,14 +948,14 @@ pub(crate) fn highlight<'a>(inputs: &'a Inputs, rm: &RankedMessage) -> Option<&'
     let names_shack = message_views
         .iter()
         .any(|v| v.named.iter().any(|c| c == my_call));
-    // WSJT-X colours every CQ. Here a colour means a station Auto may call, so that the operator sees
-    // whom he can still work.
+    // WSJT-X colours every CQ. Here a colour means an OtherStation Auto may call, so that the
+    // operator sees whom he can still work.
     let is_worth_a_call = !to_shack && rm.ranking_class.is_some_and(RankingClass::may_be_called);
     let applies = |class: HighlightClass| match class {
         HighlightClass::ToOwnCallsign => to_shack,
         HighlightClass::NamesOwnCallsign => !to_shack && names_shack,
         HighlightClass::Cq => is_worth_a_call,
-        // WSJT-X has no new multiplier colour. A contest station can add a multiplier
+        // WSJT-X has no new multiplier colour. An OtherStation in a contest can add a multiplier
         // even in a country already worked, which the usual colours cannot show.
         HighlightClass::NewMultiplier => {
             is_worth_a_call && rm.contest_result.is_some_and(|r| r.new_multiplier)
@@ -962,7 +969,8 @@ pub(crate) fn highlight<'a>(inputs: &'a Inputs, rm: &RankedMessage) -> Option<&'
         .find(|entry| entry.on && applies(entry.highlight_class))
 }
 
-/// The why of a station that calls the station and of a candidate under a contest ('CL-063-04').
+/// The why of an OtherStation that calls the OwnStation and of a candidate under a contest
+/// ('CL-063-04').
 fn worth_why(result: Option<ContestRankingResult>, calls: bool) -> String {
     let mut parts: Vec<String> = Vec::new();
     if calls {

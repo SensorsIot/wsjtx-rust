@@ -1,4 +1,4 @@
-//! Tune and LevelFinding share the transmitter with the station's messages.
+//! Tune and LevelFinding share the transmitter with the OwnStation's messages.
 
 mod common;
 
@@ -24,7 +24,7 @@ fn off(t: &mut Transmit) {
     });
 }
 
-// A rejected Tune must leave the station silent and tell the operator which obstacle to clear.
+// A rejected Tune must leave the OwnStation silent and tell the operator which obstacle to clear.
 // Proves: TC-111-025
 #[test]
 fn only_a_live_free_station_can_start_a_tone_in_range() {

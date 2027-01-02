@@ -1,10 +1,10 @@
 //! TC-010-054 "Invented courses of a QSO keep the general rules".
 //!
-//! Three stations, an operator and a bad band do anything in any order, and after every step the
-//! rules must hold. A course is made from its number, so every run plays the same ones. One that
-//! breaks a rule is cut down until nothing more can be left out. Every second course has the setting
-//! on that a station is left as soon as it works another one. Half of the courses begin with "Answer
-//! callers" at "Always", and the operator changes it on the way.
+//! Three OtherStations, an operator and a bad band do anything in any order, and after every step
+//! the rules must hold. A course is made from its number, so every run plays the same ones. One
+//! that breaks a rule is cut down until nothing more can be left out. Every second course has the
+//! setting on that an OtherStation is left as soon as it works another one. Half of the courses
+//! begin with "Answer callers" at "Always", and the operator changes it on the way.
 //!
 //! What the rules expect comes from the messages on the air, the operator's acts and what the QSO
 //! gives its neighbours (the message to send, endPending, the own parity, log entries,
@@ -31,7 +31,7 @@ use wsjt_rust_settings::{AnswerCallers, LeaveMode};
 const COURSES: u64 = 2000;
 /// The calls of a CQ: so few that a course sees the last one.
 const CQ_CALLS: i64 = 3;
-/// The UnansweredCalls after which a station is given up.
+/// The UnansweredCalls after which an OtherStation is given up.
 const LEAVE_CALLS: i64 = 3;
 /// The longest course in periods: shorter than the 10 minutes for which who was halted or given up
 /// stays shut out, so that he does to its end.
@@ -40,7 +40,7 @@ const _: () = assert!(LONGEST * 15 < 10 * 60);
 
 const CALLS: [&str; 3] = [HIS, OTHER, "DL1AA"];
 const GRIDS: [&str; 3] = ["FN42", "EN61", "JO62"];
-/// The station the three send to beside the shack.
+/// The OtherStation the three send to beside the shack.
 const FOURTH: &str = "JA1XX";
 
 // The rules, as a failure prints them.
@@ -58,13 +58,13 @@ const CALLING: &str = "who waits on top is called once the present one, before a
                        CQ\" from a CQ on, until nobody waits or the operator halts, and with \
                        \"Always\" at any time, also after Halt QSO";
 const PROTECTED: &str =
-    "in a RunningQSO no caller takes the place of the station, and only the limit \
+    "in a RunningQSO no caller takes the place of the OtherStation, and only the limit \
                          gives it up";
 const STAGE: &str = "a QSO is a RunningQSO once both have sent each other a message in it, also \
                      before an interruption, and a ValidQSO once it is complete";
-const PERIODS: &str = "the shack never sends in the periods of the other station";
+const PERIODS: &str = "the shack never sends in the periods of the OtherStation";
 const ADDRESSEE: &str =
-    "what is sent goes to the station that was clicked or that waits on top of \
+    "what is sent goes to the OtherStation that was clicked or that waits on top of \
                          a list while callers are called, or is the CQ that was asked for";
 const WAIT: &str =
     "a QSO is without a message only from a call that can be the last one until the \
@@ -75,15 +75,16 @@ const WAIT_EACH: &str =
                          setting on";
 const READY: &str = "in a RunningQSO the next message is ready at once after a transmission that \
                      cannot be the last one";
-const LEAVE: &str = "with the setting on a station is left, before a RunningQSO with it, at the \
-                     first list in which it begins with another one, and for this reason never else";
+const LEAVE: &str = "with the setting on an OtherStation is left, before a RunningQSO with it, at \
+                     the first list in which it begins with another one, and for this reason never \
+                     else";
 const CLICK: &str =
-    "each click is taken, but for one on a station whose last message is a 73 to us";
+    "each click is taken, but for one on an OtherStation whose last message is a 73 to us";
 const ONE_ENTRY: &str =
     "a completed QSO gives one log entry as it is complete, also while another \
                          is worked, and nothing else gives one";
 const ENTRY: &str = "a log entry has the right callsign, band, mode and reports";
-const LOGGED_LAST: &str = "a whole second QSO in a row with the station logged last gives \
+const LOGGED_LAST: &str = "a whole second QSO in a row with the OtherStation logged last gives \
                            QSOInLogAlready in place of a log entry";
 
 /// A rule that does not hold, and what was seen.
@@ -109,12 +110,12 @@ fn hold(holds: bool, rule: &str, what: impl FnOnce() -> String) -> Holds {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Says {
-    /// What a station that copied the shack's last message to it sends.
+    /// What an OtherStation that copied the shack's last message to it sends.
     Answer,
     /// Its last message once more.
     Again,
     Cq,
-    /// To a fourth station.
+    /// To a fourth OtherStation.
     ToAnother,
     Grid,
     Report,
@@ -128,7 +129,7 @@ enum Says {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Does {
-    /// Clicks the newest message of this station.
+    /// Clicks the newest message of this OtherStation.
     Click(usize),
     /// Halt QSO.
     Halt,
@@ -153,8 +154,8 @@ enum List {
 /// One period.
 #[derive(Debug, Clone, Default, PartialEq)]
 struct Period {
-    /// Station, message and the report in it. A station that is silent and one that is not heard
-    /// are the same to the shack: neither stands here.
+    /// OtherStation, message and the report in it. An OtherStation that is silent and one that is
+    /// not heard are the same to the shack: neither stands here.
     says: Vec<(usize, Says, i32)>,
     /// In the middle of the period, also while the shack transmits.
     middle: Option<Does>,
@@ -168,7 +169,7 @@ struct Period {
 #[derive(Debug, Clone, PartialEq)]
 struct Course {
     ft4: bool,
-    /// The setting: a station is left as soon as it works another one.
+    /// The setting: an OtherStation is left as soon as it works another one.
     leaves: bool,
     /// "Answer callers" at its beginning.
     answer_callers: AnswerCallers,
@@ -221,7 +222,7 @@ fn invent(number: u64) -> Course {
     ];
     let mut dice = Dice(number.wrapping_mul(0xD134_2543_DE82_EF95));
     let ft4 = dice.percent(30);
-    // Where every list is incomplete, no station is given up, and the course goes on longer.
+    // Where every list is incomplete, no OtherStation is given up, and the course goes on longer.
     let list = match dice.percent(50) {
         true => List::Complete,
         false => List::Incomplete,
@@ -235,9 +236,9 @@ fn invent(number: u64) -> Course {
         if !dice.percent(12) {
             period.list = list;
         }
-        for station in 0..CALLS.len() {
+        for other_station in 0..CALLS.len() {
             // The operator works mostly the first.
-            if !dice.percent(if station == 0 { 75 } else { 35 }) {
+            if !dice.percent(if other_station == 0 { 75 } else { 35 }) {
                 continue;
             }
             let says = match dice.percent(wild) {
@@ -245,7 +246,7 @@ fn invent(number: u64) -> Course {
                 false => Answer,
             };
             let report_db = dice.below(40) as i32 - 24;
-            period.says.push((station, says, report_db));
+            period.says.push((other_station, says, report_db));
         }
         period.middle = dice.percent(busy / 3).then(|| dice.act());
         period.end = dice.percent(busy).then(|| dice.act());
@@ -267,8 +268,8 @@ fn invent(number: u64) -> Course {
 // ---------------------------------------------------------------------------------------------
 // What is said on the air.
 
-fn hz(station: usize) -> f64 {
-    900.0 + 300.0 * station as f64
+fn hz(other_station: usize) -> f64 {
+    900.0 + 300.0 * other_station as f64
 }
 
 /// To whom a message is and what it says: "K1ABC HB9BLA R-07" gives K1ABC and "R-07".
@@ -307,7 +308,7 @@ fn free_text(text: &str) -> DecodedMessage {
     }
 }
 
-/// A message of the shack to a station, by its step of the exchange.
+/// A message of the shack to an OtherStation, by its step of the exchange.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Step {
     /// The grid locator, to one who has sent the shack nothing.
@@ -331,7 +332,7 @@ fn step_of(said: &str) -> Step {
 // ---------------------------------------------------------------------------------------------
 // A course played.
 
-/// What the shack and one station have told each other in one QSO.
+/// What the shack and one OtherStation have told each other in one QSO.
 #[derive(Debug, Clone, Default)]
 struct Told {
     his_report: Option<String>,
@@ -356,7 +357,7 @@ impl Told {
 }
 
 #[derive(Debug, Clone, Default)]
-struct Station {
+struct OtherStation {
     told: Told,
     /// His newest message, with its period; no free text, which names nobody.
     newest: Option<(DecodedMessage, i64)>,
@@ -386,7 +387,7 @@ struct Station {
     anew: bool,
 }
 
-impl Station {
+impl OtherStation {
     /// How far the QSO with him is ('FR-041', 'FR-042').
     fn stage(&self) -> QSOStage {
         if self.told.complete && !self.anew {
@@ -411,7 +412,7 @@ impl Station {
         }
     }
 
-    /// He says this to the shack; `is_worked`: he is the station of the running QSO.
+    /// He says this to the shack; `is_worked`: he is the OtherStation of the running QSO.
     fn has_sent(&mut self, said: &str, is_worked: bool) {
         if !self.was_called {
             return;
@@ -431,10 +432,10 @@ enum For {
     /// Nobody since the start, a halt or an end.
     Nobody,
     Cq,
-    Station(usize),
+    OtherStation(usize),
 }
 
-/// The newest transmission to the station of the running QSO, since he was called.
+/// The newest transmission to the OtherStation of the running QSO, since he was called.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Sent {
     No,
@@ -444,12 +445,12 @@ enum Sent {
     ChosenAgain,
 }
 
-/// The call of the station the operator chose last, or that was called as a caller last.
+/// The call of the OtherStation the operator chose last, or that was called as a caller last.
 #[derive(Debug, Clone, Copy)]
 struct Called {
     /// The period of the message he was called on.
     on: i64,
-    /// He works the fourth station, by the lists the QSO was given.
+    /// He works the fourth OtherStation, by the lists the QSO was given.
     works_fourth: bool,
 }
 
@@ -459,7 +460,7 @@ struct Seen {
     courses: usize,
     log_entries: usize,
     in_log_already: usize,
-    /// QSOs completed while another station or none was the QSO's.
+    /// QSOs completed while another OtherStation or none was the QSO's.
     completed_aside: usize,
     /// Answers in a QSO that was in the log already.
     late_answers: usize,
@@ -470,13 +471,14 @@ struct Seen {
     /// Transmissions in a RunningQSO after which the next message was ready though callers are called
     /// or the setting is on.
     ready_at_once: usize,
-    /// Stations left as they began with another one.
+    /// OtherStations left as they began with another one.
     left_for_another: usize,
-    /// Stations that began with another one in a RunningQSO and were kept with the setting on.
+    /// OtherStations that began with another one in a RunningQSO and were kept with the setting on.
     kept_for_another: usize,
     /// Lists with a caller on top who would have been called but for the RunningQSO.
     protected: usize,
-    /// Callers called while a CQ runs, after an end and in place of a station with nothing new.
+    /// Callers called while a CQ runs, after an end and in place of an OtherStation with nothing
+    /// new.
     cqs_answered: usize,
     called_after_an_end: usize,
     called_in_place: usize,
@@ -499,9 +501,9 @@ struct Play {
     b: Bench,
     ft4: bool,
     leaves: bool,
-    stations: [Station; 3],
+    other_stations: [OtherStation; 3],
     asked: For,
-    /// The steps one of which is to be sent to the station of the running QSO.
+    /// The steps one of which is to be sent to the OtherStation of the running QSO.
     due: Vec<Step>,
     sent: Sent,
     /// He has sent something new since then.
@@ -522,10 +524,10 @@ struct Play {
     is_listed: bool,
     /// The period of the shack's last transmission.
     last_sent: Option<i64>,
-    /// The period of the shack's last message to the station of the running QSO, until the list of a
-    /// later period has come or he was chosen again.
+    /// The period of the shack's last message to the OtherStation of the running QSO, until the
+    /// list of a later period has come or he was chosen again.
     unjudged: Option<i64>,
-    /// The station of the last log entry.
+    /// The OtherStation of the last log entry.
     logged_last: Option<usize>,
     seen: Seen,
     /// The course in plain words.
@@ -563,7 +565,7 @@ impl Play {
             b,
             ft4,
             leaves,
-            stations: Default::default(),
+            other_stations: Default::default(),
             asked: For::Nobody,
             due: Vec::new(),
             sent: Sent::No,
@@ -596,7 +598,8 @@ impl Play {
     // The rules.
 
     /// Judges what an event gave: the log entries, who waits and the message to send. `completes`:
-    /// the station whose QSO the event completes. `ends`: it ends the running QSO by a message.
+    /// the OtherStation whose QSO the event completes. `ends`: it ends the running QSO by a
+    /// message.
     fn judge(&mut self, completes: Option<usize>, ends: bool) -> Holds {
         self.judge_log(completes, ends)?;
         self.judge_waiting()?;
@@ -653,7 +656,7 @@ impl Play {
                 self.logged_last = Some(s);
                 self.seen.log_entries += 1;
             }
-            self.seen.completed_aside += usize::from(self.asked != For::Station(s));
+            self.seen.completed_aside += usize::from(self.asked != For::OtherStation(s));
         }
 
         let how_ended: Vec<QSOEnd> = common::ends(&calls).iter().map(|e| e.how_ended).collect();
@@ -662,16 +665,19 @@ impl Play {
         })?;
         if how_ended.contains(&QSOEnd::Logged) {
             let is_complete = match self.asked {
-                For::Station(s) => self.stations[s].told.complete,
+                For::OtherStation(s) => self.other_stations[s].told.complete,
                 _ => false,
             };
             hold(is_complete, ENDS, || {
                 "it ends as a logged one and is not complete".into()
             })?;
         }
-        if let (For::Station(s), true) = (self.asked, how_ended.contains(&QSOEnd::GivenUp)) {
+        if let (For::OtherStation(s), true) = (self.asked, how_ended.contains(&QSOEnd::GivenUp)) {
             self.says(format!("  -> {} is given up", CALLS[s]));
-            let (stage, repeated) = (self.stations[s].stage(), self.stations[s].repeated);
+            let (stage, repeated) = (
+                self.other_stations[s].stage(),
+                self.other_stations[s].repeated,
+            );
             let may_go = stage == QSOStage::BeforeRunningQSO || repeated >= LEAVE_CALLS;
             hold(may_go, PROTECTED, || {
                 format!(
@@ -679,7 +685,7 @@ impl Play {
                     CALLS[s]
                 )
             })?;
-            // Who begins with another station does not wait anyway.
+            // Who begins with another OtherStation does not wait anyway.
             self.shut_out(s);
         }
         if !how_ended.is_empty() {
@@ -690,14 +696,14 @@ impl Play {
 
     /// The end of his QSO by a halt or at the limit.
     fn shut_out(&mut self, s: usize) {
-        let station = &mut self.stations[s];
-        station.shut_out = Some(station.asks_for);
-        station.unanswered = None;
-        station.unclear = false;
+        let other_station = &mut self.other_stations[s];
+        other_station.shut_out = Some(other_station.asks_for);
+        other_station.unanswered = None;
+        other_station.unclear = false;
     }
 
     fn judge_entry(&self, entry: &CompletedQSO, s: usize) -> Holds {
-        let told = &self.stations[s].told;
+        let told = &self.other_stations[s].told;
         let is = |what: &str, is: Option<&str>, expected: Option<&str>| {
             let or_none = |value: Option<&str>| value.unwrap_or("none").to_string();
             hold(is == expected, ENTRY, || {
@@ -725,16 +731,16 @@ impl Play {
         for (s, call) in CALLS.into_iter().enumerate() {
             let is = waiting.iter().find(|(callsign, _)| callsign == call);
             let is = is.map(|(_, text)| text.clone());
-            let goes_on = self.asked == For::Station(s);
-            let station = &mut self.stations[s];
-            if station.unclear && !goes_on {
+            let goes_on = self.asked == For::OtherStation(s);
+            let other_station = &mut self.other_stations[s];
+            if other_station.unclear && !goes_on {
                 continue;
             }
-            let expected = station.unanswered.as_ref().filter(|_| !goes_on);
+            let expected = other_station.unanswered.as_ref().filter(|_| !goes_on);
             let expected = expected.map(|message| message.content.clone());
-            // A station that repeats after its complete QSO is given up at the limit, which nothing
-            // but this shows ('CL-010-45').
-            let at_limit = station.told.complete && station.repeated >= LEAVE_CALLS;
+            // An OtherStation that repeats after its complete QSO is given up at the limit, which
+            // nothing but this shows ('CL-010-45').
+            let at_limit = other_station.told.complete && other_station.repeated >= LEAVE_CALLS;
             if expected.is_some() && is.is_none() && at_limit {
                 self.shut_out(s);
                 continue;
@@ -750,10 +756,10 @@ impl Play {
 
     /// The stage the QSO gives Auto.
     fn judge_stage(&self) -> Holds {
-        let (For::Station(s), Some(counts)) = (self.asked, self.b.qso.qso_counts()) else {
+        let (For::OtherStation(s), Some(counts)) = (self.asked, self.b.qso.qso_counts()) else {
             return Ok(());
         };
-        let (is, expected) = (counts.qso_stage, self.stations[s].stage());
+        let (is, expected) = (counts.qso_stage, self.other_stations[s].stage());
         hold(is == expected, STAGE, || {
             format!(
                 "the QSO with {} is given as {is:?}, not {expected:?}",
@@ -767,7 +773,7 @@ impl Play {
         let pending = self.b.qso.end_pending();
         let Some(text) = self.b.text() else {
             if pending {
-                let is_with_station = matches!(self.asked, For::Station(_));
+                let is_with_station = matches!(self.asked, For::OtherStation(_));
                 return hold(is_with_station && self.unjudged.is_some(), WAIT, || {
                     format!(
                         "it waits, though no message to {:?} is to be judged",
@@ -789,7 +795,7 @@ impl Play {
                 let cq = format!("CQ {OWN} {own_grid}");
                 return hold(text == cq, PROTOCOL, || to_send(&format!(", not \"{cq}\"")));
             }
-            For::Station(s) => s,
+            For::OtherStation(s) => s,
         };
         hold(to == CALLS[s], ADDRESSEE, || {
             to_send(&format!(", not a message to {}", CALLS[s]))
@@ -801,7 +807,7 @@ impl Play {
             to_send(&format!(", and due is {:?}", self.due))
         })?;
         let own_is_even = matches!(self.b.values.borrow().own_parity, Even);
-        let newest = self.stations[s].newest.as_ref();
+        let newest = self.other_stations[s].newest.as_ref();
         let his_is_even = newest.map(|(_, period)| self.is_even(*period));
         hold(his_is_even != Some(own_is_even), PERIODS, || {
             to_send(&format!(" in the periods of {}", CALLS[s]))
@@ -833,7 +839,7 @@ impl Play {
         match does {
             Does::Click(s) => self.click(s),
             Does::Halt | Does::EmergencyHalt => {
-                if let For::Station(s) = self.asked {
+                if let For::OtherStation(s) = self.asked {
                     self.shut_out(s);
                 }
                 self.calling = Some(false);
@@ -872,7 +878,7 @@ impl Play {
                 let before = std::mem::replace(&mut self.answer_callers, answer_callers);
                 if (before, answer_callers) == (AnswerCallers::Always, AnswerCallers::AfterCq) {
                     self.is_back = true;
-                    let is_in_qso = matches!(self.asked, For::Station(_));
+                    let is_in_qso = matches!(self.asked, For::OtherStation(_));
                     self.seen.going_on_after_a_cq += usize::from(is_in_qso);
                 }
                 self.b.values.borrow_mut().answer_callers = answer_callers;
@@ -891,48 +897,52 @@ impl Play {
         }
     }
 
-    /// A station is called, which the QSO has taken: with the message he waits with, else with his
-    /// newest one.
+    /// An OtherStation is called, which the QSO has taken: with the message he waits with, else
+    /// with his newest one.
     fn is_called(&mut self, s: usize) -> Holds {
-        let goes_on = self.asked == For::Station(s);
-        let station = &mut self.stations[s];
-        let (newest, period) = station.newest.clone().expect("a message of his");
+        let goes_on = self.asked == For::OtherStation(s);
+        let other_station = &mut self.other_stations[s];
+        let (newest, period) = other_station.newest.clone().expect("a message of his");
         let to_shack = parts(&newest.content).0 == OWN;
-        let waits = station.unanswered.is_some() && !goes_on;
-        self.due = match (waits, station.asks_for) {
+        let waits = other_station.unanswered.is_some() && !goes_on;
+        self.due = match (waits, other_station.asks_for) {
             (true, Some(step)) => vec![step],
             (false, Some(step)) if to_shack => vec![step],
-            // The station of the running QSO chosen again on a CQ of his, or one that may wait.
-            (_, Some(step)) if goes_on || station.unclear => vec![Step::Call, step],
+            // The OtherStation of the running QSO chosen again on a CQ of his, or one that may
+            // wait.
+            (_, Some(step)) if goes_on || other_station.unclear => vec![Step::Call, step],
             _ => vec![Step::Call],
         };
-        if station.rogers_nothing {
+        if other_station.rogers_nothing {
             self.due.push(Step::Report);
         }
-        let on_message = match (&station.unanswered, waits) {
+        let on_message = match (&other_station.unanswered, waits) {
             (Some(message), true) => message.content.clone(),
             _ => newest.content.clone(),
         };
         let (to, said) = parts(&on_message);
         let report = report_in(said).filter(|_| to == OWN).map(String::from);
-        let told = &mut station.told;
-        if !station.was_called {
+        let told = &mut other_station.told;
+        if !other_station.was_called {
             told.he_rogers = report.is_some() && is_roger_report(said);
             told.his_report = report;
         } else if told.complete && told.new_report.is_none() && !is_roger_report(said) {
             // Chosen on a report of the logged QSO, he begins the new one with it.
             told.new_report = report;
         }
-        station.was_called = true;
+        other_station.was_called = true;
         // His last message to the shack decides while it has no answer, also after a later CQ of his
         // ('CL-010-02').
-        let open = station.unanswered.as_ref().filter(|_| !station.unclear);
+        let open = other_station
+            .unanswered
+            .as_ref()
+            .filter(|_| !other_station.unclear);
         let decides = open.map_or(&newest.content, |open| &open.content).clone();
         let (to, said) = parts(&decides);
         if to == OWN {
-            station.has_sent(said, true);
+            other_station.has_sent(said, true);
         } else {
-            station.goes_on();
+            other_station.goes_on();
         }
         if !(to_shack && goes_on) {
             self.called = Called {
@@ -940,11 +950,11 @@ impl Play {
                 works_fourth: is_to_another(&newest),
             };
         }
-        station.shut_out = None;
-        if std::mem::take(&mut station.unclear) {
+        other_station.shut_out = None;
+        if std::mem::take(&mut other_station.unclear) {
             // His last message asked for nothing new while he was shut out. That is over with this
             // call, and only what he sends from now on can make him wait ('CL-010-55').
-            station.unanswered = None;
+            other_station.unanswered = None;
         }
         self.sent = match (goes_on, self.sent) {
             (true, Sent::In(_) | Sent::ChosenAgain) => Sent::ChosenAgain,
@@ -955,13 +965,13 @@ impl Play {
         self.unjudged = None;
         self.judge_log(None, false)?;
         (self.emergency, self.halted_qso) = (false, false);
-        self.asked = For::Station(s);
+        self.asked = For::OtherStation(s);
         self.judge_waiting()?;
         self.judge_sending()
     }
 
     fn click(&mut self, s: usize) -> Holds {
-        let Some((message, period)) = self.stations[s].newest.clone() else {
+        let Some((message, period)) = self.other_stations[s].newest.clone() else {
             return Ok(());
         };
         self.says(format!("the operator clicks \"{}\"", message.content));
@@ -985,44 +995,44 @@ impl Play {
             self.seen.clicks_refused += 1;
             return self.judge(None, false);
         }
-        self.stations[s].repeated = 0;
+        self.other_stations[s].repeated = 0;
         self.is_called(s)
     }
 
-    /// Takes what a message of a station tells the shack: whether it completes his QSO and whether
-    /// it ends the running one.
+    /// Takes what a message of an OtherStation tells the shack: whether it completes his QSO and
+    /// whether it ends the running one.
     fn tells(&mut self, s: usize, message: &DecodedMessage) -> (bool, bool) {
-        let goes_on = self.asked == For::Station(s);
-        let station = &mut self.stations[s];
+        let goes_on = self.asked == For::OtherStation(s);
+        let other_station = &mut self.other_stations[s];
         let (to, said) = parts(&message.content);
         if !is_free_text(message) && to == OWN {
-            station.has_sent(said, goes_on);
+            other_station.has_sent(said, goes_on);
         }
         if is_free_text(message) || (to, said) == (OWN, "73") {
-            station.unanswered = None;
+            other_station.unanswered = None;
             // A free text names nobody: a click finds the message before it.
             if !is_free_text(message) {
-                station.asks_for = None;
+                other_station.asks_for = None;
             }
-            station.unclear = false;
-            return (station.told.confirmed(), goes_on);
+            other_station.unclear = false;
+            return (other_station.told.confirmed(), goes_on);
         }
         if to != OWN {
-            // A CQ of his is no message to another station.
+            // A CQ of his is no message to another OtherStation.
             if to == FOURTH {
-                station.unanswered = None;
-                station.unclear = false;
+                other_station.unanswered = None;
+                other_station.unclear = false;
             }
             return (false, false);
         }
-        let told = &mut station.told;
+        let told = &mut other_station.told;
         let mut completes = false;
-        station.rogers_nothing = false;
+        other_station.rogers_nothing = false;
         let step = match said {
             "RRR" | "RR73" => {
                 let has_his_report = told.his_report.is_some();
                 let has_ours = told.our_report.is_some() || told.he_rogers;
-                station.rogers_nothing = !told.complete && !has_ours;
+                other_station.rogers_nothing = !told.complete && !has_ours;
                 completes = told.confirmed();
                 match has_his_report {
                     true => Step::SeventyThree,
@@ -1030,7 +1040,7 @@ impl Play {
                 }
             }
             _ => match report_in(said) {
-                Some(_) if !station.was_called => match is_roger_report(said) {
+                Some(_) if !other_station.was_called => match is_roger_report(said) {
                     true => Step::Rr73,
                     false => Step::RogerReport,
                 },
@@ -1051,21 +1061,24 @@ impl Play {
                 None => Step::Report,
             },
         };
-        station.asks_for = Some(step);
+        other_station.asks_for = Some(step);
         if goes_on {
             self.due = vec![step];
-            if station.rogers_nothing {
+            if other_station.rogers_nothing {
                 self.due.push(Step::Report);
             }
-            let ours = station.ours.as_deref().map(|ours| step_of(parts(ours).1));
+            let ours = other_station
+                .ours
+                .as_deref()
+                .map(|ours| step_of(parts(ours).1));
             self.has_new |= matches!(self.sent, Sent::In(_)) && ours != Some(step);
-        } else if station.shut_out == Some(Some(step)) {
+        } else if other_station.shut_out == Some(Some(step)) {
             // Whether an earlier message of another step still makes him wait is left open.
-            station.unclear |= station.unanswered.is_some();
+            other_station.unclear |= other_station.unanswered.is_some();
             return (completes, false);
         }
-        station.unanswered = Some(message.clone());
-        station.unclear = false;
+        other_station.unanswered = Some(message.clone());
+        other_station.unclear = false;
         (completes, false)
     }
 
@@ -1077,25 +1090,28 @@ impl Play {
         let mut completes = None;
         let mut ends = false;
         let said = parts(text).1;
-        if let For::Station(s) = self.asked {
+        if let For::OtherStation(s) = self.asked {
             self.sent = Sent::In(period);
             self.has_new = false;
             self.unjudged = Some(period);
-            let station = &mut self.stations[s];
+            let other_station = &mut self.other_stations[s];
             let step = step_of(said);
-            let before = station.ours.as_deref().map(|ours| step_of(parts(ours).1));
-            station.repeated = match before == Some(step) {
-                true => station.repeated + 1,
+            let before = other_station
+                .ours
+                .as_deref()
+                .map(|ours| step_of(parts(ours).1));
+            other_station.repeated = match before == Some(step) {
+                true => other_station.repeated + 1,
                 false => 1,
             };
-            station.ours = Some(text.into());
-            station.unanswered = None;
-            station.we_sent = true;
-            let told = &mut station.told;
-            if station.rogers_nothing && step == Step::Report {
+            other_station.ours = Some(text.into());
+            other_station.unanswered = None;
+            other_station.we_sent = true;
+            let told = &mut other_station.told;
+            if other_station.rogers_nothing && step == Step::Report {
                 // It has not counted as received.
                 told.his_report = None;
-                station.rogers_nothing = false;
+                other_station.rogers_nothing = false;
             }
             if let Some(report) = report_in(said) {
                 if told.complete {
@@ -1103,7 +1119,7 @@ impl Play {
                         his_report: told.new_report.take(),
                         ..Told::default()
                     };
-                    station.anew = false;
+                    other_station.anew = false;
                 }
                 told.our_report = Some(report.into());
             }
@@ -1116,8 +1132,11 @@ impl Play {
         self.b.transmit_of(text, period);
         let waits = self.b.qso.end_pending();
         self.seen.waits += usize::from(waits);
-        if let (For::Station(s), false) = (self.asked, ends) {
-            let (stage, repeated) = (self.stations[s].stage(), self.stations[s].repeated);
+        if let (For::OtherStation(s), false) = (self.asked, ends) {
+            let (stage, repeated) = (
+                self.other_stations[s].stage(),
+                self.other_stations[s].repeated,
+            );
             let each = self.answers() == Some(true) || self.leaves;
             if stage == QSOStage::BeforeRunningQSO {
                 hold(waits || !each, WAIT_EACH, || {
@@ -1133,9 +1152,9 @@ impl Play {
         self.judge(completes, ends)
     }
 
-    /// What a station that copied the shack's last message to it sends.
+    /// What an OtherStation that copied the shack's last message to it sends.
     fn answer(&self, s: usize) -> Says {
-        let Some(ours) = &self.stations[s].ours else {
+        let Some(ours) = &self.other_stations[s].ours else {
             return Says::Cq;
         };
         match step_of(parts(ours).1) {
@@ -1152,7 +1171,7 @@ impl Play {
         let message = match says {
             Says::Answer => return self.message(s, self.answer(s), report_db),
             Says::Again => {
-                let newest = self.stations[s].newest.as_ref();
+                let newest = self.other_stations[s].newest.as_ref();
                 return newest.map(|(message, _)| message.clone());
             }
             Says::Cq => standard("CQ", CALLS[s], GRIDS[s]),
@@ -1173,18 +1192,19 @@ impl Play {
         })
     }
 
-    /// A message of a station is decoded; it becomes the one the QSO was given, with its number.
+    /// A message of an OtherStation is decoded; it becomes the one the QSO was given, with its
+    /// number.
     fn decodes(&mut self, s: usize, message: &mut DecodedMessage, period: i64) -> Holds {
         self.says(format!("{} sends \"{}\"", CALLS[s], message.content));
         *message = self.b.hear_now(message.clone(), period);
         // A free text names nobody: it is his 73 only once the shack has his report.
         let has_his_report = !self.due.contains(&Step::Call) && !self.due.contains(&Step::Report);
         let counts = match is_free_text(message) {
-            true => self.asked == For::Station(s) && has_his_report,
+            true => self.asked == For::OtherStation(s) && has_his_report,
             false => true,
         };
         if !is_free_text(message) {
-            self.stations[s].newest = Some((message.clone(), period));
+            self.other_stations[s].newest = Some((message.clone(), period));
         }
         let (completes, ends) = match counts {
             true => self.tells(s, message),
@@ -1217,8 +1237,8 @@ impl Play {
         // While it transmits the shack hears nothing.
         let mut heard = Vec::new();
         for (s, says, report_db) in period.says.iter().filter(|_| !sends) {
-            // A station sends in the one parity.
-            let newest = self.stations[*s].newest.as_ref();
+            // An OtherStation sends in the one parity.
+            let newest = self.other_stations[*s].newest.as_ref();
             let his = newest.map(|(_, period)| self.is_even(*period));
             if his.is_none_or(|his| his == self.is_even(start)) {
                 let message = self.message(*s, *says, *report_db);
@@ -1240,7 +1260,7 @@ impl Play {
     }
 
     /// The RankedList of a period comes, by which the QSO counts its UnansweredCalls, sees that
-    /// he begins with another station and calls who waits.
+    /// he begins with another OtherStation and calls who waits.
     fn ranked_list(
         &mut self,
         start: i64,
@@ -1254,7 +1274,7 @@ impl Play {
         });
         // The waiting callers are on top, each with the message he waits with ('CL-039-40'); the
         // others have no rank. Which caller comes first is ranking's choice; here it is the one
-        // whose message was decoded first. A free text names no station.
+        // whose message was decoded first. A free text names no OtherStation.
         let mut callers = self.b.qso.waiting_callers();
         callers.sort_by_key(|caller| caller.received_message.message_number);
         let first = callers.first().map(|caller| {
@@ -1310,7 +1330,7 @@ impl Play {
             Sent::ChosenAgain => None,
         };
         let is_running = match self.asked {
-            For::Station(s) => self.stations[s].stage() != QSOStage::BeforeRunningQSO,
+            For::OtherStation(s) => self.other_stations[s].stage() != QSOStage::BeforeRunningQSO,
             _ => false,
         };
         let answers = self.answers();
@@ -1318,11 +1338,11 @@ impl Play {
             _ if !complete || answers == Some(false) => Some(false),
             (None, _) => Some(false),
             (_, For::Cq) => Some(true),
-            (_, For::Station(_)) if is_running => Some(false),
+            (_, For::OtherStation(_)) if is_running => Some(false),
             _ if answers.is_none() => None,
             (_, For::Nobody) => after_the_end,
-            (_, For::Station(_)) if self.asked == For::Nobody => after_the_end,
-            (_, For::Station(_)) => has_nothing_new,
+            (_, For::OtherStation(_)) if self.asked == For::Nobody => after_the_end,
+            (_, For::OtherStation(_)) => has_nothing_new,
         };
         let is_called = first.is_some_and(|(s, _)| self.b.other().as_deref() == Some(CALLS[s]));
         hold(!(is_running && is_called), PROTECTED, || {
@@ -1346,7 +1366,7 @@ impl Play {
                 self.says(format!("  -> {} waits on top and is called", CALLS[s]));
                 self.seen.cqs_answered += usize::from(before == For::Cq);
                 self.seen.called_after_an_end += usize::from(before == For::Nobody);
-                self.seen.called_in_place += usize::from(matches!(before, For::Station(_)));
+                self.seen.called_in_place += usize::from(matches!(before, For::OtherStation(_)));
                 self.seen.called_late += usize::from(period < start);
                 if is_always {
                     // "Always" begins no calling that would go on with "After a CQ".
@@ -1373,22 +1393,22 @@ impl Play {
             };
         }
         // An incomplete list judges nobody.
-        if let (true, For::Station(s)) = (complete, before) {
-            let his = heard.iter().find(|(station, _)| *station == s);
+        if let (true, For::OtherStation(s)) = (complete, before) {
+            let his = heard.iter().find(|(other_station, _)| *other_station == s);
             self.judge_leaving(s, start, his.map(|(_, message)| message))?;
         }
         self.judge_waiting()?;
         self.judge_sending()
     }
 
-    /// Judges whether the list of a period, with this message of the station of the running QSO in
-    /// it, had him left as one that begins with another station.
+    /// Judges whether the list of a period, with this message of the OtherStation of the running
+    /// QSO in it, had him left as one that begins with another OtherStation.
     fn judge_leaving(&mut self, s: usize, start: i64, his: Option<&DecodedMessage>) -> Holds {
         let to_another = his.is_some_and(is_to_another);
         let begins = to_another && !self.called.works_fourth && start > self.called.on;
         let left = self.b.qso.left().filter(|_| !self.b.active());
         let is_left = left.is_some_and(|left| left.leave_reason == LeaveReason::WorksAnother);
-        let is_running = self.stations[s].stage() != QSOStage::BeforeRunningQSO;
+        let is_running = self.other_stations[s].stage() != QSOStage::BeforeRunningQSO;
         let is_due = self.leaves && begins && !is_running;
         hold(is_left == is_due, LEAVE, || match is_due {
             true => format!("{} begins with {FOURTH} and is not left for it", CALLS[s]),
@@ -1397,7 +1417,7 @@ impl Play {
         self.seen.kept_for_another += usize::from(self.leaves && begins && is_running);
         if is_left {
             // Only the limit and a halt shut him out.
-            self.stations[s].shut_out = None;
+            self.other_stations[s].shut_out = None;
             self.seen.left_for_another += 1;
         }
         // A CQ alone ends his QSOs; silence, a message to the shack and a free text do not.
@@ -1504,8 +1524,8 @@ fn report(rule: &str, number: u64, times: usize) -> String {
 }
 
 // The faults of a QSO that were met on the air came from courses nobody had thought of. Whatever
-// the stations, the band and the operator do, the shack must not disturb the band, answer the
-// wrong station, forget one that called or spoil the log.
+// the OtherStations, the band and the operator do, the shack must not disturb the band, answer the
+// wrong OtherStation, forget one that called or spoil the log.
 // Proves: TC-010-054
 #[test]
 fn whatever_the_stations_and_the_operator_do_the_general_rules_hold() {

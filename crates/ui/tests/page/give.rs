@@ -63,7 +63,7 @@ pub fn ic7300() -> RadioChoice {
     }
 }
 
-/// The ShackUI's values of a shack with station A active and nothing wrong.
+/// The ShackUI's values of a shack with OwnStation A active and nothing wrong.
 pub fn shack_base() -> Vec<ShackValue> {
     vec![
         ShackValue::ShackClosing(false),
@@ -111,7 +111,7 @@ pub fn shack_base() -> Vec<ShackValue> {
     ]
 }
 
-/// A working frequency offered for the station, not the desired one.
+/// A working frequency offered for the OwnStation, not the desired one.
 pub fn offer(band: &str, dial_frequency_hz: i64) -> BandOffer {
     BandOffer {
         band: band.into(),
@@ -133,8 +133,8 @@ pub const ENTRY_40M: &str = "40m · 7.074 MHz";
 pub const ENTRY_20M: &str = "20m · 14.074 MHz";
 pub const ENTRY_15M: &str = "15m · 21.074 MHz";
 
-/// The StationUI's values of a station on 20 m FT8, receiving, Auto off, nothing wrong.
-pub fn station_base(station: StationLetter) -> Vec<StationValue> {
+/// The StationUI's values of an OwnStation on 20 m FT8, receiving, Auto off, nothing wrong.
+pub fn station_base(own_station: StationLetter) -> Vec<StationValue> {
     let abilities = vec![
         RadioAbility::KeyOverLink,
         RadioAbility::SetPower,
@@ -148,7 +148,7 @@ pub fn station_base(station: StationLetter) -> Vec<StationValue> {
         offer("15m", 21_074_000),
     ];
     vec![
-        StationValue::StationLetter(station),
+        StationValue::StationLetter(own_station),
         StationValue::OperatingMode(OperatingMode::Ft8),
         StationValue::Band(Some("20m".into())),
         StationValue::ActivityInForce(Activity::None),

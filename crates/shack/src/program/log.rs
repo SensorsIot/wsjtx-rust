@@ -22,7 +22,7 @@ use super::shared::{
     letter_named, take_waiting, EndsAllAtPanic, LogValues, Shared, PAUSE, PROGRAM_VERSION,
 };
 use super::Filler;
-use crate::station::letter_name;
+use crate::own_station::letter_name;
 use crate::threads::{LogEvent, ShackEvent, ShackThread, StationEvent};
 
 /// What the log thread reaches of the PC.
@@ -226,7 +226,7 @@ impl LogThread {
                 self.log = None;
             }
         }
-        let stations = self.shared.stations.all();
+        let own_stations = self.shared.own_stations.all();
         for value in changed {
             let _ = self.shared.to_shack.send(ShackEvent::LogChanged(value));
             if matches!(
@@ -235,21 +235,23 @@ impl LogThread {
                     | ShackLogValue::NextContestSerial
                     | ShackLogValue::UdpConditions
             ) {
-                for station in &stations {
-                    let _ = station.events.send(StationEvent::LogChanged(value));
+                for own_station in &own_stations {
+                    let _ = own_station.events.send(StationEvent::LogChanged(value));
                 }
             }
         }
         for qso_kept in kept {
-            for station in &stations {
-                let _ = station.events.send(StationEvent::QsoKept(qso_kept.clone()));
+            for own_station in &own_stations {
+                let _ = own_station
+                    .events
+                    .send(StationEvent::QsoKept(qso_kept.clone()));
             }
         }
         for event in to_shack {
             let _ = self.shared.to_shack.send(event);
         }
         for (letter, event) in to_stations {
-            self.shared.stations.send(letter, event);
+            self.shared.own_stations.send(letter, event);
         }
     }
 }
@@ -290,7 +292,9 @@ impl wsjt_rust_shacklog::SettingsSeam for LogEnds {
 
 impl wsjt_rust_shacklog::StationReportsSeam for LogEnds {
     fn station_statuses(&self) -> Vec<StationStatus> {
-        self.0.stations.read(|station| station.status.clone())
+        self.0
+            .own_stations
+            .read(|own_station| own_station.status.clone())
     }
 }
 

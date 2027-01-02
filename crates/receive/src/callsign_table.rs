@@ -50,7 +50,7 @@ pub fn in_brackets(callsign: &str) -> String {
         .collect()
 }
 
-/// The callsigns a station has learned, by their hashes.
+/// The callsigns an OwnStation has learned, by their hashes.
 #[derive(Debug, Clone, Default)]
 pub struct CallsignTable {
     by_10: BTreeMap<u32, String>,

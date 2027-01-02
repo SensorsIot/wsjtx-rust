@@ -35,7 +35,7 @@ pub const OWN: &str = "HB9BLA";
 pub const HIS: &str = "K1ABC";
 /// The message to send of a QSO, and the next one.
 pub const TEXT: &str = "K1ABC HB9BLA JN47";
-/// The Tx offset the station's StationRecord keeps.
+/// The Tx offset the OwnStation's StationRecord keeps.
 pub const STORED_HZ: i64 = 1234;
 /// The samples of one ms of a waveform, which is sampled at 48 kHz.
 pub const SAMPLES_PER_MS: i64 = 48;
@@ -204,10 +204,10 @@ impl wsjt_rust_qso::ShackTimeSeam for ShackClock {
     }
 }
 
-/// The real Receive of a station at rest that may transmit.
+/// The real Receive of an OwnStation at rest that may transmit.
 fn receive(shack_time: &ShackClock, passed: &Passed, mode: OperatingMode) -> rx::Receive {
     let passed = passed.clone();
-    let station = move || StationNow {
+    let own_station = move || StationNow {
         callsign: OWN.into(),
         operating_mode: mode,
         activity_in_force: rx::Activity::None,
@@ -225,7 +225,7 @@ fn receive(shack_time: &ShackClock, passed: &Passed, mode: OperatingMode) -> rx:
             qso_active: false,
         },
     };
-    around_receive::receive(&shack_time.0, move || passed.now.get(), station)
+    around_receive::receive(&shack_time.0, move || passed.now.get(), own_station)
 }
 
 /// The length of a period.

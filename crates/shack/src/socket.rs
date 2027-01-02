@@ -16,12 +16,12 @@ mod section;
 pub use section::SettingsSection;
 pub(crate) use section::{names_in, CONTEST_NAMES, STRATEGY_NAMES};
 
-/// How much of a station's waterfall a socket gets. A socket has one for each station, and what
-/// follows of a station goes by that station's: its rows, its Tune's seconds and its
+/// How much of an OwnStation's waterfall a socket gets. A socket has one for each OwnStation, and
+/// what follows of an OwnStation goes by that OwnStation's: its rows, its Tune's seconds and its
 /// `station.tick`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SpectrumDetail {
-    /// off: no row; every socket starts with it for every station.
+    /// off: no row; every socket starts with it for every OwnStation.
     Off,
     /// thin: a spectrum_row at most once per thinRowMs.
     Thin,
@@ -34,7 +34,7 @@ pub enum SpectrumDetail {
 pub struct ClientMessage {
     /// id, from 0 to LinkLimits::maxCount.
     pub id: u64,
-    /// type, with the station where it is of one.
+    /// type, with the OwnStation where it is of one.
     pub request: ClientRequest,
 }
 
@@ -42,8 +42,8 @@ pub struct ClientMessage {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ClientRequest {
     /// spectrum.off, spectrum.thin or spectrum.detail:
-    /// `{"v":1,"type":"spectrum.thin","id":4,"station":"A"}`. It sets the detail of that station;
-    /// every other station keeps its own.
+    /// `{"v":1,"type":"spectrum.thin","id":4,"station":"A"}`. It sets the detail of that
+    /// OwnStation; every other OwnStation keeps its own.
     Spectrum(StationLetter, SpectrumDetail),
     /// `{"v":1,"type":"settings.radio","id":4}` opens that tab of Settings in place of the one
     /// before; settings.off, here without a section, closes it.
@@ -63,11 +63,11 @@ pub enum ServerMessage {
     },
     /// `values`: `{"v":1,"type":"values","station":"A","values":{"band":"20m","left":null}}`, the
     /// values of one UI gathered within socket_protocol::EVENT_DELAY_MS, or the opening set.
-    /// Without `station` they are the ShackUI's; a station's values name a setting
+    /// Without `station` they are the ShackUI's; an OwnStation's values name a setting
     /// nowhere.
     Values {
-        /// The station; absent for the ShackUI.
-        station: Option<StationLetter>,
+        /// The OwnStation; absent for the ShackUI.
+        own_station: Option<StationLetter>,
         /// Each value under its name; `null` where it is absent.
         values: Vec<(&'static str, Json)>,
     },
@@ -75,8 +75,8 @@ pub enum ServerMessage {
     /// "item":{"source":3,…}}`, one item of a StationUI as it comes, and at the opening those of
     /// wsjt_rust_ui::StationUI::shown.
     Item {
-        /// The station.
-        station: StationLetter,
+        /// The OwnStation.
+        own_station: StationLetter,
         /// The item's name.
         name: &'static str,
         /// The item's features, `source` among them where it has one. The items of the opening can
@@ -90,9 +90,9 @@ pub enum ServerMessage {
     SpectrumSubscription {
         /// The id of the ClientMessage.
         id: u64,
-        /// The station of the ClientMessage.
-        station: StationLetter,
-        /// What the socket gets of this station from now on.
+        /// The OwnStation of the ClientMessage.
+        own_station: StationLetter,
+        /// What the socket gets of this OwnStation from now on.
         spectrum: SpectrumDetail,
     },
     /// `settings.subscription`, the answer to a ClientRequest::Settings:
@@ -105,16 +105,16 @@ pub enum ServerMessage {
         /// The tab opened with each of its values that is given; absent where it was closed.
         tab: Option<(SettingsSection, Vec<(&'static str, Json)>)>,
     },
-    /// `station.tick`: current_time_ms of the shack and period_gone_pct of each station whose
+    /// `station.tick`: current_time_ms of the shack and period_gone_pct of each OwnStation whose
     /// detail has it due. Neither goes as a `values` after the opening.
     StationTick {
         current_time_ms: i64,
-        /// TunePort::periodGonePct of each station whose detail has it due.
+        /// TunePort::periodGonePct of each OwnStation whose detail has it due.
         period_gone_pct: Vec<(StationLetter, i64)>,
     },
-    /// `station.ended`: `{"v":1,"type":"station.ended","station":"A"}`, the station of that letter has
-    /// ended. What follows of the letter is of another station, which begins with nothing shown and
-    /// with SpectrumDetail::Off.
+    /// `station.ended`: `{"v":1,"type":"station.ended","station":"A"}`, the OwnStation of that
+    /// letter has ended. What follows of the letter is of another OwnStation, which begins with
+    /// nothing shown and with SpectrumDetail::Off.
     StationEnded(StationLetter),
     /// `heartbeat`.
     Heartbeat,
@@ -133,7 +133,7 @@ pub enum ServerMessage {
 impl ClientMessage {
     /// The message of a text; else the refusal to answer it with, the first failed check.
     /// A `station` that is no letter from A to F is `notFound` here; a letter of no
-    /// station of the shack the link refuses so after it (UisSeam::has_station).
+    /// OwnStation of the shack the link refuses so after it (UisSeam::has_station).
     pub fn read(text: &str) -> Result<Self, ServerMessage> {
         let refusal = |id, code| ServerMessage::Refusal {
             id,
@@ -159,9 +159,9 @@ impl ClientMessage {
             return Err(refusal(id, INVALID_REQUEST));
         };
         let settings = kind.strip_prefix(SETTINGS);
-        let station = match (settings, of("station"), members.len()) {
+        let own_station = match (settings, of("station"), members.len()) {
             (Some(_), None, 3) => None,
-            (None, Some((_, Json::String(station))), 4) => Some(station),
+            (None, Some((_, Json::String(own_station))), 4) => Some(own_station),
             _ => return Err(refusal(id, INVALID_REQUEST)),
         };
         let Some(id) = id else {
@@ -171,22 +171,22 @@ impl ClientMessage {
             return Err(refusal(Some(id), UNSUPPORTED_VERSION));
         }
         let unknown = || refusal(Some(id), UNKNOWN_COMMAND);
-        let request = match (settings, station) {
+        let request = match (settings, own_station) {
             (Some(OFF), _) => ClientRequest::Settings(None),
             (Some(section), _) => {
                 let section = SettingsSection::from_link(section).ok_or_else(unknown)?;
                 ClientRequest::Settings(Some(section))
             }
-            (None, station) => {
+            (None, own_station) => {
                 let spectrum = kind
                     .strip_prefix("spectrum.")
                     .and_then(|given| DETAILS.iter().find(|(name, _)| *name == given))
                     .map(|(_, detail)| *detail)
                     .ok_or_else(unknown)?;
-                let station = station
-                    .and_then(|station| letter(station))
+                let own_station = own_station
+                    .and_then(|own_station| letter(own_station))
                     .ok_or_else(|| refusal(Some(id), NOT_FOUND))?;
-                ClientRequest::Spectrum(station, spectrum)
+                ClientRequest::Spectrum(own_station, spectrum)
             }
         };
         Ok(ClientMessage { id, request })
@@ -217,7 +217,8 @@ impl ServerMessage {
     /// The text of the message.
     pub fn text(&self) -> String {
         let mut members = vec![("v", number(1)), ("type", string(self.kind()))];
-        let station_of = |station: &StationLetter| ("station", string(letter_text(*station)));
+        let station_of =
+            |own_station: &StationLetter| ("station", string(letter_text(*own_station)));
         let values_of = |values: &[(&'static str, Json)]| {
             let values = values
                 .iter()
@@ -228,28 +229,31 @@ impl ServerMessage {
             ServerMessage::StationStatus { version, build } => {
                 members.extend([("version", string(version)), ("build", string(build))]);
             }
-            ServerMessage::Values { station, values } => {
-                members.extend(station.as_ref().map(station_of));
+            ServerMessage::Values {
+                own_station,
+                values,
+            } => {
+                members.extend(own_station.as_ref().map(station_of));
                 members.push(values_of(values));
             }
             ServerMessage::Item {
-                station,
+                own_station,
                 name,
                 item,
             } => members.extend([
-                station_of(station),
+                station_of(own_station),
                 ("name", string(name)),
                 ("item", Json::Object(item.clone())),
             ]),
             ServerMessage::Whole | ServerMessage::Heartbeat => {}
-            ServerMessage::StationEnded(station) => members.push(station_of(station)),
+            ServerMessage::StationEnded(own_station) => members.push(station_of(own_station)),
             ServerMessage::SpectrumSubscription {
                 id,
-                station,
+                own_station,
                 spectrum,
             } => members.extend([
                 ("id", number(id)),
-                station_of(station),
+                station_of(own_station),
                 ("spectrum", string(detail_text(*spectrum))),
             ]),
             ServerMessage::SettingsSubscription { id, tab } => {
@@ -261,9 +265,9 @@ impl ServerMessage {
                 current_time_ms,
                 period_gone_pct,
             } => {
-                let of_each = period_gone_pct
-                    .iter()
-                    .map(|(station, gone)| (letter_text(*station).to_owned(), number(gone)));
+                let of_each = period_gone_pct.iter().map(|(own_station, gone)| {
+                    (letter_text(*own_station).to_owned(), number(gone))
+                });
                 members.extend([
                     ("current_time_ms", number(current_time_ms)),
                     ("period_gone_pct", Json::Object(of_each.collect())),

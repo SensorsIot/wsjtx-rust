@@ -1,6 +1,6 @@
 //! WSJT-X azdist uses the Clarke 1866 ellipsoid and grid2deg fills a missing subsquare
 //! with "mm". Here the spherical distance to the centre of the reported four-character
-//! square gives stations in that square the same target for ranking and contest points.
+//! square gives OtherStations in that square the same target for ranking and contest points.
 //! Ranking can use the shack's subsquare as origin, while contest points use its square.
 
 use crate::types::QSOValueOrder;

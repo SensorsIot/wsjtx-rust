@@ -135,8 +135,8 @@ fn a_message_sounds_whole_while_the_radio_thread_is_held_up_for_300_ms() {
     });
 }
 
-/// A message of the station plays to its last sample; the time of that sample, and at most a step
-/// after it.
+/// A message of the OwnStation plays to its last sample; the time of that sample, and at most a
+/// step after it.
 #[track_caller]
 fn plays_to_its_last_sample(w: &mut World) -> i64 {
     w.on_the_air(A);

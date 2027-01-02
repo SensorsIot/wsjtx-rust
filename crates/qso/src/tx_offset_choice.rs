@@ -24,8 +24,8 @@ pub fn is_in_free_slot(
         .any(|free| free.lo_hz as f64 <= tx_offset_hz && upper_edge_hz <= free.hi_hz as f64)
 }
 
-/// WsjtRustQSO::TxOffsetChoice, within free_slot_choice_limits. `other_signals_hz`: the other
-/// station's signals, each of which the choice keeps clear of; none, no clearance.
+/// WsjtRustQSO::TxOffsetChoice, within free_slot_choice_limits. `other_signals_hz`: the
+/// OtherStation's signals, each of which the choice keeps clear of; none, no clearance.
 pub fn tx_offset_choice(
     free_slot_status: Option<&FreeSlotStatus>,
     operating_mode: &OperatingModeProperties,

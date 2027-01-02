@@ -166,7 +166,7 @@ export function buildWaterfall(place, change) {
   let auto = false;
   let band;
   let mode;
-  /** The properties of the station's OperatingMode, those of FT8 until it is known. */
+  /** The properties of the OwnStation's OperatingMode, those of FT8 until it is known. */
   const properties = () => operatingModes[mode] ?? operatingModes.ft8;
   let wasReady = true;
   let offsets = { rx: undefined, tx: undefined };

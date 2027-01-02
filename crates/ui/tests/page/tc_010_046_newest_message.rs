@@ -8,7 +8,7 @@ use wsjt_rust_ui::StationAct;
 /// More messages than the list has room for in the highest window of the test.
 const MANY: u32 = 120;
 
-/// The content of the messages received, and of the station's own.
+/// The content of the messages received, and of the OwnStation's own.
 const RECEIVED: &str = "HB9BLA K1ABC FN42";
 const SENT: &str = "K1ABC HB9BLA -03";
 

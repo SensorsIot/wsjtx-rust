@@ -10,7 +10,7 @@ use crate::common::adif::{adif_records, field};
 use crate::common::program::{log_file_of, wait_answer, RadioSetup, Start, TestProgram, CALLSIGN};
 use crate::common::TestFolder;
 
-// Run the test clock while the real listener waits for the station or the log to answer.
+// Run the test clock while the real listener waits for the OwnStation or the log to answer.
 #[track_caller]
 fn post(p: &TestProgram, path: &str, headers: &str, body: &str, status: u16) -> String {
     let origin = p.program().origin().unwrap();

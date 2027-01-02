@@ -63,8 +63,8 @@ pub(crate) fn merge(
 
 /// Callsign, effective band, ADIF mode and start in ms of a record: two are the same QSO when
 /// the first three are the same and the starts at most CONSOLIDATION_SECONDS apart. Two programs
-/// seldom note the same second for one QSO. On another band or in another mode the same station
-/// is another QSO, however close the starts.
+/// seldom note the same second for one QSO. On another band or in another mode the same
+/// OtherStation is another QSO, however close the starts.
 type Qso = (String, Option<String>, String, i64);
 
 fn qso_of(record: &ShackLogRecord) -> Option<Qso> {

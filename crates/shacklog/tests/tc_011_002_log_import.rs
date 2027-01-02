@@ -53,7 +53,7 @@ fn line_of(r: &ShackLogRecord) -> String {
 }
 
 /// A QSO that another program logged with a slightly different start does not get into the log
-/// twice, and a second QSO with the same station a little later is not lost.
+/// twice, and a second QSO with the same OtherStation a little later is not lost.
 // Proves: TC-011-002
 #[test]
 fn start_consolidation_seconds_away_is_the_same_qso_and_one_second_more_is_another() {
@@ -83,8 +83,8 @@ fn start_consolidation_seconds_away_is_the_same_qso_and_one_second_more_is_anoth
     assert_kept(&mut b, &[kept, other]);
 }
 
-/// A station worked again within two minutes on another band or in another mode is another QSO, which
-/// the operator must not lose when he takes in the log of another program.
+/// An OtherStation worked again within two minutes on another band or in another mode is another
+/// QSO, which the operator must not lose when he takes in the log of another program.
 // Proves: TC-011-002
 #[test]
 fn qso_with_the_same_station_a_minute_later_on_another_band_or_in_another_mode_is_added() {

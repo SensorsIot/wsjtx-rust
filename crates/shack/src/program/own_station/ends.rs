@@ -1,4 +1,4 @@
-//! The ends of the station's parts: what each reads of the others and gives them.
+//! The ends of the OwnStation's parts: what each reads of the others and gives them.
 
 use std::ops::RangeInclusive;
 use std::rc::Rc;
@@ -25,7 +25,7 @@ use wsjt_rust_ui::{AnswerItem, StationItem};
 use super::{BandPicture, CallStation, Context, SetByQso, StationThread, QSO};
 use crate::convert::Convert;
 use crate::journal;
-use crate::station::{letter_name, StationHalted, StationValue, FIRST_OFFSET_HZ};
+use crate::own_station::{letter_name, StationHalted, StationValue, FIRST_OFFSET_HZ};
 use crate::threads::{LogEvent, ShackEvent, TransmitEvent};
 
 /// ranking as it writes its neighbours' definitions.
@@ -37,7 +37,7 @@ mod ranking {
     pub use wsjt_rust_ranking::{RankedList, RankedMessage};
 }
 
-/// Every CodeSeam of every part of the station.
+/// Every CodeSeam of every part of the OwnStation.
 pub(super) struct Ends(Rc<Context>);
 
 impl Ends {
@@ -126,7 +126,7 @@ fn sorted(callsigns: Option<Vec<String>>) -> Vec<String> {
 
 // The OwnStation.
 
-impl crate::station::ReceiveSeam for Ends {
+impl crate::own_station::ReceiveSeam for Ends {
     fn slice_live(&self) -> bool {
         self.0.slice_audio.get().slice_live
     }
@@ -140,7 +140,7 @@ impl crate::station::ReceiveSeam for Ends {
     }
 }
 
-impl crate::station::TransmitSeam for Ends {
+impl crate::own_station::TransmitSeam for Ends {
     fn on_air(&self) -> bool {
         self.0.transmit().on_air
     }
@@ -154,20 +154,23 @@ impl crate::station::TransmitSeam for Ends {
     }
 }
 
-impl crate::station::StationQsoSeam for Ends {
+impl crate::own_station::StationQsoSeam for Ends {
     fn qso_active(&self) -> bool {
         self.0.a_priori_context().qso_active
     }
 
     /// Before all that waits: nothing of this call is told before the QSO has halted.
     fn halt_qso(&mut self) {
-        self.0.steps.borrow_mut().push_front(Box::new(|station| {
-            station.at_qso(|qso| qso.halt_qso(HaltQSO));
-        }));
+        self.0
+            .steps
+            .borrow_mut()
+            .push_front(Box::new(|own_station| {
+                own_station.at_qso(|qso| qso.halt_qso(HaltQSO));
+            }));
     }
 }
 
-impl crate::station::StationSettingsSeam for Ends {
+impl crate::own_station::StationSettingsSeam for Ends {
     fn operating_strategies(&self) -> Vec<OperatingStrategy> {
         self.0
             .settings(|settings| settings.values.operating_strategies.clone())
@@ -207,9 +210,9 @@ impl crate::station::StationSettingsSeam for Ends {
     }
 }
 
-impl crate::station::StationReadersSeam for Ends {
+impl crate::own_station::StationReadersSeam for Ends {
     fn changed(&mut self, value: StationValue) {
-        self.step(move |station| station.own_changed(value));
+        self.step(move |own_station| own_station.own_changed(value));
     }
 
     fn transmit_allowed(&mut self, transmit_allowed: bool) {
@@ -217,8 +220,8 @@ impl crate::station::StationReadersSeam for Ends {
             allowed: transmit_allowed,
             halts: self.0.halts.get(),
         });
-        self.step(|station| {
-            station.at_receive(|receive| {
+        self.step(|own_station| {
+            own_station.at_receive(|receive| {
                 receive.station_changed(receive::StationAttribute::TransmitAllowed);
             });
         });
@@ -333,35 +336,36 @@ impl receive::QsoSeam for Ends {
 
 impl receive::BandPictureSeam for Ends {
     fn receive_ready_changed(&mut self, receive_ready: bool) {
-        self.step(move |station| station.receive_ready_changed(receive_ready));
+        self.step(move |own_station| own_station.receive_ready_changed(receive_ready));
     }
 
     fn decoder_run_in_work_changed(&mut self, decoder_run_in_work: bool) {
-        self.step(move |station| {
-            station.ctx.decoding.set(decoder_run_in_work);
-            station.at_band_picture(|band_picture| {
+        self.step(move |own_station| {
+            own_station.ctx.decoding.set(decoder_run_in_work);
+            own_station.at_band_picture(|band_picture| {
                 band_picture.station_changed(band_picture::StationAttribute::Decoding);
             });
         });
     }
 
     fn new_source(&mut self, new_source: receive::NewSource) {
-        self.step(move |station| {
-            station.at_band_picture(|band_picture| band_picture.new_source(new_source.convert()));
+        self.step(move |own_station| {
+            own_station
+                .at_band_picture(|band_picture| band_picture.new_source(new_source.convert()));
         });
     }
 
     fn decoded_message(&mut self, decoded_message: receive::DecodedMessage) {
-        self.step(|station| {
-            station.at_band_picture(|band_picture| {
+        self.step(|own_station| {
+            own_station.at_band_picture(|band_picture| {
                 band_picture.decoded_message(decoded_message.convert());
             });
         });
     }
 
     fn period_decoded(&mut self, period_decoded: receive::PeriodDecoded) {
-        self.step(move |station| {
-            station.at_band_picture(|band_picture| {
+        self.step(move |own_station| {
+            own_station.at_band_picture(|band_picture| {
                 band_picture.period_decoded(period_decoded.convert());
             });
         });
@@ -370,13 +374,13 @@ impl receive::BandPictureSeam for Ends {
 
 impl receive::WaterfallSeam for Ends {
     fn spectrum_row(&mut self, spectrum_row: receive::SpectrumRow) {
-        self.step(|station| station.ui.item(StationItem::SpectrumRow(spectrum_row)));
+        self.step(|own_station| own_station.ui.item(StationItem::SpectrumRow(spectrum_row)));
     }
 
     fn detailed_spectrum_row(&mut self, detailed_spectrum_row: receive::DetailedSpectrumRow) {
-        self.step(|station| {
+        self.step(|own_station| {
             let row = Box::new(detailed_spectrum_row);
-            station.ui.item(StationItem::DetailedSpectrumRow(row));
+            own_station.ui.item(StationItem::DetailedSpectrumRow(row));
         });
     }
 }
@@ -494,47 +498,47 @@ impl band_picture::QsoSeam for Ends {
         if to_shack {
             self.0.note(journal::heard(&decoded_message.content));
         }
-        self.step(|station| station.at_qso(|qso| qso.decoded_message(decoded_message)));
+        self.step(|own_station| own_station.at_qso(|qso| qso.decoded_message(decoded_message)));
     }
 
     fn period_decoded(&mut self, period_decoded: band_picture::PeriodDecoded) {
-        self.step(move |station| station.at_qso(|qso| qso.period_decoded(period_decoded)));
+        self.step(move |own_station| own_station.at_qso(|qso| qso.period_decoded(period_decoded)));
     }
 }
 
 impl band_picture::RankingSeam for Ends {
     fn decoded_message(&mut self, decoded_message: band_picture::DecodedMessage) {
-        self.step(|station| {
-            station.at_ranking(|ranking| ranking.decoded_message(decoded_message.convert()));
+        self.step(|own_station| {
+            own_station.at_ranking(|ranking| ranking.decoded_message(decoded_message.convert()));
         });
     }
 
     fn period_decoded(&mut self, period_decoded: band_picture::PeriodDecoded) {
-        self.step(move |station| {
-            station.at_ranking(|ranking| ranking.period_decoded(period_decoded.convert()));
+        self.step(move |own_station| {
+            own_station.at_ranking(|ranking| ranking.period_decoded(period_decoded.convert()));
         });
     }
 
     fn new_source(&mut self, new_source: band_picture::NewSource) {
-        self.step(move |station| {
-            station.at_ranking(|ranking| ranking.new_source(new_source.convert()));
+        self.step(move |own_station| {
+            own_station.at_ranking(|ranking| ranking.new_source(new_source.convert()));
         });
     }
 }
 
 impl band_picture::RxFrequencySeam for Ends {
     fn decoded_message(&mut self, decoded_message: band_picture::DecodedMessage) {
-        self.step(|station| {
+        self.step(|own_station| {
             let message = Box::new(decoded_message);
-            station.ui.item(StationItem::DecodedMessage(message));
-            station.items_changed = true;
+            own_station.ui.item(StationItem::DecodedMessage(message));
+            own_station.items_changed = true;
         });
     }
 
     fn new_source(&mut self, _new_source: band_picture::NewSource) {
-        self.step(|station| {
-            station.ui.new_source();
-            station.items_changed = true;
+        self.step(|own_station| {
+            own_station.ui.new_source();
+            own_station.items_changed = true;
         });
     }
 }
@@ -681,28 +685,28 @@ impl wsjt_rust_ranking::StationSeam for Ends {
 
 impl wsjt_rust_ranking::AutoSeam for Ends {
     fn ranked_list(&mut self, ranked_list: ranking::RankedList) {
-        self.step(|station| {
+        self.step(|own_station| {
             // The QSO judges the list before Auto acts on it ('CL-039-22').
-            station.at_qso(|qso| qso.ranked_list(&ranked_list));
-            station.at_auto(|auto| auto.ranked_list(ranked_list));
+            own_station.at_qso(|qso| qso.ranked_list(&ranked_list));
+            own_station.at_auto(|auto| auto.ranked_list(ranked_list));
         });
     }
 }
 
 impl wsjt_rust_ranking::BandActivitySeam for Ends {
     fn ranked_list(&mut self, ranked_list: ranking::RankedList) {
-        self.step(|station| {
+        self.step(|own_station| {
             let list = Box::new(ranked_list);
-            station.ui.item(StationItem::RankedList(list));
-            station.items_changed = true;
+            own_station.ui.item(StationItem::RankedList(list));
+            own_station.items_changed = true;
         });
     }
 
     fn ranked_message(&mut self, ranked_message: ranking::RankedMessage) {
-        self.step(|station| {
+        self.step(|own_station| {
             let message = Box::new(ranked_message);
-            station.ui.item(StationItem::RankedMessage(message));
-            station.items_changed = true;
+            own_station.ui.item(StationItem::RankedMessage(message));
+            own_station.items_changed = true;
         });
     }
 }
@@ -862,7 +866,7 @@ impl Ends {
 
 impl wsjt_rust_qso::SelectorSeam for Ends {
     fn qso_ended(&mut self, qso_ended: QSOEnded) {
-        self.step(move |station| station.qso_ended(qso_ended));
+        self.step(move |own_station| own_station.qso_ended(qso_ended));
     }
 }
 
@@ -919,13 +923,13 @@ impl wsjt_rust_qso::ReceiveSeam for Ends {
     }
 
     fn set_rx_offset(&mut self, set_rx_offset: receive::SetRxOffset) {
-        self.step(move |station| {
-            station.at_receive(|receive| receive.set_rx_offset_by_qso(set_rx_offset));
+        self.step(move |own_station| {
+            own_station.at_receive(|receive| receive.set_rx_offset_by_qso(set_rx_offset));
         });
     }
 
     fn a_priori_context_changed(&mut self) {
-        self.step(|station| station.at_receive(receive::Receive::a_priori_context_changed));
+        self.step(|own_station| own_station.at_receive(receive::Receive::a_priori_context_changed));
     }
 }
 
@@ -953,8 +957,8 @@ impl wsjt_rust_qso::ShackLogSeam for Ends {
 
 impl wsjt_rust_qso::ControlsSeam for Ends {
     fn qso_in_log_already(&mut self, qso_in_log_already: QSOInLogAlready) {
-        self.step(|station| {
-            station
+        self.step(|own_station| {
+            own_station
                 .ui
                 .item(StationItem::QsoInLogAlready(qso_in_log_already));
         });

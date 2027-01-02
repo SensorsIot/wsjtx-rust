@@ -1,7 +1,7 @@
-//! TC-039-063 'A station double-clicked while Auto is on is called at once': its courses, on the
-//! assembled program with TestFakes at the OutsideThings and the test's clock. What holds in every
-//! course, `common::course` checks at each step: nothing is sent and nothing is logged but what the
-//! course tells.
+//! TC-039-063 'An OtherStation double-clicked while Auto is on is called at once': its courses, on
+//! the assembled program with TestFakes at the OutsideThings and the test's clock. What holds in
+//! every course, `common::course` checks at each step: nothing is sent and nothing is logged but
+//! what the course tells.
 
 use wsjt_rust_qso::StartRefusal;
 use wsjt_rust_settings::StationLetter::A;
@@ -40,7 +40,7 @@ pub fn our_call(other: &Other) -> String {
     format!("{} K1ABC FN42", other.callsign)
 }
 
-/// The rest of a QSO whose other station has sent his report: ours, his RR73 with the record, and
+/// The rest of a QSO whose OtherStation has sent his report: ours, his RR73 with the record, and
 /// our 73.
 #[track_caller]
 pub fn finishes(course: &mut Course, other: &Other, our_report: &str, also: &[Signal]) {
@@ -51,8 +51,8 @@ pub fn finishes(course: &mut Course, other: &Other, our_report: &str, also: &[Si
     course.sends(&format!("{call} K1ABC 73"));
 }
 
-/// The station chosen is called though Auto by itself would call him never or not now; else the
-/// operator's choice is lost.
+/// The OtherStation chosen is called though Auto by itself would call him never or not now; else
+/// the operator's choice is lost.
 // Proves: TC-039-063
 #[test]
 fn a_station_in_its_retry_pause_and_one_worked_before_are_called_at_once_and_then_the_top_line() {
@@ -223,7 +223,8 @@ fn a_double_click_on_a_station_that_said_73_is_refused_with_the_reason_and_the_r
     course.ends();
 }
 
-/// A station that does not hear us must not hold Auto for ever, also where the operator chose him.
+/// An OtherStation that does not hear us must not hold Auto for ever, also where the operator chose
+/// him.
 // Proves: TC-039-063
 #[test]
 fn a_station_chosen_that_never_answers_is_left_by_the_leave_mode_and_then_the_top_line_is_called() {
@@ -246,8 +247,8 @@ fn a_station_chosen_that_never_answers_is_left_by_the_leave_mode_and_then_the_to
     course.ends();
 }
 
-/// A station that hears nothing must not transmit. The operator is told at once, and no call goes out
-/// by itself long after his DoubleClick.
+/// An OwnStation that hears nothing must not transmit. The operator is told at once, and no call
+/// goes out by itself long after his DoubleClick.
 // Proves: TC-039-063
 #[test]
 fn a_double_click_while_receive_is_not_ready_is_refused_and_not_made_up_for_once_it_is_ready() {

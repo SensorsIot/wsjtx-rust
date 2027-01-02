@@ -58,8 +58,8 @@ fn rig_name(rig: &RegisteredRig) -> String {
     format!("{manufacturer} {model}")
 }
 
-/// What a station gives its slice twin, and what the twin made of it.
-pub(crate) struct Station {
+/// What an OwnStation gives its slice twin, and what the twin made of it.
+pub(crate) struct OwnStation {
     pub(crate) values: StationValues,
     pub(crate) band: Option<String>,
     pub(crate) desired_dial_hz: Option<f64>,
@@ -69,9 +69,9 @@ pub(crate) struct Station {
     pub(crate) attenuator_refusal: Option<AttenuatorRefusal>,
 }
 
-/// The slice with one letter, and its station where there is one.
+/// The slice with one letter, and its OwnStation where there is one.
 pub(crate) struct Slice {
-    pub(crate) station: Option<Station>,
+    pub(crate) own_station: Option<OwnStation>,
     pub(crate) attached: bool,
     pub(crate) live: bool,
     pub(crate) actual_dial_hz: Option<f64>,
@@ -89,7 +89,7 @@ pub(crate) struct Slice {
 impl Slice {
     fn new() -> Self {
         Slice {
-            station: None,
+            own_station: None,
             attached: false,
             live: false,
             actual_dial_hz: None,
@@ -109,11 +109,11 @@ impl Slice {
     }
 
     pub(crate) fn band(&self) -> Option<&str> {
-        self.station.as_ref()?.band.as_deref()
+        self.own_station.as_ref()?.band.as_deref()
     }
 
     pub(crate) fn desired_dial_hz(&self) -> Option<f64> {
-        self.station.as_ref()?.desired_dial_hz
+        self.own_station.as_ref()?.desired_dial_hz
     }
 }
 
@@ -218,7 +218,7 @@ pub(crate) struct Flex {
     pub(crate) transmitter_slice: Option<char>,
     /// The slice the radio controller is closing.
     pub(crate) closing_slice: Option<char>,
-    /// The radio opened no slice, or one without a station: none is asked for until the radio
+    /// The radio opened no slice, or one without an OwnStation: none is asked for until the radio
     /// reports a slice closed or a new link is there.
     pub(crate) opens_none: bool,
 }
@@ -534,9 +534,9 @@ impl Core {
         self.transmitter.forget_reports();
     }
 
-    /// The station whose period sets the pace of the slower CAT reads.
+    /// The OwnStation whose period sets the pace of the slower CAT reads.
     pub(crate) fn reading_period_ms(&self) -> i64 {
-        let of = |letter: StationLetter| self.slice_of(letter).station.as_ref();
+        let of = |letter: StationLetter| self.slice_of(letter).own_station.as_ref();
         self.current_slice
             .and_then(of)
             .or_else(|| {
@@ -602,12 +602,12 @@ impl Core {
         self.save(vec![SettingChange::SliceCount(count)]);
     }
 
-    // The stations and their bands.
+    // The OwnStations and their bands.
 
     pub(crate) fn station_changed(&mut self, letter: StationLetter, values: StationValues) {
-        match &mut self.slice(letter).station {
+        match &mut self.slice(letter).own_station {
             None => {
-                self.slice(letter).station = Some(Station {
+                self.slice(letter).own_station = Some(OwnStation {
                     values,
                     band: None,
                     desired_dial_hz: None,
@@ -618,9 +618,9 @@ impl Core {
                 self.transmitter.halted[index(letter)] = false;
                 self.take_up_band(letter);
             }
-            Some(station) => {
-                let changed = station.values.operating_mode != values.operating_mode;
-                station.values = values;
+            Some(own_station) => {
+                let changed = own_station.values.operating_mode != values.operating_mode;
+                own_station.values = values;
                 if changed {
                     self.dial_of_band(letter);
                     self.take_up_band(letter);
@@ -629,7 +629,7 @@ impl Core {
         }
     }
 
-    /// The station without a band takes one up, where one is offered.
+    /// The OwnStation without a band takes one up, where one is offered.
     fn take_up_band(&mut self, letter: StationLetter) {
         let name = letter_char(letter).to_string();
         let records = &self.settings.station_records;
@@ -637,43 +637,43 @@ impl Core {
             .iter()
             .find(|r| r.station_letter == name)
             .and_then(|r| r.band.as_deref());
-        let Some(station) = &mut self.slices[index(letter)].station else {
+        let Some(own_station) = &mut self.slices[index(letter)].own_station else {
             return;
         };
-        if station.band.is_some() {
+        if own_station.band.is_some() {
             return;
         }
         let frequencies = &self.settings.working_frequencies;
-        let mode = station.values.operating_mode;
+        let mode = own_station.values.operating_mode;
         if let Some((band, dial)) = bands::taken_up(frequencies, mode, kept) {
-            station.desired_dial_hz = Some(dial as f64);
+            own_station.desired_dial_hz = Some(dial as f64);
             self.levels.band_became(&band);
-            station.band = Some(band);
+            own_station.band = Some(band);
         }
     }
 
-    /// The UsualFrequency of the station's band as the working frequencies give it now; without
-    /// one the station keeps the DialFrequency it has.
+    /// The UsualFrequency of the OwnStation's band as the working frequencies give it now; without
+    /// one the OwnStation keeps the DialFrequency it has.
     fn dial_of_band(&mut self, letter: StationLetter) {
-        let Some(station) = &mut self.slices[index(letter)].station else {
+        let Some(own_station) = &mut self.slices[index(letter)].own_station else {
             return;
         };
         let frequencies = &self.settings.working_frequencies;
-        let mode = station.values.operating_mode;
-        let dial = station
+        let mode = own_station.values.operating_mode;
+        let dial = own_station
             .band
             .as_deref()
             .and_then(|band| bands::usual_frequency(frequencies, band, mode));
         if let Some(dial) = dial {
-            station.desired_dial_hz = Some(dial as f64);
+            own_station.desired_dial_hz = Some(dial as f64);
         }
     }
 
-    /// WSJT-X follows the dial of its rig. Here the station's band decides, and the radio gets it.
-    /// At a change of the RadioSettings the station keeps its desired DialFrequency while that is
-    /// still a working frequency of its band and OperatingMode ('CL-005-15').
+    /// WSJT-X follows the dial of its rig. Here the OwnStation's band decides, and the radio gets
+    /// it. At a change of the RadioSettings the OwnStation keeps its desired DialFrequency while
+    /// that is still a working frequency of its band and OperatingMode ('CL-005-15').
     fn dial_after_radio_settings(&mut self, letter: StationLetter) {
-        let keeps = self.slice_of(letter).station.as_ref().is_some_and(|s| {
+        let keeps = self.slice_of(letter).own_station.as_ref().is_some_and(|s| {
             let frequencies = &self.settings.working_frequencies;
             let mode = s.values.operating_mode;
             s.band
@@ -688,16 +688,16 @@ impl Core {
 
     pub(crate) fn choose_band(&mut self, letter: StationLetter, choose_band: ChooseBand) {
         let on_air = self.transmitter_requested(letter) || self.transmitter_keyed(letter);
-        let Some(station) = &mut self.slices[index(letter)].station else {
+        let Some(own_station) = &mut self.slices[index(letter)].own_station else {
             return;
         };
         let frequencies = &self.settings.working_frequencies;
-        let mode = station.values.operating_mode;
+        let mode = own_station.values.operating_mode;
         // Even between transmissions, moving the dial would take Auto or an active QSO
         // away from its caller. A pending check already depends on this band and its power.
-        let chosen = if station.values.auto_on {
+        let chosen = if own_station.values.auto_on {
             Err(BandRefusal::AutoOn)
-        } else if station.values.qso_active {
+        } else if own_station.values.qso_active {
             Err(BandRefusal::QsoActive)
         } else if on_air {
             Err(BandRefusal::OnAir)
@@ -709,14 +709,14 @@ impl Core {
                 chosen => chosen,
             }
         };
-        station.band_refusal = chosen.as_ref().err().copied();
+        own_station.band_refusal = chosen.as_ref().err().copied();
         let Ok((band, dial)) = chosen else {
             return;
         };
-        station.desired_dial_hz = Some(dial as f64);
-        if station.band.as_ref() != Some(&band) {
+        own_station.desired_dial_hz = Some(dial as f64);
+        if own_station.band.as_ref() != Some(&band) {
             self.levels.band_became(&band);
-            station.band = Some(band);
+            own_station.band = Some(band);
         }
     }
 
@@ -729,18 +729,22 @@ impl Core {
         } else {
             None
         };
-        if let Some(station) = &mut self.slice(letter).station {
-            station.attenuator_refusal = refusal;
-            station.attenuator_request = refusal.is_none().then_some(set_attenuator);
+        if let Some(own_station) = &mut self.slice(letter).own_station {
+            own_station.attenuator_refusal = refusal;
+            own_station.attenuator_request = refusal.is_none().then_some(set_attenuator);
         }
     }
 
     /// The link ends, and with it each request that waits: on a later link it would switch the
     /// attenuator at a moment when nobody asked for it ('CL-008-23').
     pub(crate) fn attenuator_requests_end(&mut self) {
-        for station in self.slices.iter_mut().filter_map(|s| s.station.as_mut()) {
-            if station.attenuator_request.take().is_some() {
-                station.attenuator_refusal = Some(AttenuatorRefusal::NoLink);
+        for own_station in self
+            .slices
+            .iter_mut()
+            .filter_map(|s| s.own_station.as_mut())
+        {
+            if own_station.attenuator_request.take().is_some() {
+                own_station.attenuator_refusal = Some(AttenuatorRefusal::NoLink);
             }
         }
     }
@@ -749,7 +753,7 @@ impl Core {
         self.transmitter.may_be_keyed && self.current_slice == Some(letter)
     }
 
-    /// transmitterRequested: the station's request is in its TuneCheck or approved, and neither
+    /// transmitterRequested: the OwnStation's request is in its TuneCheck or approved, and neither
     /// released nor refused nor taken back ('CL-008-11').
     pub(crate) fn transmitter_requested(&self, letter: StationLetter) -> bool {
         let transmitter = &self.transmitter;
@@ -895,26 +899,26 @@ impl Core {
 
     pub(crate) fn slice_twin(&self, letter: StationLetter) -> Option<SliceTwinValues> {
         let slice = self.slice_of(letter);
-        let station = slice.station.as_ref()?;
+        let own_station = slice.own_station.as_ref()?;
         Some(SliceTwinValues {
             letter,
             attached: slice.attached,
             slice_live: slice.live,
-            band: station.band.clone(),
-            band_refusal: station.band_refusal,
+            band: own_station.band.clone(),
+            band_refusal: own_station.band_refusal,
             band_offers: bands::offers(
                 &self.settings.working_frequencies,
-                station.values.operating_mode,
-                station.values.activity_in_force == Activity::Hound,
-                station.band.as_deref(),
-                station.desired_dial_hz,
+                own_station.values.operating_mode,
+                own_station.values.activity_in_force == Activity::Hound,
+                own_station.band.as_deref(),
+                own_station.desired_dial_hz,
                 self.dial_range,
                 &self.tx_ranges,
             ),
-            desired_dial_frequency_hz: station.desired_dial_hz,
+            desired_dial_frequency_hz: own_station.desired_dial_hz,
             actual_dial_frequency_hz: slice.actual_dial_hz,
             actual_attenuator_db: slice.actual_attenuator_db,
-            attenuator_refusal: station.attenuator_refusal,
+            attenuator_refusal: own_station.attenuator_refusal,
             actual_preamp: slice.actual_preamp,
             desired_radio_mode: DESIRED_RADIO_MODE,
             actual_radio_mode: slice.actual_radio_mode,

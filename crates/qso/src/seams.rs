@@ -1,4 +1,5 @@
-//! The CodeSeams of QSO: its ports, the attributes the station binds, and the PC's random source.
+//! The CodeSeams of QSO: its ports, the attributes the OwnStation binds, and the PC's random
+//! source.
 //!
 //! The filler of a seam calls no operation of QSO while QSO calls it: an item whose reader acts
 //! on the QSO is handed on after the call. Which seam reaches another thread says the crate's
@@ -34,8 +35,8 @@ pub trait SettingsSeam {
     fn contest_selected_at(&self) -> Option<String>;
 }
 
-/// The attributes of QSO the station binds (WsjtRustShack, the station's binds of qso), and those
-/// of them the QSO sets. The station keeps what it is given, and the next read gives it.
+/// The attributes of QSO the OwnStation binds (WsjtRustShack, the OwnStation's binds of qso), and
+/// those of them the QSO sets. The OwnStation keeps what it is given, and the next read gives it.
 pub trait StationSeam {
     /// QSO::operatingMode, by its properties: two are the same OperatingMode when these are equal.
     fn operating_mode(&self) -> &'static OperatingModeProperties;
@@ -121,8 +122,8 @@ pub trait ReceiveSeam {
     fn a_priori_context_changed(&mut self);
 }
 
-/// QSO::completedQSOPort (CompletedQSOPort), the station's own end of the connection: its filler
-/// adds the station's letter.
+/// QSO::completedQSOPort (CompletedQSOPort), the OwnStation's own end of the connection: its filler
+/// adds the OwnStation's letter.
 pub trait ShackLogSeam {
     fn next_contest_serial(&self) -> i64;
     /// CompletedQSOPort::stationLoggedLast. A CompletedQSO just given may not be in it yet.

@@ -82,18 +82,19 @@ export function messageKey(source, number) {
  * @param {(call: () => void, ms: number) => () => void} with_.after calls once after the time; what
  *   it returns cancels the call
  * @param {() => number} with_.now the time that passes, in ms
- * @param {(change: {station: string|null, names: string[], item?: object}) => void} with_.changed
- * @param {(station: string) => void} with_.ended the station of that letter has ended, and nothing of
- *   it is kept; one that comes later under the letter begins empty
+ * @param {(change: {ownStation: string|null, names: string[], item?: object}) => void}
+ *   with_.changed
+ * @param {(ownStation: string) => void} with_.ended the OwnStation of that letter has ended, and
+ *   nothing of it is kept; one that comes later under the letter begins empty
  * @param {(connected: boolean) => void} with_.connected true once the whole opening has come, before
  *   its values are given to `changed`; false when the socket is lost
  * @param {(status: {version: string, build: string}) => void} with_.opened the whole opening has
  *   come and its values have been given
- * @returns {{shown(station: string|null): Shown,
- *   spectrum(station: string, detail: "off"|"thin"|"detail"): void,
- *   settings(section: string|null): void, close(): void}} spectrum asks for the rows of the station
- *   of that letter ('CL-006-08'), off until it is called; settings asks for the values of a tab of
- *   Settings by its section, in place of those of the one before, and closes it at null
+ * @returns {{shown(ownStation: string|null): Shown,
+ *   spectrum(ownStation: string, detail: "off"|"thin"|"detail"): void,
+ *   settings(section: string|null): void, close(): void}} spectrum asks for the rows of the
+ *   OwnStation of that letter ('CL-006-08'), off until it is called; settings asks for the values
+ *   of a tab of Settings by its section, in place of those of the one before, and closes it at null
  *   ('CL-003-08'). Each new socket asks again what was last asked */
 export function openLink({ openSocket, after, now, changed, ended, connected, opened }) {
   let uis = new Map();
@@ -110,9 +111,9 @@ export function openLink({ openSocket, after, now, changed, ended, connected, op
   /** Cancels the link's one timer: the silence of `socket`, or without one the wait before the next. */
   let cancelTimer = () => {};
   let nextId = 0;
-  /** The rows last asked for, by the letter of the station. */
+  /** The rows last asked for, by the letter of the OwnStation. */
   const details = new Map();
-  /** The letters of the stations this socket has given something of and has not said ended. */
+  /** The letters of the OwnStations this socket has given something of and has not said ended. */
   const there = new Set();
   /** The open tab of Settings, and the id under which it was asked for last. */
   let tab = null;
@@ -122,11 +123,11 @@ export function openLink({ openSocket, after, now, changed, ended, connected, op
   /** How many values have been given, over all sockets. */
   let turns = 0;
 
-  function uiOf(all, station) {
-    let ui = all.get(station);
+  function uiOf(all, ownStation) {
+    let ui = all.get(ownStation);
     if (!ui) {
       ui = nothingShown();
-      all.set(station, ui);
+      all.set(ownStation, ui);
     }
     return ui;
   }
@@ -138,13 +139,14 @@ export function openLink({ openSocket, after, now, changed, ended, connected, op
     return id;
   }
 
-  const askRows = (station, detail) => ask(`spectrum.${detail}`, { station });
+  const askRows = (ownStation, detail) => ask(`spectrum.${detail}`, { station: ownStation });
   const askTab = () => {
     tabId = ask(`settings.${tab ?? "off"}`);
   };
 
-  /** Something of the station has come. The socket gives no row of a station that begins: what was
-   * asked for before counts for the one that had the letter then, or was refused without one. */
+  /** Something of the OwnStation has come. The socket gives no row of an OwnStation that begins:
+   * what was asked for before counts for the one that had the letter then, or was refused without
+   * one. */
   function comes(letter) {
     if (letter === null || there.has(letter)) return;
     there.add(letter);
@@ -161,7 +163,7 @@ export function openLink({ openSocket, after, now, changed, ended, connected, op
     ui.stale.clear();
     const names = takeValues(ui, values);
     ofTabs.set(section, names);
-    changed({ station: null, names: [...new Set([...before, ...names])] });
+    changed({ ownStation: null, names: [...new Set([...before, ...names])] });
   }
 
   /** Shows the values of the new socket in place of all before, but for those of the open tab. */
@@ -187,7 +189,7 @@ export function openLink({ openSocket, after, now, changed, ended, connected, op
     there.clear();
     given.forEach(comes);
     if (tab !== null) askTab();
-    // The ShackUI first: the stations read the settings there.
+    // The ShackUI first: the OwnStations read the settings there.
     const letters = [...uis.keys()].sort((a, b) => (a ?? "").localeCompare(b ?? ""));
     for (const letter of letters) {
       const ui = uis.get(letter);
@@ -195,7 +197,7 @@ export function openLink({ openSocket, after, now, changed, ended, connected, op
       if (ui.messages.size > 0) names.push("ranked_message");
       if (ui.ranked_lists.length > 0) names.push("ranked_list");
       if (ui.rx_frequency.length > 0) names.push("decoded_message", "sent_message");
-      changed({ station: letter, names });
+      changed({ ownStation: letter, names });
     }
     opened(status);
   }
@@ -216,7 +218,7 @@ export function openLink({ openSocket, after, now, changed, ended, connected, op
   }
 
   function take(message) {
-    const station = typeof message.station === "string" ? message.station : null;
+    const ownStation = typeof message.station === "string" ? message.station : null;
     const into = opening ?? uis;
     switch (message.type) {
       case "station.status":
@@ -226,26 +228,26 @@ export function openLink({ openSocket, after, now, changed, ended, connected, op
         awaitMessage();
         break;
       case "values": {
-        const names = takeValues(uiOf(into, station), message.values);
+        const names = takeValues(uiOf(into, ownStation), message.values);
         if (opening) break;
-        comes(station);
-        if (names.length > 0) changed({ station, names });
+        comes(ownStation);
+        if (names.length > 0) changed({ ownStation, names });
         break;
       }
       case "item": {
-        if (station === null || message.item === null || typeof message.item !== "object") break;
-        takeItem(uiOf(into, station), message.name, message.item);
+        if (ownStation === null || message.item === null || typeof message.item !== "object") break;
+        takeItem(uiOf(into, ownStation), message.name, message.item);
         if (opening) break;
-        comes(station);
-        changed({ station, names: [message.name], item: message.item });
+        comes(ownStation);
+        changed({ ownStation, names: [message.name], item: message.item });
         break;
       }
       case "station.ended":
-        if (station === null) break;
-        into.delete(station);
+        if (ownStation === null) break;
+        into.delete(ownStation);
         if (opening) break;
-        there.delete(station);
-        ended(station);
+        there.delete(ownStation);
+        ended(ownStation);
         break;
       case "values.whole":
         if (opening) takeOpening();
@@ -256,11 +258,11 @@ export function openLink({ openSocket, after, now, changed, ended, connected, op
       case "station.tick": {
         if (Number.isFinite(message.current_time_ms)) {
           set(uiOf(into, null), "current_time_ms", message.current_time_ms);
-          if (!opening) changed({ station: null, names: ["current_time_ms"] });
+          if (!opening) changed({ ownStation: null, names: ["current_time_ms"] });
         }
         for (const [letter, gone] of byLetter(message.period_gone_pct)) {
           set(uiOf(into, letter), "period_gone_pct", gone);
-          if (!opening) changed({ station: letter, names: ["period_gone_pct"] });
+          if (!opening) changed({ ownStation: letter, names: ["period_gone_pct"] });
         }
         break;
       }
@@ -322,12 +324,12 @@ export function openLink({ openSocket, after, now, changed, ended, connected, op
 
   attempt();
   return {
-    shown: (station) => uiOf(uis, station),
-    spectrum(station, detail) {
-      if (details.get(station) === detail) return;
-      if (!details.has(station) && detail === "off") return;
-      details.set(station, detail);
-      if (isConnected && there.has(station)) askRows(station, detail);
+    shown: (ownStation) => uiOf(uis, ownStation),
+    spectrum(ownStation, detail) {
+      if (details.get(ownStation) === detail) return;
+      if (!details.has(ownStation) && detail === "off") return;
+      details.set(ownStation, detail);
+      if (isConnected && there.has(ownStation)) askRows(ownStation, detail);
     },
     settings(section) {
       tab = section;
@@ -454,9 +456,9 @@ function takeRankedList(ui, given) {
   forget(ui, start);
 }
 
-/** Keeps the last RankedList, and where this station transmitted in its period the last received one
- * before it, which Band Activity still shows. One given again can have become the other kind: the
- * shack time was set back into its period. */
+/** Keeps the last RankedList, and where this OwnStation transmitted in its period the last received
+ * one before it, which Band Activity still shows. One given again can have become the other kind:
+ * the shack time was set back into its period. */
 function keepLastReceived(ui) {
   const isTransmit = (one) => one.period_decoded.transmit_period === true;
   ui.ranked_lists = ui.ranked_lists.filter((one, at, all) =>
@@ -518,13 +520,13 @@ async function post(fetch, path, features) {
 
 /** Gives an act ('CL-003-08'): the POST of its body, with v added.
  * @param {typeof fetch} fetch
- * @param {string|null} station the letter; null for the ShackUI
+ * @param {string|null} ownStation the letter; null for the ShackUI
  * @param {string} name
  * @param {object} features
  * @returns {Promise<{taken: boolean, features: object, code?: string, field?: string,
  *   message?: string}>} it rejects only where no answer came */
-export function giveAct(fetch, station, name, features) {
-  const path = station === null ? `/shack/${name}` : `/stations/${station}/${name}`;
+export function giveAct(fetch, ownStation, name, features) {
+  const path = ownStation === null ? `/shack/${name}` : `/stations/${ownStation}/${name}`;
   return post(fetch, path, features);
 }
 
