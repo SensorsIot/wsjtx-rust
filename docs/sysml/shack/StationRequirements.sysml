@@ -1,116 +1,116 @@
 package WsjtRustStationRequirements {
-    doc /* The rules of a station. */
+    doc /* The rules of an OwnStation. */
     private import WstxMarks::*;
 
     requirement <'CL-024-06'> 'The activity in force' {
-        subject station : WsjtRustShack::OwnStation;
-        doc /* The station MUST give its parts one activityInForce, the selected contest's
+        subject ownStation : WsjtRustShack::OwnStation;
+        doc /* The OwnStation MUST give its parts one activityInForce, the selected contest's
              activity even when none, otherwise its own specialActivity. Hound counts as none
              in an OperatingMode without a Hound. A change allowed by 'CL-039-35' updates the
-             station's activity and QSO exchange even during a contest, and fieldDay and rtty use
+             OwnStation's activity and QSO exchange even during a contest, and fieldDay and rtty use
              that exchange. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-081-01'> 'What switches Auto on and off' {
-        subject station : WsjtRustShack::OwnStation;
-        doc /* The station MUST start with Auto off and accept SetAuto without changing a QSO or
+        subject ownStation : WsjtRustShack::OwnStation;
+        doc /* The OwnStation MUST start with Auto off and accept SetAuto without changing a QSO or
              CQ. Only the operator's off request or an emergency halt switches Auto off, leaving
              the reason until Auto comes on again. A request to switch off or a halt while already
              off leaves that reason alone. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-081-02'> 'The acts and the halts of a station given for the journal' {
-        subject station : WsjtRustShack::OwnStation;
-        doc /* The station MUST give the journal the outcome of each station act covered by
-             'CL-005-25' and the cause of each station halt. An emergency request goes
+    requirement <'CL-081-02'> 'The acts and the halts of an OwnStation given for the journal' {
+        subject ownStation : WsjtRustShack::OwnStation;
+        doc /* The OwnStation MUST give the journal the outcome of each of its acts covered by
+             'CL-005-25' and the cause of each of its halts. An emergency request goes
              directly to the shack. A band refusal and an attenuator refusal come from the slice
              twin, and a taken act can still fail to start a transmission. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-081-03'> 'Only what Auto may call shown as worth a call' {
-        subject station : WsjtRustShack::OwnStation;
-        doc /* Of the messages that neither go to the shack nor name it, the station MUST show as
+        subject ownStation : WsjtRustShack::OwnStation;
+        doc /* Of the messages that neither go to the shack nor name it, the OwnStation MUST show as
              worth a call only those Auto may call by its own choice ('FR-046'). */
-        require WsjtRustRankingRequirements::'CL-055-02' { in :>> ranking = station.ranking; }
-        require WsjtRustAutoRequirements::'CL-039-05' { in :>> auto = station.auto; }
+        require WsjtRustRankingRequirements::'CL-055-02' { in :>> ranking = ownStation.ranking; }
+        require WsjtRustAutoRequirements::'CL-039-05' { in :>> auto = ownStation.auto; }
         require WsjtRustUIRequirements::'CL-010-09' {
-            in :>> bandActivity = station.ui.bandActivity; }
+            in :>> bandActivity = ownStation.ui.bandActivity; }
         require WsjtRustUIRequirements::'CL-050-09' {
-            in :>> rxFrequency = station.ui.rxFrequency; }
+            in :>> rxFrequency = ownStation.ui.rxFrequency; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-071'> 'Invented pictures of the band keep the two rules for a CQ' {
-        subject station : WsjtRustShack::OwnStation;
+        subject ownStation : WsjtRustShack::OwnStation;
         @ForRegressionTests;
         objective {
             verify 'CL-081-03';
             verify WsjtRustRankingRequirements::'CL-055-07' {
-                subject :>> ranking = station.ranking; }
+                subject :>> ranking = ownStation.ranking; }
             verify WsjtRustRankingRequirements::'CL-039-39' {
-                subject :>> ranking = station.ranking; }
-            verify WsjtRustAutoRequirements::'CL-039-05' { subject :>> auto = station.auto; }
+                subject :>> ranking = ownStation.ranking; }
+            verify WsjtRustAutoRequirements::'CL-039-05' { subject :>> auto = ownStation.auto; }
         }
     }
 
     requirement <'CL-081-04'> 'The operator\'s DoubleClick carried out or the reason given' {
-        subject station : WsjtRustShack::OwnStation;
-        doc /* With Auto off or on, the station MUST carry out the last DoubleClick ('FR-044')
+        subject ownStation : WsjtRustShack::OwnStation;
+        doc /* With Auto off or on, the OwnStation MUST carry out the last DoubleClick ('FR-044')
              with its next transmission, or give the operator the reason why not. A later act of
              the operator or a loss of reception can end the choice. */
         require WsjtRustManualSelectorRequirements::'CL-010-29' {
-            in :>> manualSelector = station.manualSelector; }
-        require WsjtRustAutoRequirements::'CL-039-05' { in :>> auto = station.auto; }
-        require WsjtRustAutoRequirements::'CL-039-36' { in :>> auto = station.auto; }
-        require WsjtRustAutoRequirements::'CL-039-37' { in :>> auto = station.auto; }
-        require WsjtRustQSORequirements::'CL-111-02' { in :>> qso = station.qso; }
+            in :>> manualSelector = ownStation.manualSelector; }
+        require WsjtRustAutoRequirements::'CL-039-05' { in :>> auto = ownStation.auto; }
+        require WsjtRustAutoRequirements::'CL-039-36' { in :>> auto = ownStation.auto; }
+        require WsjtRustAutoRequirements::'CL-039-37' { in :>> auto = ownStation.auto; }
+        require WsjtRustQSORequirements::'CL-111-02' { in :>> qso = ownStation.qso; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-072'>
-    'Invented courses of DoubleClicks call the station chosen last or say why not'
+    'Invented courses of DoubleClicks call the OtherStation chosen last or say why not'
     {
-        subject station : WsjtRustShack::OwnStation;
+        subject ownStation : WsjtRustShack::OwnStation;
         @ForRegressionTests;
         objective {
             verify 'CL-081-04';
             verify WsjtRustManualSelectorRequirements::'CL-010-29' {
-                subject :>> manualSelector = station.manualSelector; }
-            verify WsjtRustAutoRequirements::'CL-039-05' { subject :>> auto = station.auto; }
-            verify WsjtRustAutoRequirements::'CL-039-36' { subject :>> auto = station.auto; }
-            verify WsjtRustAutoRequirements::'CL-039-37' { subject :>> auto = station.auto; }
-            verify WsjtRustQSORequirements::'CL-111-02' { subject :>> qso = station.qso; }
-            verify WsjtRustQSORequirements::'CL-010-54' { subject :>> qso = station.qso; }
+                subject :>> manualSelector = ownStation.manualSelector; }
+            verify WsjtRustAutoRequirements::'CL-039-05' { subject :>> auto = ownStation.auto; }
+            verify WsjtRustAutoRequirements::'CL-039-36' { subject :>> auto = ownStation.auto; }
+            verify WsjtRustAutoRequirements::'CL-039-37' { subject :>> auto = ownStation.auto; }
+            verify WsjtRustQSORequirements::'CL-111-02' { subject :>> qso = ownStation.qso; }
+            verify WsjtRustQSORequirements::'CL-010-54' { subject :>> qso = ownStation.qso; }
         }
     }
 
     requirement <'CL-010-48'> 'The protocol of the selected mode followed' {
-        subject station : WsjtRustShack::OwnStation;
-        doc /* The station MUST strictly follow the protocol of its OperatingMode.
+        subject ownStation : WsjtRustShack::OwnStation;
+        doc /* The OwnStation MUST strictly follow the protocol of its OperatingMode.
              Its receive decodes each period by it, its QSO sends the messages of it in their order,
-             and its transmit sends each in the station's own periods and in the form of it. */
-        require WsjtRustReceiveRequirements::'CL-007-01' { in :>> receive = station.receive; }
-        require WsjtRustQSORequirements::'CL-010-02' { in :>> qso = station.qso; }
-        require WsjtRustTransmitRequirements::'CL-009-03' { in :>> transmit = station.transmit; }
+             and its transmit sends each in the OwnStation's own periods and in the form of it. */
+        require WsjtRustReceiveRequirements::'CL-007-01' { in :>> receive = ownStation.receive; }
+        require WsjtRustQSORequirements::'CL-010-02' { in :>> qso = ownStation.qso; }
+        require WsjtRustTransmitRequirements::'CL-009-03' { in :>> transmit = ownStation.transmit; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-010-52'> 'What a station sends another can receive' {
-        subject station : WsjtRustShack::OwnStation;
-        doc /* Every message a station can send, the receive of another station with this program
-             MUST give with the text the sender's QSO asked to send, in FT8 and FT4 and at every Tx
-             offset of txOffsetRange. This holds for a clear signal in a whole period. The receiver
-             knows a hashed callsign, and the angle brackets around it are no difference. It has the
-             same activity in force, except that a station that is no Hound receives a Hound's
-             message. In FT8 without an activity, a message of types 1 to 3 with /R anywhere in its
+    requirement <'CL-010-52'> 'What an OwnStation sends can be received by an OtherStation' {
+        subject ownStation : WsjtRustShack::OwnStation;
+        doc /* Every message an OwnStation can send, the receive of an OtherStation with this
+             program MUST give with the text the sender's QSO asked to send, in FT8 and FT4 and at
+             every Tx offset of txOffsetRange. This holds for a clear signal in a whole period. The
+             receiver knows a hashed callsign, and the angle brackets around it are no difference. It
+             has the same activity in force, except that a receiver that is no Hound receives a
+             Hound's message. In FT8 without an activity, a message of types 1 to 3 with /R anywhere in its
              text is not given. */
-        require WsjtRustTransmitRequirements::'CL-009-10' { in :>> transmit = station.transmit; }
-        require WsjtRustTransmitRequirements::'CL-009-01' { in :>> transmit = station.transmit; }
-        require WsjtRustReceiveRequirements::'CL-007-09' { in :>> receive = station.receive; }
-        require WsjtRustReceiveRequirements::'CL-007-03' { in :>> receive = station.receive; }
+        require WsjtRustTransmitRequirements::'CL-009-10' { in :>> transmit = ownStation.transmit; }
+        require WsjtRustTransmitRequirements::'CL-009-01' { in :>> transmit = ownStation.transmit; }
+        require WsjtRustReceiveRequirements::'CL-007-09' { in :>> receive = ownStation.receive; }
+        require WsjtRustReceiveRequirements::'CL-007-03' { in :>> receive = ownStation.receive; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: lib/ft8/ft8b.f90 (a message of "
                 + "types 1 to 3 with /R rejected while ncontest is 0)";
@@ -119,28 +119,28 @@ package WsjtRustStationRequirements {
     }
 
     verification <'TC-010-055'> 'Invented messages sent and received' {
-        subject station : WsjtRustShack::OwnStation;
+        subject ownStation : WsjtRustShack::OwnStation;
         @ForRegressionTests;
         objective {
             verify 'CL-010-52';
             verify WsjtRustTransmitRequirements::'CL-009-10' {
-                subject :>> transmit = station.transmit; }
+                subject :>> transmit = ownStation.transmit; }
             verify WsjtRustReceiveRequirements::'CL-007-09' {
-                subject :>> receive = station.receive; }
+                subject :>> receive = ownStation.receive; }
         }
     }
 
     verification <'TC-010-042'> 'A repeat long after the QSO was logged' {
-        subject station : WsjtRustShack::OwnStation;
+        subject ownStation : WsjtRustShack::OwnStation;
         objective {
-            verify WsjtRustQSORequirements::'CL-010-02' { subject :>> qso = station.qso; }
-            verify WsjtRustQSORequirements::'CL-085-02' { subject :>> qso = station.qso; }
+            verify WsjtRustQSORequirements::'CL-010-02' { subject :>> qso = ownStation.qso; }
+            verify WsjtRustQSORequirements::'CL-085-02' { subject :>> qso = ownStation.qso; }
         }
     }
 
-    requirement <'CL-063-03'> 'The operating strategy of a station' {
-        subject station : WsjtRustShack::OwnStation;
-        doc /* The station MUST select one strategy by exact name, falling back to Default at
+    requirement <'CL-063-03'> 'The operating strategy of an OwnStation' {
+        subject ownStation : WsjtRustShack::OwnStation;
+        doc /* The OwnStation MUST select one strategy by exact name, falling back to Default at
              startup if the saved one is missing. Unknown or refused choices leave the
              selection alone. During a contest the selection remains and can change, but takes
              effect when the contest ends. */
@@ -148,10 +148,10 @@ package WsjtRustStationRequirements {
     }
 
     requirement <'CL-008-07'> 'Band and OperatingMode selected' {
-        subject station : WsjtRustShack::OwnStation;
-        doc /* The station MUST give an accepted change of OperatingMode to its parts and slice
+        subject ownStation : WsjtRustShack::OwnStation;
+        doc /* The OwnStation MUST give an accepted change of OperatingMode to its parts and slice
              twin immediately. Requesting the current mode changes nothing. The slice twin
-             owns the band and dial, and neither choice changes another station, transmit
+             owns the band and dial, and neither choice changes another OwnStation, transmit
              permission or the cause of a halt ('CL-119-09'). */
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -159,21 +159,21 @@ package WsjtRustStationRequirements {
     verification <'TC-039-074'>
     'Each band is on its own, and an operating strategy holds on every band'
     {
-        subject station : WsjtRustShack::OwnStation;
+        subject ownStation : WsjtRustShack::OwnStation;
         @ForRegressionTests;
         objective {
             verify WsjtRustRankingRequirements::'CL-039-02' {
-                subject :>> ranking = station.ranking; }
+                subject :>> ranking = ownStation.ranking; }
             verify WsjtRustRankingRequirements::'CL-097-02' {
-                subject :>> ranking = station.ranking; }
+                subject :>> ranking = ownStation.ranking; }
             verify WsjtRustRankingRequirements::'CL-039-40' {
-                subject :>> ranking = station.ranking; }
+                subject :>> ranking = ownStation.ranking; }
             verify WsjtRustRankingRequirements::'CL-042-02' {
-                subject :>> ranking = station.ranking; }
+                subject :>> ranking = ownStation.ranking; }
             verify WsjtRustRankingRequirements::'CL-042-09' {
-                subject :>> ranking = station.ranking; }
-            verify WsjtRustAutoRequirements::'CL-039-05' { subject :>> auto = station.auto; }
-            verify WsjtRustQSORequirements::'CL-010-55' { subject :>> qso = station.qso; }
+                subject :>> ranking = ownStation.ranking; }
+            verify WsjtRustAutoRequirements::'CL-039-05' { subject :>> auto = ownStation.auto; }
+            verify WsjtRustQSORequirements::'CL-010-55' { subject :>> qso = ownStation.qso; }
         }
     }
 
@@ -184,26 +184,26 @@ package WsjtRustStationRequirements {
         @ForRegressionTests;
         objective {
             verify WsjtRustRankingRequirements::'CL-042-02' {
-                subject :>> ranking = shack.stations.ranking; }
+                subject :>> ranking = shack.ownStations.ranking; }
             verify WsjtRustRankingRequirements::'CL-042-09' {
-                subject :>> ranking = shack.stations.ranking; }
+                subject :>> ranking = shack.ownStations.ranking; }
             verify WsjtRustRankingRequirements::'CL-042-04' {
-                subject :>> ranking = shack.stations.ranking; }
-            verify 'CL-045-01' { subject :>> station = shack.stations; }
+                subject :>> ranking = shack.ownStations.ranking; }
+            verify 'CL-045-01' { subject :>> ownStation = shack.ownStations; }
         }
     }
 
-    requirement <'CL-045-01'> 'The station\'s state kept and taken up' {
-        subject station : WsjtRustShack::OwnStation;
-        doc /* The station MUST send the settings its StationRecord by letter when a kept value
+    requirement <'CL-045-01'> 'The OwnStation\'s state kept and taken up' {
+        subject ownStation : WsjtRustShack::OwnStation;
+        doc /* The OwnStation MUST send the settings its StationRecord by letter when a kept value
              changes, even if the settings have no record yet. The record keeps the last known
              band even while the slice is absent, the OperatingMode, strategy name, special
              activity and exchange, Rx and Tx offsets in whole Hz, Tx power, propagation mode and
              the ignoreList. The first band when none was kept and an offset adjusted at startup
              need no write until another change.
-             At station startup each value comes from that letter's record, with Tx power and
+             At the OwnStation's startup each value comes from that letter's record, with Tx power and
              propagation mode only when their respective retain switches are on. Without a
-             record the station starts in FT8 with Default, offsets of 1500 Hz, an empty
+             record the OwnStation starts in FT8 with Default, offsets of 1500 Hz, an empty
              ignoreList and no special activity, exchange, power or propagation mode, and the
              slice twin supplies the band. A returning slice does not reload the record. */
         @FollowsSource {

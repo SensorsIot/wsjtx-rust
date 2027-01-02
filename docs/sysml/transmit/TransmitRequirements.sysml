@@ -11,7 +11,7 @@ package WsjtRustTransmitRequirements {
              is ineligible. A late start skips elapsed samples to keep the end in place.
              Once requested, the timing follows elapsed time. An approval too late for
              either bound goes back without a refusal.
-             Unless a tune already occupies the station, unsynchronized shack time at
+             Unless a tune already occupies the OwnStation, unsynchronized shack time at
              the request or at the check before giving the waveform prevents transmission
              with shackTimeNotSynchronized. */
         @BuildStatus { build = BuildProgress::built; }
@@ -26,8 +26,8 @@ package WsjtRustTransmitRequirements {
         subject transmit : WsjtRustTransmit::Transmit;
         doc /* Transmit MUST start idle with neither refusal and carry over only the Tx
              offset from the StationRecord, in whole Hz and clamped to txOffsetRange. The
-             station gives permission (transmitAllowed) and reads onAir to keep that permission
-             while the transmitter twin's approval holds. Receive also reads onAir.
+             OwnStation gives permission (transmitAllowed) and reads onAir to keep that
+             permission while the transmitter twin's approval holds. Receive also reads onAir.
              After a refusal the QSO's message waits for the next own period if still
              present. The controls see why a transmission or Tune was refused. */
         require 'CL-009-03' { in :>> transmit = transmit; }
@@ -87,7 +87,7 @@ package WsjtRustTransmitRequirements {
              refused with busy.
              An accepted tune waits for transmitAllowed and the transmitter twin's approval.
              A Tune without an offset and a LevelFinding use the centre frequency.
-             The tone keeps its frequency even if the station's Tx offset changes.
+             The tone keeps its frequency even if the OwnStation's Tx offset changes.
              Switching off or a halt cancels even a waiting tune. A refusal of its request,
              withdrawal of approval or the fixed time limit from AudioStarted also ends the
              tune, halts audio and releases the transmitter. */

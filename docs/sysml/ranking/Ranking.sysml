@@ -43,23 +43,23 @@ package WsjtRustRanking {
         attribute activityInForce : Activity;
         attribute autoOn : Boolean;
         attribute otherCallsign : String[0..1] {
-            doc /* The QSO gives the current station so ranking can recognise the end of a QSO
+            doc /* The QSO gives the current OtherStation so ranking can recognise the end of a QSO
                    ('CL-039-02', 'CL-097-15'). */
         }
         attribute left : Leaving[0..1] {
-            doc /* The QSO gives the station given up or halted last and the reason, which decides
-                   whether a RetryPause starts ('CL-097-15'). */
+            doc /* The QSO gives the OtherStation given up or halted last and the reason, which
+                   decides whether a RetryPause starts ('CL-097-15'). */
             @BuildStatus { build = BuildProgress::built; }
         }
         ref item waitingCallers : WaitingCaller[0..*] {
-            doc /* The QSO gives the stations that wait for an answer ('CL-039-40'). */
+            doc /* The QSO gives the OtherStations that wait for an answer ('CL-039-40'). */
             @BuildStatus { build = BuildProgress::built; }
         }
 
         attribute ignoreList : String[0..*] ordered {
-            doc /* The station's entries, each as IgnoreCommand::ignoreEntry allows. Ranking owns
-                   the list and changes it by 'CL-042-02'; the station keeps it in its StationRecord
-                   ('CL-045-01'). */
+            doc /* The OwnStation's entries, each as IgnoreCommand::ignoreEntry allows. Ranking
+                   owns the list and changes it by 'CL-042-02'; the OwnStation keeps it in its
+                   StationRecord ('CL-045-01'). */
         }
         attribute retryPauses : RetryPause[0..*] {
             doc /* The running pauses, which the controls read ('CL-097-15'). */
@@ -87,7 +87,7 @@ package WsjtRustRanking {
 
     port def RankingPort {
         doc /* Band Activity receives the same order as the QSO and Auto. It also receives
-               individual messages, reads the station's lists and continent and requests changes. */
+               individual messages, reads the OwnStation's lists and continent and requests changes. */
         out item rankedList : RankedList;
         out item rankedMessage : RankedMessage;
         out attribute ignoreList : String[0..*] ordered;
@@ -105,7 +105,7 @@ package WsjtRustRanking {
         ref item periodDecoded : PeriodDecoded;
         item rankedMessages : RankedMessage[0..*] ordered;
         attribute offBand : Boolean {
-            doc /* True exactly under a contest whose bands do not hold the station's band, an
+            doc /* True exactly under a contest whose bands do not hold the OwnStation's band, an
                    unknown band included ('CL-063-04'). */
         }
         attribute tally : ContestTally[0..1] {
@@ -123,7 +123,7 @@ package WsjtRustRanking {
         }
         attribute rankingClass : Integer[0..1] {
             doc /* The RankingClass of its OtherStation by 'FR-064'; absent without a sender and for
-                   the station's own message. */
+                   the OwnStation's own message. */
             @BuildStatus { build = BuildProgress::built; }
         }
         attribute rank : Integer[0..1] {
@@ -212,8 +212,8 @@ package WsjtRustRanking {
     }
 
     enum def NotWorkedBeforeFlag {
-        doc /* What of a station a flag names as not WorkedBefore: its callsign, the gridSquare in
-               its message, its DXCCEntity, and the continent and zones of that. Each stands for
+        doc /* What of an OtherStation a flag names as not WorkedBefore: its callsign, the gridSquare
+               in its message, its DXCCEntity, and the continent and zones of that. Each stands for
                any band and OperatingMode and, with the ending Band, for the band in any
                OperatingMode ('CL-055-02'). */
         enum notWorkedBeforeCallsign;
@@ -231,7 +231,7 @@ package WsjtRustRanking {
     }
 
     attribute def DisplayedDXCCEntity {
-        doc /* A station's DXCCEntity as Band Activity shows it, with the distance to it. */
+        doc /* An OtherStation's DXCCEntity as Band Activity shows it, with the distance to it. */
         attribute shownName : String;
         attribute ignoreEntry : String {
             doc /* The name under which this DXCCEntity stands on Ranking::ignoreList, whether it
@@ -250,7 +250,7 @@ package WsjtRustRanking {
     }
 
     attribute def GridDistance {
-        doc /* The distance and the azimuth from the shack's grid locator to a station's. */
+        doc /* The distance and the azimuth from the shack's grid locator to an OtherStation's. */
         attribute km : Integer;
         attribute azimuthDeg : Integer;
         attribute miles : Integer[0..1] {
@@ -268,12 +268,12 @@ package WsjtRustRanking {
         attribute callsign : String;
         attribute messageText : String;
         attribute selectionName : String {
-            doc /* The name of the contest selected, else of the station's operating strategy. */
+            doc /* The name of the contest selected, else of the OwnStation's operating strategy. */
         }
         attribute band : String[0..1];
         attribute operatingMode : OperatingMode;
         attribute callsOwnStation : Boolean {
-            doc /* A ring: the message calls the station. */
+            doc /* A ring: the message calls the OwnStation. */
         }
         attribute snrDb : Integer;
         attribute dxccEntityName : String[0..1];

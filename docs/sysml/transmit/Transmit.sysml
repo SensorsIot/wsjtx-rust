@@ -1,5 +1,5 @@
 package WsjtRustTransmit {
-    doc /* A station's transmit. */
+    doc /* An OwnStation's transmit. */
     private import ScalarValues::Boolean;
     private import ScalarValues::Integer;
     private import ScalarValues::Real;
@@ -150,9 +150,9 @@ package WsjtRustTransmit {
     }
 
     port def TransmitterSlicePort {
-        doc /* Written from transmit's side: what the station needs the transmitter for, the request
-               for it and its release go out; the approval, the shift and a refusal come in. The
-               transmitter twin uses the conjugate, one port for each station. */
+        doc /* Written from transmit's side: what the OwnStation needs the transmitter for, the
+               request for it and its release go out; the approval, the shift and a refusal come in. The
+               transmitter twin uses the conjugate, one port for each OwnStation. */
         out attribute transmitterNeed : TransmitterNeed[0..1];
         out item requestTransmitter : RequestTransmitter;
         out item releaseTransmitter : ReleaseTransmitter;
@@ -164,20 +164,20 @@ package WsjtRustTransmit {
     }
 
     enum def TransmitterNeed {
-        doc /* What a station needs the transmitter for ('CL-009-17'), by
+        doc /* What an OwnStation needs the transmitter for ('CL-009-17'), by
                Transmit::transmitterNeedGiven. */
         enum forCQ;
         enum forQSO;
     }
 
     item def RequestTransmitter {
-        doc /* A station's request for the transmitter, with the Tx offset and what it is for. */
+        doc /* An OwnStation's request for the transmitter, with the Tx offset and what it is for. */
         attribute txOffset : FrequencyValue;
         attribute transmitterUse : TransmitterUse;
     }
 
     item def ReleaseTransmitter {
-        doc /* The station gives the transmitter back or cancels a pending request. */
+        doc /* The OwnStation gives the transmitter back or cancels a pending request. */
         attribute atHalt : Boolean {
             doc /* Transmit gives it at a halt ('CL-009-16'). */
         }
@@ -190,7 +190,7 @@ package WsjtRustTransmit {
     }
 
     enum def TransmitterUse {
-        doc /* What a station asks the transmitter for. */
+        doc /* What an OwnStation asks the transmitter for. */
         enum forMessage;
         enum forTune;
         enum forLevelFinding;
@@ -209,7 +209,7 @@ package WsjtRustTransmit {
     port def TransmissionAudioPort {
         doc /* Written from transmit's side: a waveform, a tone and the halt of the audio go out;
                the start and the end of the audio come in. The transmitter twin uses the conjugate,
-               one port for each station. */
+               one port for each OwnStation. */
         out item waveform : Waveform;
         out item tone : Tone;
         out item haltAudio : HaltAudio;
@@ -263,7 +263,7 @@ package WsjtRustTransmit {
     }
 
     item def FindLevel {
-        doc /* The request to find the AudioDrive of the station's band with the Tune tone. */
+        doc /* The request to find the AudioDrive of the OwnStation's band with the Tune tone. */
     }
 
     enum def TransmissionRefusal {
@@ -281,7 +281,7 @@ package WsjtRustTransmit {
         @DiffersFromSource {
             what = "WSJT-X's Tx frequency field (TxFreqSpinBox of widgets/mainwindow.ui) takes "
                 + "200 to 5000 Hz; the Tx offset takes only minimumHz to maximumHz, so that "
-                + "another station receives what is sent ('CL-010-52').";
+                + "an OtherStation receives what is sent ('CL-010-52').";
         }
         @BuildStatus { build = BuildProgress::built; }
         attribute minimumHz : Integer = 210;

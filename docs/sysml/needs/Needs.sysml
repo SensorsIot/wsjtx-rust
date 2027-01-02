@@ -18,10 +18,10 @@ package WsjtRustNeeds {
         attribute sourceCommit : String = "0f7d5928449ec747c3d1f6da1306f8c94404c3a9";
     }
 
-    requirement <'FR-022'> 'Stations side by side on one PC' {
+    requirement <'FR-022'> 'OwnStations side by side on one PC' {
         subject shack : WsjtRustShack::Shack;
-        doc /* On one PC the operator MUST be able to work up to six independent stations, one per
-             offered slice, each with its own band, OperatingMode, QSO and StationUI. They share
+        doc /* On one PC the operator MUST be able to work up to six independent OwnStations, one
+             per offered slice, each with its own band, OperatingMode, QSO and StationUI. They share
              the transmitter, callsign, settings, shack log and shack time.
              A second start shows the running shack, reports failure or proceeds once the PC is
              free. */
@@ -33,27 +33,27 @@ package WsjtRustNeeds {
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
-    requirement <'FR-029'> 'The stations monitored' {
+    requirement <'FR-029'> 'The OwnStations monitored' {
         subject shack : WsjtRustShack::Shack;
         doc /* The operator MUST see persistent problems with the radio and shack time at
-             every station and problems with reception, decoding and transmission at the affected
-             one. This includes a radio mismatch, warnings, retry delays, refusal reasons
+             every OwnStation and problems with reception, decoding and transmission at the
+             affected one. This includes a radio mismatch, warnings, retry delays, refusal reasons
              and the last emergency halt cause. The operator also sees an attenuator or a preamp
-             that is switched on, a setting and no problem, since it alters which stations are
-             heard.
+             that is switched on, a setting and no problem, since it alters which OtherStations
+             are heard.
              Unsynchronized shack time prevents new messages from starting on the air but lets one
              in progress finish. Reception continues where possible.
              A radio fault the twins cannot clear triggers an emergency halt across the shack. An
              unconfirmed release requires a TuneCheck and an SWRFault requires a clean Tune
              before another message can go out. */
         require WsjtRustShackRequirements::'CL-008-20' { in :>> shack = shack; }
-        require WsjtRustUIRequirements::'CL-037-02' { in :>> controls = shack.stations.ui.controls; }
-        require WsjtRustReceiveRequirements::'CL-006-02' { in :>> receive = shack.stations.receive; }
-        require WsjtRustReceiveRequirements::'CL-006-09' { in :>> receive = shack.stations.receive; }
-        require WsjtRustReceiveRequirements::'CL-007-14' { in :>> receive = shack.stations.receive; }
+        require WsjtRustUIRequirements::'CL-037-02' { in :>> controls = shack.ownStations.ui.controls; }
+        require WsjtRustReceiveRequirements::'CL-006-02' { in :>> receive = shack.ownStations.receive; }
+        require WsjtRustReceiveRequirements::'CL-006-09' { in :>> receive = shack.ownStations.receive; }
+        require WsjtRustReceiveRequirements::'CL-007-14' { in :>> receive = shack.ownStations.receive; }
         require WsjtRustShackTimeRequirements::'CL-043-01' { in :>> shackTime = shack.shackTime; }
-        require WsjtRustTransmitRequirements::'CL-111-01' { in :>> transmit = shack.stations.transmit; }
-        require WsjtRustTransmitRequirements::'CL-009-02' { in :>> transmit = shack.stations.transmit; }
+        require WsjtRustTransmitRequirements::'CL-111-01' { in :>> transmit = shack.ownStations.transmit; }
+        require WsjtRustTransmitRequirements::'CL-009-02' { in :>> transmit = shack.ownStations.transmit; }
         require WsjtRustRadioControllerRequirements::'CL-008-04' {
             in :>> radioController = shack.radioController; }
         require WsjtRustRadioControllerRequirements::'CL-008-22' {
@@ -75,11 +75,11 @@ package WsjtRustNeeds {
         objective {
             verify 'FR-029';
             verify WsjtRustTransmitRequirements::'CL-009-02' {
-                subject :>> transmit = shack.stations.transmit; }
+                subject :>> transmit = shack.ownStations.transmit; }
             verify WsjtRustShackTimeRequirements::'CL-043-01' {
                 subject :>> shackTime = shack.shackTime; }
             verify WsjtRustReceiveRequirements::'CL-043-04' {
-                subject :>> receive = shack.stations.receive; }
+                subject :>> receive = shack.ownStations.receive; }
         }
     }
 
@@ -102,8 +102,8 @@ package WsjtRustNeeds {
         subject environment : WsjtRustShack::ShackEnvironment;
         doc /* The shack MUST reach its radio through the radio controller alone, over serial CAT or
              the planned FlexRadio connection. While the radio is unavailable the shack refuses
-             new transmissions and shows why. It restores station settings automatically after a
-             recoverable loss. */
+             new transmissions and shows why. It restores the OwnStations' settings automatically
+             after a recoverable loss. */
         require WsjtRustShackRequirements::'CL-008-20' { in :>> shack = environment.shack; }
         require WsjtRustRadioControllerRequirements::'CL-008-04' {
             in :>> radioController = environment.shack.radioController; }
@@ -161,37 +161,37 @@ package WsjtRustNeeds {
     requirement <'FR-019'> 'The shack presented to whoever works it' {
         subject environment : WsjtRustShack::ShackEnvironment;
         doc /* The operator MUST have a ShackUI for shared matters and a StationUI for each active
-             station. An agent uses the same UIs with the same requests, owners and refusals. By
+             OwnStation. An agent uses the same UIs with the same requests, owners and refusals. By
              agreement, either the operator or one agent works the shack at a time.
              Each BrowserPage receives changes without polling. Reconnecting starts no
              transmission. */
-        require WsjtRustUIRequirements::'CL-010-16' { in :>> ui = environment.shack.stations.ui; }
+        require WsjtRustUIRequirements::'CL-010-16' { in :>> ui = environment.shack.ownStations.ui; }
         require WsjtRustUIRequirements::'CL-010-16' { in :>> ui = environment.shack.shackUI; }
         require WsjtRustUIRequirements::'CL-010-30' { in :>> shackUI = environment.shack.shackUI; }
-        require WsjtRustUIRequirements::'CL-017-01' { in :>> ui = environment.shack.stations.ui; }
+        require WsjtRustUIRequirements::'CL-017-01' { in :>> ui = environment.shack.ownStations.ui; }
         require WsjtRustUIRequirements::'CL-010-14' {
-            in :>> controls = environment.shack.stations.ui.controls; }
-        require WsjtRustUIRequirements::'CL-111-04' { in :>> ui = environment.shack.stations.ui; }
+            in :>> controls = environment.shack.ownStations.ui.controls; }
+        require WsjtRustUIRequirements::'CL-111-04' { in :>> ui = environment.shack.ownStations.ui; }
         require WsjtRustUIRequirements::'CL-037-04' {
-            in :>> controls = environment.shack.stations.ui.controls; }
+            in :>> controls = environment.shack.ownStations.ui.controls; }
         require WsjtRustUIRequirements::'CL-050-05' {
-            in :>> controls = environment.shack.stations.ui.controls; }
+            in :>> controls = environment.shack.ownStations.ui.controls; }
         require WsjtRustUIRequirements::'CL-010-09' {
-            in :>> bandActivity = environment.shack.stations.ui.bandActivity; }
+            in :>> bandActivity = environment.shack.ownStations.ui.bandActivity; }
         require WsjtRustUIRequirements::'CL-057-03' {
-            in :>> bandActivity = environment.shack.stations.ui.bandActivity; }
-        require WsjtRustUIRequirements::'CL-057-04' { in :>> ui = environment.shack.stations.ui; }
+            in :>> bandActivity = environment.shack.ownStations.ui.bandActivity; }
+        require WsjtRustUIRequirements::'CL-057-04' { in :>> ui = environment.shack.ownStations.ui; }
         require WsjtRustUIRequirements::'CL-055-04' {
-            in :>> bandActivity = environment.shack.stations.ui.bandActivity; }
-        require WsjtRustUIRequirements::'CL-113-01' { in :>> ui = environment.shack.stations.ui; }
+            in :>> bandActivity = environment.shack.ownStations.ui.bandActivity; }
+        require WsjtRustUIRequirements::'CL-113-01' { in :>> ui = environment.shack.ownStations.ui; }
         require WsjtRustUIRequirements::'CL-050-09' {
-            in :>> rxFrequency = environment.shack.stations.ui.rxFrequency; }
+            in :>> rxFrequency = environment.shack.ownStations.ui.rxFrequency; }
         require WsjtRustUIRequirements::'CL-006-08' {
-            in :>> waterfall = environment.shack.stations.ui.waterfall; }
+            in :>> waterfall = environment.shack.ownStations.ui.waterfall; }
         require WsjtRustQSORequirements::'CL-010-35' {
-            in :>> qso = environment.shack.stations.qso; }
+            in :>> qso = environment.shack.ownStations.qso; }
         require WsjtRustQSORequirements::'CL-010-53' {
-            in :>> qso = environment.shack.stations.qso; }
+            in :>> qso = environment.shack.ownStations.qso; }
         require WsjtRustShackRequirements::'CL-003-08' { in :>> link = environment.operatorShack; }
         require WsjtRustShackRequirements::'CL-003-08' { in :>> link = environment.operatorStations; }
         require WsjtRustShackRequirements::'CL-012-01' { in :>> link = environment.agentShack; }
@@ -211,43 +211,43 @@ package WsjtRustNeeds {
 
     requirement <'FR-028'> 'QSOs worked' {
         subject shack : WsjtRustShack::Shack;
-        doc /* Manual operation MUST be complete without Auto. The operator can choose a
-             station of any class ('FR-064').
-             The contest or, outside a contest, the station's strategy supplies the settings of
+        doc /* Manual operation MUST be complete without Auto. The operator can choose an
+             OtherStation of any class ('FR-064').
+             The contest or, outside a contest, the OwnStation's strategy supplies the settings of
              the rules of the QSO. Nobody who called the shack is forgotten.
-             After an accepted QSOStart the station carries on message by message. The operator
+             After an accepted QSOStart the OwnStation carries on message by message. The operator
              sees a QSO left unlogged by a write failure. */
-        require WsjtRustQSORequirements::'CL-111-02' { in :>> qso = shack.stations.qso; }
-        require WsjtRustQSORequirements::'CL-010-54' { in :>> qso = shack.stations.qso; }
-        require WsjtRustQSORequirements::'CL-010-02' { in :>> qso = shack.stations.qso; }
-        require WsjtRustQSORequirements::'CL-011-04' { in :>> qso = shack.stations.qso; }
-        require WsjtRustQSORequirements::'CL-085-02' { in :>> qso = shack.stations.qso; }
-        require WsjtRustQSORequirements::'CL-010-55' { in :>> qso = shack.stations.qso; }
+        require WsjtRustQSORequirements::'CL-111-02' { in :>> qso = shack.ownStations.qso; }
+        require WsjtRustQSORequirements::'CL-010-54' { in :>> qso = shack.ownStations.qso; }
+        require WsjtRustQSORequirements::'CL-010-02' { in :>> qso = shack.ownStations.qso; }
+        require WsjtRustQSORequirements::'CL-011-04' { in :>> qso = shack.ownStations.qso; }
+        require WsjtRustQSORequirements::'CL-085-02' { in :>> qso = shack.ownStations.qso; }
+        require WsjtRustQSORequirements::'CL-010-55' { in :>> qso = shack.ownStations.qso; }
         require WsjtRustShackLogRequirements::'CL-010-04' { in :>> shackLog = shack.shackLog; }
         require WsjtRustShackLogRequirements::'CL-010-51' { in :>> shackLog = shack.shackLog; }
         require WsjtRustManualSelectorRequirements::'CL-010-29' {
-            in :>> manualSelector = shack.stations.manualSelector; }
-        require WsjtRustStationRequirements::'CL-081-04' { in :>> station = shack.stations; }
-        require WsjtRustQSORequirements::'CL-010-41' { in :>> qso = shack.stations.qso; }
-        require WsjtRustQSORequirements::'CL-010-44' { in :>> qso = shack.stations.qso; }
-        require WsjtRustStationRequirements::'CL-010-48' { in :>> station = shack.stations; }
-        require WsjtRustStationRequirements::'CL-010-52' { in :>> station = shack.stations; }
+            in :>> manualSelector = shack.ownStations.manualSelector; }
+        require WsjtRustStationRequirements::'CL-081-04' { in :>> ownStation =shack.ownStations; }
+        require WsjtRustQSORequirements::'CL-010-41' { in :>> qso = shack.ownStations.qso; }
+        require WsjtRustQSORequirements::'CL-010-44' { in :>> qso = shack.ownStations.qso; }
+        require WsjtRustStationRequirements::'CL-010-48' { in :>> ownStation =shack.ownStations; }
+        require WsjtRustStationRequirements::'CL-010-52' { in :>> ownStation =shack.ownStations; }
         require WsjtRustRankingRequirements::'CL-039-02' {
-            in :>> ranking = shack.stations.ranking; }
-        require WsjtRustReceiveRequirements::'CL-003-11' { in :>> receive = shack.stations.receive; }
-        require WsjtRustReceiveRequirements::'CL-007-16' { in :>> receive = shack.stations.receive; }
+            in :>> ranking = shack.ownStations.ranking; }
+        require WsjtRustReceiveRequirements::'CL-003-11' { in :>> receive = shack.ownStations.receive; }
+        require WsjtRustReceiveRequirements::'CL-007-16' { in :>> receive = shack.ownStations.receive; }
         require WsjtRustRadioControllerRequirements::'CL-008-02' {
             in :>> sliceTwin = shack.radioController.sliceTwins; }
         require WsjtRustRadioControllerRequirements::'CL-009-06' {
             in :>> transmitterTwin = shack.radioController.transmitterTwin; }
         require WsjtRustBandPictureRequirements::'CL-008-03' {
-            in :>> bandPicture = shack.stations.bandPicture; }
+            in :>> bandPicture = shack.ownStations.bandPicture; }
         require WsjtRustShackLogRequirements::'CL-085-03' { in :>> shackLog = shack.shackLog; }
-        require WsjtRustReceiveRequirements::'CL-003-15' { in :>> receive = shack.stations.receive; }
-        require WsjtRustReceiveRequirements::'CL-007-06' { in :>> receive = shack.stations.receive; }
-        require WsjtRustReceiveRequirements::'CL-007-07' { in :>> receive = shack.stations.receive; }
-        require WsjtRustReceiveRequirements::'CL-007-08' { in :>> receive = shack.stations.receive; }
-        require WsjtRustReceiveRequirements::'CL-057-02' { in :>> receive = shack.stations.receive; }
+        require WsjtRustReceiveRequirements::'CL-003-15' { in :>> receive = shack.ownStations.receive; }
+        require WsjtRustReceiveRequirements::'CL-007-06' { in :>> receive = shack.ownStations.receive; }
+        require WsjtRustReceiveRequirements::'CL-007-07' { in :>> receive = shack.ownStations.receive; }
+        require WsjtRustReceiveRequirements::'CL-007-08' { in :>> receive = shack.ownStations.receive; }
+        require WsjtRustReceiveRequirements::'CL-057-02' { in :>> receive = shack.ownStations.receive; }
         require WsjtRustRadioControllerRequirements::'CL-008-19' {
             in :>> sliceTwin = shack.radioController.sliceTwins; }
         require WsjtRustSettingsRequirements::'CL-039-01' { in :>> settings = shack.settings; }
@@ -261,44 +261,44 @@ package WsjtRustNeeds {
         objective {
             verify 'FR-028';
             verify WsjtRustManualSelectorRequirements::'CL-010-29' {
-                subject :>> manualSelector = shack.stations.manualSelector; }
-            verify WsjtRustQSORequirements::'CL-024-04' { subject :>> qso = shack.stations.qso; }
+                subject :>> manualSelector = shack.ownStations.manualSelector; }
+            verify WsjtRustQSORequirements::'CL-024-04' { subject :>> qso = shack.ownStations.qso; }
             verify WsjtRustAutoRequirements::'CL-039-09' {
-                subject :>> auto = shack.stations.auto; }
+                subject :>> auto = shack.ownStations.auto; }
         }
     }
 
-    requirement <'FR-032'> 'Auto works the station' {
+    requirement <'FR-032'> 'Auto works the OwnStation' {
         subject environment : WsjtRustShack::ShackEnvironment;
         doc /* When enabled, Auto MUST work successive QSOs as the contest or strategy permits.
              Switching Auto off leaves a QSO in progress. An emergency halt switches Auto off and
              ends the QSO. */
         require WsjtRustShackRequirements::'CL-008-20' { in :>> shack = environment.shack; }
         require WsjtRustStationRequirements::'CL-081-01' {
-            in :>> station = environment.shack.stations; }
+            in :>> ownStation =environment.shack.ownStations; }
         require WsjtRustStationRequirements::'CL-081-03' {
-            in :>> station = environment.shack.stations; }
+            in :>> ownStation =environment.shack.ownStations; }
         require WsjtRustRankingRequirements::'CL-039-02' {
-            in :>> ranking = environment.shack.stations.ranking; }
-        require WsjtRustAutoRequirements::'CL-039-22' { in :>> auto = environment.shack.stations.auto; }
-        require WsjtRustAutoRequirements::'CL-039-05' { in :>> auto = environment.shack.stations.auto; }
-        require WsjtRustAutoRequirements::'CL-097-08' { in :>> auto = environment.shack.stations.auto; }
-        require WsjtRustAutoRequirements::'CL-097-11' { in :>> auto = environment.shack.stations.auto; }
-        require WsjtRustAutoRequirements::'CL-039-35' { in :>> auto = environment.shack.stations.auto; }
-        require WsjtRustAutoRequirements::'CL-039-36' { in :>> auto = environment.shack.stations.auto; }
-        require WsjtRustAutoRequirements::'CL-039-37' { in :>> auto = environment.shack.stations.auto; }
-        require WsjtRustAutoRequirements::'CL-039-09' { in :>> auto = environment.shack.stations.auto; }
-        require WsjtRustAutoRequirements::'CL-097-05' { in :>> auto = environment.shack.stations.auto; }
-        require WsjtRustAutoRequirements::'CL-097-13' { in :>> auto = environment.shack.stations.auto; }
-        require WsjtRustAutoRequirements::'CL-098-08' { in :>> auto = environment.shack.stations.auto; }
-        require WsjtRustAutoRequirements::'CL-039-34' { in :>> auto = environment.shack.stations.auto; }
+            in :>> ranking = environment.shack.ownStations.ranking; }
+        require WsjtRustAutoRequirements::'CL-039-22' { in :>> auto = environment.shack.ownStations.auto; }
+        require WsjtRustAutoRequirements::'CL-039-05' { in :>> auto = environment.shack.ownStations.auto; }
+        require WsjtRustAutoRequirements::'CL-097-08' { in :>> auto = environment.shack.ownStations.auto; }
+        require WsjtRustAutoRequirements::'CL-097-11' { in :>> auto = environment.shack.ownStations.auto; }
+        require WsjtRustAutoRequirements::'CL-039-35' { in :>> auto = environment.shack.ownStations.auto; }
+        require WsjtRustAutoRequirements::'CL-039-36' { in :>> auto = environment.shack.ownStations.auto; }
+        require WsjtRustAutoRequirements::'CL-039-37' { in :>> auto = environment.shack.ownStations.auto; }
+        require WsjtRustAutoRequirements::'CL-039-09' { in :>> auto = environment.shack.ownStations.auto; }
+        require WsjtRustAutoRequirements::'CL-097-05' { in :>> auto = environment.shack.ownStations.auto; }
+        require WsjtRustAutoRequirements::'CL-097-13' { in :>> auto = environment.shack.ownStations.auto; }
+        require WsjtRustAutoRequirements::'CL-098-08' { in :>> auto = environment.shack.ownStations.auto; }
+        require WsjtRustAutoRequirements::'CL-039-34' { in :>> auto = environment.shack.ownStations.auto; }
         require WsjtRustReceiveRequirements::'CL-065-01' {
-            in :>> receive = environment.shack.stations.receive; }
+            in :>> receive = environment.shack.ownStations.receive; }
         require WsjtRustBandPictureRequirements::'CL-039-20' {
-            in :>> bandPicture = environment.shack.stations.bandPicture; }
+            in :>> bandPicture = environment.shack.ownStations.bandPicture; }
         require WsjtRustBandPictureRequirements::'CL-039-27' { in :>> link = environment.pskSpots; }
         require WsjtRustUIRequirements::'CL-039-31' {
-            in :>> controls = environment.shack.stations.ui.controls; }
+            in :>> controls = environment.shack.ownStations.ui.controls; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
@@ -306,21 +306,21 @@ package WsjtRustNeeds {
         subject shack : WsjtRustShack::Shack;
         doc /* A setting, contest selection, CountryFile or MostWantedList MUST apply across the
              shack on acceptance, subject to the delays below and 'FR-039'. A band, OperatingMode,
-             strategy or special activity choice applies to one station even without its slice.
+             strategy or special activity choice applies to one OwnStation even without its slice.
              Owners refuse disruptive changes. The operator can switch the radio's attenuator.
              Changing RadioSettings in service reconnects the radio, except when recording a
              discovery. Edits to working frequencies affect an established dial only on a later
              band choice, OperatingMode change, RadioSettings change or restart.
-             Startup restores saved settings, contest, station selections and offsets with a
+             Startup restores saved settings, contest, the OwnStations' selections and offsets with a
              suitable DialFrequency where available. If the directory is available but holds no
              settings, the operator can look elsewhere before creating new ones. */
         require WsjtRustSettingsRequirements::'CL-005-07' { in :>> settings = shack.settings; }
         require WsjtRustSettingsRequirements::'CL-055-06' { in :>> settings = shack.settings; }
         require WsjtRustSettingsRequirements::'CL-039-30' { in :>> settings = shack.settings; }
-        require WsjtRustStationRequirements::'CL-008-07' { in :>> station = shack.stations; }
-        require WsjtRustStationRequirements::'CL-063-03' { in :>> station = shack.stations; }
-        require WsjtRustStationRequirements::'CL-024-06' { in :>> station = shack.stations; }
-        require WsjtRustStationRequirements::'CL-045-01' { in :>> station = shack.stations; }
+        require WsjtRustStationRequirements::'CL-008-07' { in :>> ownStation =shack.ownStations; }
+        require WsjtRustStationRequirements::'CL-063-03' { in :>> ownStation =shack.ownStations; }
+        require WsjtRustStationRequirements::'CL-024-06' { in :>> ownStation =shack.ownStations; }
+        require WsjtRustStationRequirements::'CL-045-01' { in :>> ownStation =shack.ownStations; }
         require WsjtRustRadioControllerRequirements::'CL-008-11' {
             in :>> sliceTwin = shack.radioController.sliceTwins; }
         require WsjtRustRadioControllerRequirements::'CL-005-15' {
@@ -335,11 +335,11 @@ package WsjtRustNeeds {
         require WsjtRustSettingsRequirements::'CL-005-24' { in :>> settings = shack.settings; }
         require WsjtRustSettingsRequirements::'CL-098-02' { in :>> settings = shack.settings; }
         require WsjtRustSettingsRequirements::'CL-063-10' { in :>> settings = shack.settings; }
-        require WsjtRustUIRequirements::'CL-111-09' { in :>> controls = shack.stations.ui.controls; }
-        require WsjtRustUIRequirements::'CL-227-02' { in :>> controls = shack.stations.ui.controls; }
+        require WsjtRustUIRequirements::'CL-111-09' { in :>> controls = shack.ownStations.ui.controls; }
+        require WsjtRustUIRequirements::'CL-227-02' { in :>> controls = shack.ownStations.ui.controls; }
         require WsjtRustUIRequirements::'CL-227-01' { in :>> shackUI = shack.shackUI; }
         require WsjtRustUIRequirements::'CL-010-40' { in :>> shackUI = shack.shackUI; }
-        require WsjtRustUIRequirements::'CL-039-04' { in :>> ui = shack.stations.ui; }
+        require WsjtRustUIRequirements::'CL-039-04' { in :>> ui = shack.ownStations.ui; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -374,7 +374,7 @@ package WsjtRustNeeds {
         doc /* The shack MUST support ADIF import through the ShackUI as the sole way to merge an
              outside log. Import adds each new QSO once with its supported fields and adds missing
              confirmations to matching records. The operator sees corrections and omissions.
-             Each QSO counts toward WorkedBefore under its recorded station callsign or, if
+             Each QSO counts toward WorkedBefore under its recorded 'station_callsign' or, if
              unreadable, the current one. Without either the import is refused. Refusal leaves the
              logs intact except for callsign logs written before a write failure. */
         require WsjtRustShackLogRequirements::'CL-010-18' { in :>> shackLog = shack.shackLog; }
@@ -392,12 +392,12 @@ package WsjtRustNeeds {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'FR-036'> 'The stations given to the external logs' {
+    requirement <'FR-036'> 'The OwnStations given to the external logs' {
         subject environment : WsjtRustShack::ShackEnvironment;
-        doc /* In service the shack MUST present each station as a separate WSJT-X UDP instance to
-             each enabled external log. Each open link carries the selected status, decodes, Clear
-             on band changes and newly logged station QSOs. An external log cannot command the
-             shack. */
+        doc /* In service the shack MUST present each OwnStation as a separate WSJT-X UDP instance
+             to each enabled external log. Each open link carries the selected status, decodes, Clear
+             on band changes and newly logged QSOs of the OwnStations. An external log cannot
+             command the shack. */
         require WsjtRustShackLogRequirements::'CL-040-01' {
             in :>> link = environment.externalLogMessages; }
         require WsjtRustShackLogRequirements::'CL-040-07' {
@@ -411,7 +411,7 @@ package WsjtRustNeeds {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-000-011'> 'Each station given to an external log' {
+    verification <'TC-000-011'> 'Each OwnStation given to an external log' {
         subject environment : WsjtRustShack::ShackEnvironment;
         objective {
             verify 'FR-036';
@@ -431,7 +431,7 @@ package WsjtRustNeeds {
     requirement <'FR-037'> 'The logged QSOs uploaded to LoTW' {
         subject environment : WsjtRustShack::ShackEnvironment;
         doc /* At closing the shack MUST use TQSL to upload pending QSOs to LoTW by callsign where a
-             station location is set. Unsigned QSOs wait without blocking signed ones. A
+             LoTWStationLocation is set. Unsigned QSOs wait without blocking signed ones. A
              successful upload or LoTW confirmation settles a record.
              The operator sees missing locations, unsigned QSOs and upload failures across starts.
              Pending records are retried at the next closing where possible. */
@@ -449,13 +449,13 @@ package WsjtRustNeeds {
         }
     }
 
-    requirement <'FR-038'> 'The decoded stations reported to PSK Reporter' {
+    requirement <'FR-038'> 'The decoded OtherStations reported to PSK Reporter' {
         subject environment : WsjtRustShack::ShackEnvironment;
-        doc /* With the operator's permission each station MUST report eligible decodes to PSK
+        doc /* With the operator's permission each OwnStation MUST report eligible decodes to PSK
              Reporter. Only reception reports go over this link. Switching reporting off can still
              send queued reports. */
         require WsjtRustBandPictureRequirements::'CL-039-28' {
-            in :>> bandPicture = environment.shack.stations.bandPicture; }
+            in :>> bandPicture = environment.shack.ownStations.bandPicture; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -475,7 +475,7 @@ package WsjtRustNeeds {
         require WsjtRustShackLogRequirements::'CL-010-37' { in :>> shackLog = shack.shackLog; }
         require WsjtRustShackLogRequirements::'CL-010-38' { in :>> shackLog = shack.shackLog; }
         require WsjtRustRankingRequirements::'CL-010-13' {
-            in :>> ranking = shack.stations.ranking;
+            in :>> ranking = shack.ownStations.ranking;
         }
         require WsjtRustSettingsRequirements::'CL-005-07' { in :>> settings = shack.settings; }
         @BuildStatus { build = BuildProgress::built; }
@@ -499,7 +499,7 @@ package WsjtRustNeeds {
     requirement <'FR-040'> 'What happened can be read afterwards' {
         subject shack : WsjtRustShack::Shack;
         doc /* The local journal MUST tell the operator what the operator or agent requested, what
-             stations did and why, and what broke a signal. A failed write can lose an event
+             the OwnStations did and why, and what broke a signal. A failed write can lose an event
              without disrupting a QSO or its logging. */
         require WsjtRustShackRequirements::'CL-005-25' { in :>> shack = shack; }
         @BuildStatus { build = BuildProgress::built; }
@@ -511,12 +511,12 @@ package WsjtRustNeeds {
             verify 'FR-040';
             verify WsjtRustShackRequirements::'CL-005-25';
             verify WsjtRustStationRequirements::'CL-081-02' {
-                subject :>> station = shack.stations; }
+                subject :>> ownStation =shack.ownStations; }
             verify WsjtRustAutoRequirements::'CL-039-38' {
-                subject :>> auto = shack.stations.auto; }
-            verify WsjtRustQSORequirements::'CL-010-50' { subject :>> qso = shack.stations.qso; }
+                subject :>> auto = shack.ownStations.auto; }
+            verify WsjtRustQSORequirements::'CL-010-50' { subject :>> qso = shack.ownStations.qso; }
             verify WsjtRustTransmitRequirements::'CL-111-12' {
-                subject :>> transmit = shack.stations.transmit; }
+                subject :>> transmit = shack.ownStations.transmit; }
         }
     }
 }

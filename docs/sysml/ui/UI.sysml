@@ -1,5 +1,5 @@
 package WsjtRustUI {
-    doc /* The UIs: the ShackUI, and the StationUI of each station with its parts. */
+    doc /* The UIs: the ShackUI, and the StationUI of each OwnStation with its parts. */
     private import ScalarValues::Boolean;
     private import ScalarValues::Integer;
     private import ScalarValues::String;
@@ -74,8 +74,8 @@ package WsjtRustUI {
     }
 
     part def ShackUI :> UI {
-        doc /* The shack's frame: a tab for each active station, tab A always, each StationUI
-               placed as a tab or, detached, as its own window; and the shack's own controls. */
+        doc /* The shack's frame: a tab for each active OwnStation, tab A always, each
+               StationUI placed as a tab or, detached, as its own window; and the shack's own controls. */
         port haltRequestPort : HaltRequestPort;
         port shackLifePort : ShackLifePort;
         port transmitterStatusPort : ~TransmitterStatusPort;
@@ -227,8 +227,8 @@ package WsjtRustUI {
     }
 
     port def AutoPort {
-        doc /* Written from the station's side: whether Auto is on and why it went off go out; the
-               operator's switch comes in. The controls use the conjugate. */
+        doc /* Written from the OwnStation's side: whether Auto is on and why it went off go out;
+               the operator's switch comes in. The controls use the conjugate. */
         out attribute autoOn : Boolean;
         out attribute offReason : OffReason[0..1];
         in item setAuto : SetAuto;
@@ -240,7 +240,7 @@ package WsjtRustUI {
     }
 
     enum def TransmitCondition {
-        doc /* Whether a station may transmit and why not. */
+        doc /* Whether an OwnStation may transmit and why not. */
         enum on;
         enum onAuto;
         enum off;

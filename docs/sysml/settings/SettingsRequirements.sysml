@@ -20,7 +20,7 @@ package WsjtRustSettingsRequirements {
 
     requirement <'CL-098-02'> 'The contests from the ContestFile' {
         subject settings : WsjtRustSettings::ShackSettings;
-        doc /* Settings MUST offer one ContestFile to all stations and ranking, in file order with
+        doc /* Settings MUST offer one ContestFile to all OwnStations and ranking, in file order with
                the operator's keys applied by id. They use the operator's file when usable, even
                if identical to the shipped file, otherwise the running program's file. Kept keys
                for a missing contest apply again when its id returns. */
@@ -32,7 +32,7 @@ package WsjtRustSettingsRequirements {
     requirement <'CL-063-10'> 'The contest selected for the shack' {
         subject settings : WsjtRustSettings::ShackSettings;
         doc /* SelectContest over settingsUI MUST select or end one contest for the whole shack,
-               unless Auto is on at any station (inUse), the id is unknown (entryUnknown) or the
+               unless Auto is on at any OwnStation (inUse), the id is unknown (entryUnknown) or the
                change cannot be saved. Settings keep the selection and its UTC second across
                starts without changing revision, preserve the time on a repeat request and take a
                new time on a fresh selection.
@@ -134,20 +134,20 @@ package WsjtRustSettingsRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-005-07'> 'The shack\'s settings shared by its stations' {
+    requirement <'CL-005-07'> 'The shack\'s settings shared by its OwnStations' {
         subject settings : WsjtRustSettings::ShackSettings;
         doc /* Settings MUST provide one current set of values for the shack via SettingsPort and
                refuse requests outside the sender's connection with invalidSettings. The ShackUI
                edits shared settings including callsign, while a StationUI may select the contest
                and adjust the waterfall: its zero, gain, speed or height, or whether it shows the
                callsigns. The radio controller may save radio, sliceCount, catPlace and
-               transmitter levels and powers, and each station its own record. These parts bypass
-               the operator guard, and only the controller may save catPlace.
+               transmitter levels and powers, and each OwnStation its own record. These parts
+               bypass the operator guard, and only the controller may save catPlace.
                Operator and agent SaveShack and collection edits including ResetFrequencies
                require expectedRevision, with revisionConflict for a stale value. As an exception,
-               a change solely to station window positions, the visible station tab or those
-               waterfall adjustments carries and advances no revision. Parts send no revision, and
-               station records, controller saves confined to catPlace or transmitter levels and
+               a change solely to the OwnStations' window positions, the visible OwnStation tab or
+               those waterfall adjustments carries and advances no revision. Parts send no revision, and
+               StationRecords, controller saves confined to catPlace or transmitter levels and
                powers, and the settings' own naming of an AudioEndpoint ('CL-044-25') leave
                revision unchanged.
                Count each accepted edit requiring a revision once, using strategiesRevision for
@@ -162,10 +162,10 @@ package WsjtRustSettingsRequirements {
         doc /* Settings MUST keep accepted collection edits across starts and refuse invalid
                members, unknown keys, duplicate keys and additions to full collections. Strategies use
                case-insensitive names, working frequencies use mode, band and whole Hz (FT8 20m
-               14074000), station records use the sending station's letter and contest keys use an
+               14074000), StationRecords use the sending OwnStation's letter and contest keys use an
                id in the active file. A selected custom strategy cannot be renamed or deleted
                (inUse with selection, 'CL-119-09').
-               Station and contest key updates can create missing records. Updates retain
+               StationRecord and contest key updates can create missing records. Updates retain
                position, new entries append, and ResetFrequencies restores the shipped working
                frequencies. */
         require 'CL-216-01' { in :>> settings = settings; }
@@ -270,7 +270,7 @@ package WsjtRustSettingsRequirements {
                When the radio answers, settings choose by the AudioEndpoints then present. One that
                Windows brings only after the radio has answered is named too, without an act of
                the operator.
-               They name none while a station is on the air or tunes, and do it afterwards. They
+               They name none while an OwnStation is on the air or tunes, and do it afterwards. They
                name none where 'CL-005-01' or 'CL-005-24' lets no setting be kept. */
         require 'CL-044-07' { in :>> settings = settings; }
         @BuildStatus { build = BuildProgress::built; }

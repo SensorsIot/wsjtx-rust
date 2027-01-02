@@ -8,8 +8,8 @@ package WsjtRustShackTimeRequirements {
              UTC time even when unsynchronized. It starts synchronized with zero correction
              and follows changes of the PC clock without setting it or changing the correction
              or condition. Slice twins receive the uncorrected time.
-             Each station's latest BandTiming counts, initially noEvidence. A station without
-             a decode cannot change the correction while another has stationDecoded. The shack
+             Each OwnStation's latest BandTiming counts, initially noEvidence. An OwnStation
+             without a decode cannot change the correction while another has stationDecoded. The shack
              time takes any other ClockCorrectionRequest in full immediately and clears old
              rhythmOff evidence without changing the condition.
              The condition follows the BandTiming transitions of life, including loss of the

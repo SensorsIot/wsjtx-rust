@@ -23,22 +23,22 @@ package WsjtRustRankingRules {
              7 Ignored: its callsign or its DXCCEntity is on the ignoreList, or we cannot call
              it. */
         require WsjtRustRankingRequirements::'CL-097-02' {
-            in :>> ranking = shack.stations.ranking; }
+            in :>> ranking = shack.ownStations.ranking; }
         require WsjtRustRankingRequirements::'CL-039-40' {
-            in :>> ranking = shack.stations.ranking; }
-        require WsjtRustQSORequirements::'CL-010-55' { in :>> qso = shack.stations.qso; }
+            in :>> ranking = shack.ownStations.ranking; }
+        require WsjtRustQSORequirements::'CL-010-55' { in :>> qso = shack.ownStations.qso; }
         require WsjtRustRankingRequirements::'CL-097-15' {
-            in :>> ranking = shack.stations.ranking; }
+            in :>> ranking = shack.ownStations.ranking; }
         require WsjtRustRankingRequirements::'CL-039-39' {
-            in :>> ranking = shack.stations.ranking; }
+            in :>> ranking = shack.ownStations.ranking; }
         require WsjtRustRankingRequirements::'CL-042-01' {
-            in :>> ranking = shack.stations.ranking; }
+            in :>> ranking = shack.ownStations.ranking; }
         require WsjtRustRankingRequirements::'CL-010-13' {
-            in :>> ranking = shack.stations.ranking; }
+            in :>> ranking = shack.ownStations.ranking; }
         require WsjtRustRankingRequirements::'CL-063-04' {
-            in :>> ranking = shack.stations.ranking; }
+            in :>> ranking = shack.ownStations.ranking; }
         require WsjtRustRankingRequirements::'CL-042-09' {
-            in :>> ranking = shack.stations.ranking; }
+            in :>> ranking = shack.ownStations.ranking; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -47,7 +47,7 @@ package WsjtRustRankingRules {
         doc /* If several classes apply, the highest number MUST count, but for the exception that
              'FR-064' names for class 0. */
         require WsjtRustRankingRequirements::'CL-097-02' {
-            in :>> ranking = shack.stations.ranking; }
+            in :>> ranking = shack.ownStations.ranking; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -60,9 +60,9 @@ package WsjtRustRankingRules {
              Confirmed is judged like new: for a criterion "on Band" only on this band in the
              current OperatingMode. */
         require WsjtRustRankingRequirements::'CL-042-01' {
-            in :>> ranking = shack.stations.ranking; }
+            in :>> ranking = shack.ownStations.ranking; }
         require WsjtRustRankingRequirements::'CL-010-13' {
-            in :>> ranking = shack.stations.ranking; }
+            in :>> ranking = shack.ownStations.ranking; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -71,9 +71,9 @@ package WsjtRustRankingRules {
         doc /* The OtherStations MUST be sorted by the criteria of the selected OperatingStrategy or
              Contest, from top to bottom. */
         require WsjtRustRankingRequirements::'CL-039-02' {
-            in :>> ranking = shack.stations.ranking; }
+            in :>> ranking = shack.ownStations.ranking; }
         require WsjtRustRankingRequirements::'CL-097-03' {
-            in :>> ranking = shack.stations.ranking; }
+            in :>> ranking = shack.ownStations.ranking; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -82,11 +82,11 @@ package WsjtRustRankingRules {
         doc /* BandActivity MUST show the OtherStations in this order ('FR-066'), the classes 5 to 7
              in grey. */
         require WsjtRustUIRequirements::'CL-010-09' {
-            in :>> bandActivity = shack.stations.ui.bandActivity; }
+            in :>> bandActivity = shack.ownStations.ui.bandActivity; }
         require WsjtRustUIRequirements::'CL-055-04' {
-            in :>> bandActivity = shack.stations.ui.bandActivity; }
+            in :>> bandActivity = shack.ownStations.ui.bandActivity; }
         require WsjtRustRankingRequirements::'CL-055-07' {
-            in :>> ranking = shack.stations.ranking; }
+            in :>> ranking = shack.ownStations.ranking; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -96,7 +96,7 @@ package WsjtRustRankingRules {
         require WsjtRustSettingsRequirements::'CL-216-01' { in :>> settings = shack.settings; }
         require WsjtRustSettingsRequirements::'CL-098-02' { in :>> settings = shack.settings; }
         require WsjtRustRankingRequirements::'CL-097-03' {
-            in :>> ranking = shack.stations.ranking; }
+            in :>> ranking = shack.ownStations.ranking; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -116,13 +116,13 @@ package WsjtRustRankingRules {
              Signal: the stronger one.
              Hears us: a PSKSpot shows that it hears us. */
         require WsjtRustRankingRequirements::'CL-097-03' {
-            in :>> ranking = shack.stations.ranking; }
+            in :>> ranking = shack.ownStations.ranking; }
         require WsjtRustRankingRequirements::'CL-042-01' {
-            in :>> ranking = shack.stations.ranking; }
+            in :>> ranking = shack.ownStations.ranking; }
         require WsjtRustRankingRequirements::'CL-039-10' {
-            in :>> ranking = shack.stations.ranking; }
+            in :>> ranking = shack.ownStations.ranking; }
         require WsjtRustBandPictureRequirements::'CL-039-20' {
-            in :>> bandPicture = shack.stations.bandPicture; }
+            in :>> bandPicture = shack.ownStations.bandPicture; }
         require WsjtRustUIRequirements::'CL-097-12' { in :>> shackUI = shack.shackUI; }
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -131,7 +131,7 @@ package WsjtRustRankingRules {
         subject shack : WsjtRustShack::Shack;
         doc /* "New" MUST mean: never worked, whatever the band and OperatingMode. */
         require WsjtRustRankingRequirements::'CL-042-01' {
-            in :>> ranking = shack.stations.ranking; }
+            in :>> ranking = shack.ownStations.ranking; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -140,7 +140,7 @@ package WsjtRustRankingRules {
         doc /* "New ... on Band" MUST mean: not worked on this band in the current OperatingMode.
              In a Contest the OperatingMode does not count. */
         require WsjtRustRankingRequirements::'CL-042-01' {
-            in :>> ranking = shack.stations.ranking; }
+            in :>> ranking = shack.ownStations.ranking; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -149,7 +149,7 @@ package WsjtRustRankingRules {
         doc /* The CallsignLog MUST count from the date in "Worked since" (workedSince), in a
              Contest from its start. */
         require WsjtRustRankingRequirements::'CL-010-13' {
-            in :>> ranking = shack.stations.ranking; }
+            in :>> ranking = shack.ownStations.ranking; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -182,7 +182,7 @@ package WsjtRustRankingRules {
         subject shack : WsjtRustShack::Shack;
         doc /* For the Hound every message to us MUST count as a call, except RR73 and 73. */
         require WsjtRustRankingRequirements::'CL-039-40' {
-            in :>> ranking = shack.stations.ranking; }
+            in :>> ranking = shack.ownStations.ranking; }
         @BuildStatus { build = BuildProgress::built; }
     }
 }

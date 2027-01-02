@@ -36,7 +36,7 @@ package WsjtRustRadioController {
         port radioHaltPort : RadioHaltPort;
         port catPort : ~CatPort;
         part sliceTwins : SliceTwin[1..6] {
-            doc /* One slice twin for each station, with the station's letter. */
+            doc /* One slice twin for each OwnStation, with the OwnStation's letter. */
         }
         port radioControllerPort : RadioControllerPort;
         attribute shackInService : Boolean {
@@ -55,7 +55,7 @@ package WsjtRustRadioController {
             doc /* Lost slice letters awaiting the operator's answer. */
         }
         attribute slicesOffered : Integer {
-            doc /* Number of stations the shack can offer. */
+            doc /* Number of OwnStations the shack can offer. */
         }
         attribute hamlibRigs : HamlibRig[0..*] ordered {
             doc /* The linked Hamlib catalogue in registration order for settings. */
@@ -132,14 +132,14 @@ package WsjtRustRadioController {
             doc /* A shack slice with this letter is attached. */
         }
         attribute sliceLive : Boolean {
-            doc /* The station can use this slice ('CL-008-04'). */
+            doc /* The OwnStation can use this slice ('CL-008-04'). */
         }
         bind sliceAudioPort.sliceLive = sliceLive;
         attribute split : SplitOperation;
         attribute workingFrequencies : WorkingFrequency[*] ordered;
         attribute stationRecords : StationRecord[0..6];
         attribute band : String[0..1] {
-            doc /* The lower-case ADIF band shared with the station, absent before a band is
+            doc /* The lower-case ADIF band shared with the OwnStation, absent before a band is
                  available. */
         }
         attribute bandRefusal : BandRefusal[0..1] {
@@ -150,7 +150,7 @@ package WsjtRustRadioController {
         attribute dialRange : FrequencyRange[0..1];
         attribute txRanges : FrequencyRange[0..*];
         attribute desiredDialFrequency : FrequencyValue[0..1] {
-            doc /* The target for this station, absent without a band. */
+            doc /* The target for this OwnStation, absent without a band. */
         }
         attribute actualDialFrequency : FrequencyValue[0..1] {
             doc /* Last reported dial excluding a temporary shift ('CL-008-13'). */
@@ -177,7 +177,7 @@ package WsjtRustRadioController {
                  the radio is still transmitting. */
         }
         attribute transmitterRequested : Boolean {
-            doc /* This station has a pending TuneCheck or an approval. */
+            doc /* This OwnStation has a pending TuneCheck or an approval. */
         }
         attribute inputAudioEndpoint : String[0..1];
         attribute audioCondition : AudioCondition;
@@ -215,7 +215,7 @@ package WsjtRustRadioController {
         }
 
         attribute audioDrives : BandLevel[0..*] {
-            doc /* One drive per band with an entry, shared by the stations. */
+            doc /* One drive per band with an entry, shared by the OwnStations. */
         }
         attribute commonAudioDrive : Integer {
             doc /* The drive a band inherits when it has no entry. */
@@ -298,7 +298,7 @@ package WsjtRustRadioController {
     }
 
     port def SlicePort {
-        doc /* The station supplies the conditions for the band offers and a band choice and
+        doc /* The OwnStation supplies the conditions for the band offers and a band choice and
              receives its band. */
         out attribute letter : String;
         out attribute operatingMode : OperatingMode;
@@ -309,7 +309,7 @@ package WsjtRustRadioController {
     }
 
     port def SliceAudioPort {
-        doc /* Receive takes the station's slice status, dial and audio. */
+        doc /* Receive takes the OwnStation's slice status, dial and audio. */
         out attribute sliceLive : Boolean;
         out attribute audioReady : Boolean;
         out attribute actualDialFrequency : FrequencyValue[0..1] {
@@ -465,8 +465,8 @@ package WsjtRustRadioController {
     }
 
     port def BandChoicePort {
-        doc /* The station controls offer working frequencies, send the operator's choice of a band
-             or a DialFrequency or his request to switch the attenuator, and report the outcome
+        doc /* The OwnStation's controls offer working frequencies, send the operator's choice of a
+             band or a DialFrequency or his request to switch the attenuator, and report the outcome
              and the slice's condition. */
         out attribute band : String[0..1];
         out attribute actualDialFrequency : FrequencyValue[0..1];
@@ -510,7 +510,7 @@ package WsjtRustRadioController {
 
     item def ChooseBand {
         doc /* The operator's choice of a band, of a DialFrequency or of both together, for the
-               station ('CL-008-11'). */
+               OwnStation ('CL-008-11'). */
         attribute band : String[0..1] {
             doc /* As ADIF writes it in lower case; absent, it follows from dialFrequency. */
         }
@@ -521,7 +521,7 @@ package WsjtRustRadioController {
     }
 
     attribute def BandOffer {
-        doc /* One working frequency of the station's OperatingMode, offered for the station. */
+        doc /* One working frequency of the OwnStation's OperatingMode, offered for the OwnStation. */
         attribute band : String;
         attribute dialFrequency : FrequencyValue {
             doc /* In whole Hz. */
@@ -535,13 +535,13 @@ package WsjtRustRadioController {
     enum def BandRefusal {
         doc /* Why a ChooseBand was not taken. */
         enum autoOn {
-            doc /* Auto is on at the station ('CL-039-35'). */
+            doc /* Auto is on at the OwnStation ('CL-039-35'). */
         }
         enum qsoActive {
-            doc /* The station's QSO is active ('CL-119-09'). */
+            doc /* The OwnStation's QSO is active ('CL-119-09'). */
         }
         enum onAir {
-            doc /* The transmitter is requested or may be keyed for this station. */
+            doc /* The transmitter is requested or may be keyed for this OwnStation. */
         }
         enum noWorkingFrequency {
             doc /* No dialFrequency is named and the band has no UsualFrequency. */
@@ -779,7 +779,7 @@ package WsjtRustRadioController {
         doc /* One break in the sound of a transmission. */
         @BuildStatus { build = BuildProgress::built; }
         attribute stationLetter : String {
-            doc /* The station whose transmission it was. */
+            doc /* The OwnStation whose transmission it was. */
         }
         attribute kind : AudioBreakKind;
     }

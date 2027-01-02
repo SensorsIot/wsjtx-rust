@@ -27,7 +27,7 @@ package WsjtRustShackTime {
         }
         attribute timeCondition : ShackTimeCondition;
         attribute rhythmOffStands : Boolean {
-            doc /* After the latest report, at least one station has rhythmOff and none has
+            doc /* After the latest report, at least one OwnStation has rhythmOff and none has
                    stationDecoded. */
         }
         bind shackTimePort.currentTimeMs = currentTimeMs;
@@ -64,7 +64,7 @@ package WsjtRustShackTime {
     }
 
     port def ReceiveShackTimePort {
-        doc /* Each station reports its own evidence and reads the current time and correction
+        doc /* Each OwnStation reports its own evidence and reads the current time and correction
                together. */
         out attribute currentTimeMs : Integer;
         out attribute clockCorrection : Integer;
@@ -90,7 +90,7 @@ package WsjtRustShackTime {
     }
 
     item def ClockCorrectionRequest {
-        doc /* Receive supplies a correction from decoded stations or band rhythm. */
+        doc /* Receive supplies a correction from decoded OtherStations or band rhythm. */
         attribute clockCorrection : Integer {
             doc /* The full signed correction in milliseconds. */
         }

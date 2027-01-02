@@ -1,5 +1,5 @@
 package WsjtRustSettings {
-    doc /* The shack's settings and what they give the stations. */
+    doc /* The shack's settings and what they give the OwnStations. */
     private import ScalarValues::*;
     private import SequenceFunctions::size;
     private import ISQ::FrequencyValue;
@@ -42,18 +42,18 @@ package WsjtRustSettings {
                    the comment. */
         }
         attribute retainTxPower : Boolean default false {
-            doc /* A station's Tx power is kept from one run to the next; off at first. WSJT-X's
+            doc /* An OwnStation's Tx power is kept from one run to the next; off at first. WSJT-X's
                    Retain of the Tx power. */
         }
         attribute retainPropagationMode : Boolean default false {
-            doc /* A station's propagation mode is kept from one run to the next; off at first.
+            doc /* An OwnStation's propagation mode is kept from one run to the next; off at first.
                    WSJT-X's Retain of the propagation mode. */
         }
         attribute stationRecords : StationRecord[0..6] {
-            doc /* What each station keeps from one run to the next, at most one record for a
-                   letter; created and updated by the station's UpdateEntry at each change of a
-                   value it keeps. The settings keep it; at the shack's start a station takes its
-                   own up, the Tx power and the propagation mode each while its retain is on, and
+            doc /* What each OwnStation keeps from one run to the next, at most one record for a
+                   letter; created and updated by the OwnStation's UpdateEntry at each change of a
+                   value it keeps. The settings keep it; at the shack's start an OwnStation takes
+                   its own up, the Tx power and the propagation mode each while its retain is on, and
                    its slice twin the band ('CL-045-01'). */
         }
         attribute displaySettings : DisplaySettings {
@@ -64,25 +64,25 @@ package WsjtRustSettings {
                    Settings, Radio, or the radio found while none was named; absent at first. */
         }
         attribute autoOnAtStations : Boolean[0..6] {
-            doc /* Whether Auto is on, of each station; while one is on a change of a value its
-                   Auto uses is refused, a SelectContest among them ('CL-039-35'). The stations own
+            doc /* Whether Auto is on, of each OwnStation; while one is on a change of a value its
+                   Auto uses is refused, a SelectContest among them ('CL-039-35'). The OwnStations own
                    it; the shack binds the settings to it. */
         }
         attribute qsoActiveAtStations : Boolean[0..6] {
-            doc /* Whether the QSO is active, of each station; while one is active a change of a
-                   value it uses is refused ('CL-119-09'). The stations' QSOs own it; the shack
+            doc /* Whether the QSO is active, of each OwnStation; while one is active a change of a
+                   value it uses is refused ('CL-119-09'). The OwnStations' QSOs own it; the shack
                    binds the settings to it. */
         }
         attribute onAirAtStations : Boolean[0..6] {
-            doc /* Whether a transmission is on the air, of each station; while one is, a change of
+            doc /* Whether a transmission is on the air, of each OwnStation; while one is, a change of
                    the RadioSettings is refused ('CL-119-09') and the settings name no AudioEndpoint
-                   themselves ('CL-044-25'). The stations' transmits own it; the shack binds the
+                   themselves ('CL-044-25'). The OwnStations' transmits own it; the shack binds the
                    settings to it. */
         }
         attribute tuneOnAtStations : Boolean[0..6] {
-            doc /* Whether a Tune, a LevelFinding among them, is on, of each station; while one
+            doc /* Whether a Tune, a LevelFinding among them, is on, of each OwnStation; while one
                    is, a change of the RadioSettings is refused ('CL-119-09') and the settings name
-                   no AudioEndpoint themselves ('CL-044-25'). The stations' transmits own it; the
+                   no AudioEndpoint themselves ('CL-044-25'). The OwnStations' transmits own it; the
                    shack binds the settings to it. */
         }
         attribute slicesOffered : Integer {
@@ -105,13 +105,13 @@ package WsjtRustSettings {
                    AU-520 4, AU-520M 4; the shack uses at most six. */
         }
         attribute sliceCount : Integer default 1 {
-            doc /* How many slices the radio controller keeps open for the stations: at least 1; a
+            doc /* How many slices the radio controller keeps open for the OwnStations: at least 1; a
                    change names at most slicesOffered ('CL-005-02'), and the kept value may stand
                    above it until the radio controller lowers it ('CL-044-15', 'CL-008-04'). */
         }
         attribute guiClient : String[0..1] {
-            doc /* The station name of the FlexRadio's GUIClient the radio controller binds to;
-                   absent: the only GUIClient, or none. Else not empty. */
+            doc /* The name under which the FlexRadio lists the GUIClient the radio controller
+                   binds to; absent: the only GUIClient, or none. Else not empty. */
         }
         attribute stationUIPlaces : StationUIPlace[0..6] {
             doc /* Where each StationUI shows, as a tab or as its own window with its place, as
@@ -155,7 +155,7 @@ package WsjtRustSettings {
                    dotted decimal form, or an IPv6 address in brackets. */
         }
         attribute receptionReportsSent : Boolean default false {
-            doc /* The band pictures report the other stations decoded to PSK Reporter
+            doc /* The band pictures report the OtherStations decoded to PSK Reporter
                    ('CL-039-28'); off at first. WSJT-X's Enable PSK Reporter Spotting. */
         }
         attribute revision : Integer default 0 {
@@ -188,7 +188,7 @@ package WsjtRustSettings {
         attribute builtinOperatingStrategies : BuiltinOperatingStrategies;
         attribute contestTable : ContestTable;
         attribute selectedContest : Contest[0..1] {
-            doc /* The contest of contests selected for the shack and all its stations, as
+            doc /* The contest of contests selected for the shack and all its OwnStations, as
                    contests holds it now; absent while none is ('CL-063-10'). While one is selected
                    a ReplaceContestFile and a UseShippedContests are refused ('CL-005-18'). */
         }
@@ -202,9 +202,9 @@ package WsjtRustSettings {
                    next selection on. Not kept. */
         }
         attribute selectedStrategies : OperatingStrategy[0..6] {
-            doc /* The operating strategy selected at each station, also while a contest is
+            doc /* The operating strategy selected at each OwnStation, also while a contest is
                    selected; a selected one is neither deleted nor renamed ('CL-119-09'). The
-                   stations own them; the shack binds the settings to them. */
+                   OwnStations own them; the shack binds the settings to them. */
         }
         attribute mostWantedListInUse : MostWantedList[0..1] {
             doc /* Club Log's MostWantedList as the settings keep it; absent until one came. */
@@ -606,7 +606,7 @@ package WsjtRustSettings {
         enum operatingStrategies;
         enum workingFrequencies;
         enum stationRecords {
-            doc /* Updated by a station alone, under its letter; an update of a letter without a
+            doc /* Updated by an OwnStation alone, under its letter; an update of a letter without a
                    record creates it. */
         }
         enum contestKeys {
@@ -675,8 +675,8 @@ package WsjtRustSettings {
     }
 
     item def SelectContest :> SettingsRequest {
-        doc /* Select a contest for the shack and all its stations at once, or end the selected
-               one ('CL-063-10'). The operator's or an agent's, from a station's controls. */
+        doc /* Select a contest for the shack and all its OwnStations at once, or end the selected
+               one ('CL-063-10'). The operator's or an agent's, from an OwnStation's controls. */
         attribute contestId : String[0..1] {
             doc /* The id of a contest of contests; absent: end the contest. */
         }
@@ -720,7 +720,7 @@ package WsjtRustSettings {
         enum transmission;
         enum tune;
         enum selection {
-            doc /* A station has the operating strategy selected: it is neither deleted nor
+            doc /* An OwnStation has the operating strategy selected: it is neither deleted nor
                    renamed. */
         }
     }
@@ -811,13 +811,13 @@ package WsjtRustSettings {
     }
 
     attribute def LoTWStationLocation {
-        doc /* The station location in TQSL under which the QSOs of one callsign of the shack are
-               uploaded to LoTW. */
+        doc /* The entry in TQSL under which the QSOs of one callsign of the shack are uploaded to
+               LoTW. */
         attribute callsign : String {
             doc /* 1 to 32 characters of A to Z, 0 to 9 and "/". */
         }
         attribute name : String {
-            doc /* The station location's name, as TQSL has it; not empty. */
+            doc /* The LoTWStationLocation's name, as TQSL has it; not empty. */
         }
     }
 
@@ -1145,7 +1145,7 @@ package WsjtRustSettings {
             doc /* -50 to 49 ('FR-064'). */
         }
         attribute workedSince : WorkedSince[0..1] {
-            doc /* The dates of 'FR-072' ('CL-010-13'); it says nothing of the LoggedLast station
+            doc /* The dates of 'FR-072' ('CL-010-13'); it says nothing of the LoggedLast
                    ('CL-010-51'). */
         }
         attribute treat73AsCQ : Boolean[0..1];
@@ -1158,8 +1158,8 @@ package WsjtRustSettings {
     }
 
     enum def RegionKind {
-        doc /* Every station; a station of another continent than the station's; a station of
-               a continent listed. */
+        doc /* Every OtherStation; an OtherStation of another continent than the OwnStation's; an
+               OtherStation of a continent listed. */
         enum 'all';
         enum dx;
         enum selected;
@@ -1270,8 +1270,8 @@ package WsjtRustSettings {
             doc /* With contest: 1 to 20. */
         }
         attribute leaveWhenWorkingAnother : Boolean {
-            doc /* Whether the QSO also gives up a station that begins with another, with either
-                   LeaveMode ('FR-053', 'CL-010-45'). */
+            doc /* Whether the QSO also gives up an OtherStation that begins with somebody else,
+                   with either LeaveMode ('FR-053', 'CL-010-45'). */
             @BuildStatus { build = BuildProgress::built; }
         }
         attribute moveEveryPSKHeard : Integer {
@@ -1334,10 +1334,10 @@ package WsjtRustSettings {
         enum notWorkedBeforeCallsign;
         enum notWorkedBeforeCallsignBand;
         enum cq {
-            doc /* Every message worth a call ('CL-055-07'), whatever its station brings. */
+            doc /* Every message worth a call ('CL-055-07'), whatever its OtherStation brings. */
         }
         enum newMultiplier {
-            doc /* A message whose station brings a new Multiplier; a contest's class alone. */
+            doc /* A message whose OtherStation brings a new Multiplier; a contest's class alone. */
         }
     }
 
@@ -1397,7 +1397,7 @@ package WsjtRustSettings {
     }
 
     enum def DuplicateQSORule {
-        doc /* When a second QSO with a station counts nothing, by the contest's rules: on the
+        doc /* When a second QSO with an OtherStation counts nothing, by the contest's rules: on the
                same band; on the same band in the same class of modes, phone, CW or digital;
                on any band; on the same band from the same grid
                locator. */
@@ -1634,7 +1634,7 @@ package WsjtRustSettings {
     }
 
     port def OperatingModePort {
-        doc /* Written from the station's side: its OperatingMode and a refusal go out, a request
+        doc /* Written from the OwnStation's side: its OperatingMode and a refusal go out, a request
                for another comes in. The controls use the conjugate. */
         out attribute operatingMode : OperatingMode;
         in item setOperatingMode : SetOperatingMode {
@@ -1646,22 +1646,22 @@ package WsjtRustSettings {
     }
 
     item def OperatingModeRefused {
-        doc /* The station refused another OperatingMode because something that uses it runs. */
+        doc /* The OwnStation refused another OperatingMode because something that uses it runs. */
         attribute whatRuns : WhatRuns;
     }
 
     item def SetOperatingMode {
-        doc /* The operator's request to the station for another OperatingMode. */
+        doc /* The operator's request to the OwnStation for another OperatingMode. */
         attribute operatingMode : OperatingMode;
     }
 
     attribute def StationRecord {
-        doc /* What the settings keep for one station under its letter from one run to the next:
+        doc /* What the settings keep for one OwnStation under its letter from one run to the next:
                its whole state but what would transmit by itself ('CL-045-04'): its band, its
                OperatingMode, the name of its operating strategy, its special activity and QSO
                exchange, its Rx offset, its Tx offset, its Tx power, its propagation mode and its
-               ignoreList. The station and its slice twin own these values while the shack runs; the
-               record is no copy. */
+               ignoreList. The OwnStation and its slice twin own these values while the shack runs;
+               the record is no copy. */
         attribute stationLetter : String {
             doc /* A to F; the key of the record. */
         }
@@ -1670,14 +1670,14 @@ package WsjtRustSettings {
         }
         attribute operatingMode : OperatingMode;
         attribute selectedStrategyName : String {
-            doc /* The name of the station's selectedStrategy: any text, as the station gives it.
+            doc /* The name of the OwnStation's selectedStrategy: any text, as the OwnStation gives it.
                    It is checked neither against operatingStrategies nor against the rule of
-                   OperatingStrategy::name, since the record is the station's ('CL-045-04'); a
+                   OperatingStrategy::name, since the record is the OwnStation's('CL-045-04'); a
                    name the settings do not hold gives Default at the start ('CL-063-03'). */
         }
         attribute specialActivity : Activity;
         attribute qsoExchange : String[0..1] {
-            doc /* Any text, as the station gives it. */
+            doc /* Any text, as the OwnStation gives it. */
         }
         attribute rxOffset : FrequencyValue[0..1] {
             doc /* Absent, or whole Hz from 0; receive owns its range. */
@@ -1692,7 +1692,7 @@ package WsjtRustSettings {
             doc /* Any text. */
         }
         attribute ignoreList : String[0..*] ordered {
-            doc /* Any texts, as the station gives them; ranking owns what an entry is. */
+            doc /* Any texts, as the OwnStation gives them; ranking owns what an entry is. */
         }
     }
 
@@ -1708,7 +1708,7 @@ package WsjtRustSettings {
                    on FlexRadio's list or not, so that a radio found is always named
                    ('CL-005-02'). A FlexRadio of radioList offers its model's slices as FlexRadio
                    gives them, FLEX-6700's 8 among them. Of these at most six are counted: the radio
-                   controller's slicesOffered, and with it the stations and the upper bound of
+                   controller's slicesOffered, and with it the OwnStations and the upper bound of
                    sliceCount, is at most 6 ('CL-044-15', 'CL-005-02'). */
         }
     }
@@ -1823,7 +1823,7 @@ package WsjtRustSettings {
             doc /* The ADIF field SUBMODE of the record of a QSO, absent for a mode without one. */
         }
         attribute hasHound : Boolean {
-            doc /* Whether a station can be a Hound. */
+            doc /* Whether an OwnStation can be a Hound. */
         }
         attribute thanksWithNextMessage : Boolean {
             doc /* Whether in the RTTY Roundup the thanks for a QSO go out together with the next
@@ -1884,7 +1884,7 @@ package WsjtRustSettings {
     }
 
     port def StrategySelectionPort {
-        doc /* Written from the station's side: its operating strategy, its special activity, its
+        doc /* Written from the OwnStation's side: its operating strategy, its special activity, its
                QSO exchange, its Tx power, its propagation mode and a refusal go out; a request for
                another comes in. The controls use the conjugate. */
         out attribute selectedStrategy : OperatingStrategy;
@@ -1907,20 +1907,20 @@ package WsjtRustSettings {
     }
 
     item def StrategySelectionRefused {
-        doc /* The station refused another operating strategy, special activity or log fields
+        doc /* The OwnStation refused another operating strategy, special activity or log fields
                because something that uses them runs. */
         attribute whatRuns : WhatRuns;
     }
 
     item def SetLogFields {
-        doc /* The operator's request to the station for the Tx power and the propagation mode
-               its QSOs are logged with; an absent value takes the station's away. */
+        doc /* The operator's request to the OwnStation for the Tx power and the propagation mode
+               its QSOs are logged with; an absent value takes the OwnStation's away. */
         attribute txPower : String[0..1];
         attribute propagationMode : String[0..1];
     }
 
     item def SetOperatingStrategy {
-        doc /* The operator's request to the station for another operating strategy. */
+        doc /* The operator's request to the OwnStation for another operating strategy. */
         attribute name : String {
             doc /* The name of the strategy. */
         }
@@ -1933,7 +1933,7 @@ package WsjtRustSettings {
     }
 
     item def SetSpecialActivity {
-        doc /* The operator's request to the station for another special activity, with the QSO
+        doc /* The operator's request to the OwnStation for another special activity, with the QSO
                exchange that goes with it. */
         attribute specialActivity : Activity;
         attribute qsoExchange : String[0..1];

@@ -15,10 +15,10 @@ package WsjtRustBandPictureRequirements {
              order, with the messages before their PeriodDecoded.
              Ranking reads receiveReady. Ranking and Rx Frequency get each NewSource before
              its messages, and Rx Frequency gets the messages marked forRxFrequency ('CL-007-17').
-             The shack log gets each message once with the station letter and OperatingMode
-             (StationDecode) and can read stationStatus even while the station is inactive.
+             The shack log gets each message once with the stationLetter and OperatingMode
+             (StationDecode) and can read stationStatus even while the OwnStation is inactive.
              Each change of band, including to or from no band, gives the shack log one
-             DecodesCleared for that station even while inactive, leaving the history intact.
+             DecodesCleared for that OwnStation even while inactive, leaving the history intact.
              The initial band and tuning within a band give no DecodesCleared. */
         @LeftOpen {
             what = "when the oldest decoded messages leave before maximumKept is reached; at least "
@@ -32,12 +32,12 @@ package WsjtRustBandPictureRequirements {
         objective { verify 'CL-008-03'; }
     }
 
-    requirement <'CL-039-20'> 'Who hears the station' {
+    requirement <'CL-039-20'> 'Who hears the OwnStation' {
         subject bandPicture : WsjtRustBandPicture::BandPicture;
         doc /* The band picture MUST tell ranking, the QSO, Auto, Rx Frequency and Band Activity
-             which stations hear this station, using PSK Reporter ('CL-039-27').
+             which OtherStations hear this OwnStation, using PSK Reporter ('CL-039-27').
              With pskSpotsRead on, pskSpotsInUse is true and the band picture requests spots
-             of the shack's callsign and spots received by the QSO's other station, if
+             of the shack's callsign and spots received by the QSO's OtherStation, if
              present (spotsWanted).
              Each requested callsign has 1 to PSKSpotLimits::maxFieldLength characters,
              each a capital letter, digit or slash.
@@ -46,17 +46,17 @@ package WsjtRustBandPictureRequirements {
              received, each once.
              heardByReceivers: for Band Activity, each callsign of heardBy once, with what its
              newest counting spot reports (SpotReceiver).
-             sendingPSKSpots: the callsigns at which a counting spot of any station was received,
+             sendingPSKSpots: the callsigns at which a counting spot of any sender was received,
              each once. Ranking, the QSO and Auto read heardBy, sendingPSKSpots and pskSpotsInUse.
              Rx Frequency gets heardBy and its count even if the feed disconnects. With no
              listeners heardByCount is zero only with reading on, a connected feed, a band
              and a valid shack callsign, otherwise absent.
-             For the QSO's other station, otherStationHearing gives heard with the newest
+             For the QSO's OtherStation, otherStationHearing gives heard with the newest
              time and SNR if available. Without such a spot, a connected feed, a band and a
-             valid other callsign give no if he reports other stations and notReporting
+             valid other callsign give no if he reports others and notReporting
              otherwise. Without that evidence it gives unknown.
              Rx Frequency gets feedCondition and otherStationHearing, the latter absent
-             without an other station or with reading off. With reading off pskSpotsInUse is
+             without an OtherStation or with reading off. With reading off pskSpotsInUse is
              false, every list is empty and the count is absent. */
         @FollowsSource {
             reference = "PSK Reporter MQTT feed (mqtt.pskreporter.info), the JSON payload of "
@@ -65,14 +65,14 @@ package WsjtRustBandPictureRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-039-068'> 'Who hears the station through a feed outage' {
+    verification <'TC-039-068'> 'Who hears the OwnStation through a feed outage' {
         subject bandPicture : WsjtRustBandPicture::BandPicture;
         objective { verify 'CL-039-20'; }
     }
 
     requirement <'CL-039-27'> 'The session with the PSK Reporter broker' {
         subject link : WsjtRustBandPicture::PSKSpotLink;
-        doc /* The pskSpots connection MUST serve each active station with pskSpotsRead on
+        doc /* The pskSpots connection MUST serve each active OwnStation with pskSpotsRead on
              as a subscriber to PSK Reporter (FeedLife). It attempts one session at a time
              once the shack has a callsign. Switching reading off or losing sliceLive cancels
              an attempt or disconnects the session at once.
@@ -80,7 +80,7 @@ package WsjtRustBandPictureRequirements {
              FeedSession::brokerHost, with FeedSession::brokerPort if no port is given.
              Even for a named broker, TLS must validate its name and chain to ISRG Root X1
              or X2 before CONNECT.
-             The client identifies the shack and station in a clean session with no will,
+             The client identifies the shack and the OwnStation in a clean session with no will,
              user name or password. It sends only CONNECT, QoS 0 subscriptions for spotsWanted
              ('CL-039-20'), their unsubscriptions, PINGREQ and DISCONNECT.
              It follows changes of the wanted callsigns, writing slash as a dot in the
@@ -90,7 +90,7 @@ package WsjtRustBandPictureRequirements {
              A failed attempt or a lost session gives error on feedCondition until the
              next attempt or switch-off. The next attempt comes by itself after a wait, which
              grows while the attempts fail; switching the setting off and on does not shorten
-             it. The first attempt after the station becomes active can start at once. */
+             it. The first attempt after the OwnStation becomes active can start at once. */
         @ImplementedIn {
             module = "crates/bandpicture/src/psk_spot_link.rs"
                 + "; crates/bandpicture/src/broker_connection.rs; crates/bandpicture/src/mqtt.rs"
@@ -112,7 +112,7 @@ package WsjtRustBandPictureRequirements {
         ref part bandPicture : WsjtRustBandPicture::BandPicture;
         attribute feedWanted : Boolean = bandPicture.settingsPort.pskSpotsRead
             and bandPicture.sliceLive {
-            doc /* pskSpotsRead is on and the station is active. */
+            doc /* pskSpotsRead is on and the OwnStation is active. */
         }
         attribute attemptBegins : Boolean {
             doc /* An attempt begins ('CL-039-27'). */
@@ -153,7 +153,7 @@ package WsjtRustBandPictureRequirements {
         objective { verify 'CL-039-27'; }
     }
 
-    requirement <'CL-039-28'> 'The other stations decoded, sent to PSK Reporter' {
+    requirement <'CL-039-28'> 'The OtherStations decoded, sent to PSK Reporter' {
         subject bandPicture : WsjtRustBandPicture::BandPicture;
         doc /* The band picture MUST collect SenderRecords only with receptionReportsSent on.
              It reports them through receptionReportPort as defined by ReceptionReport
@@ -163,13 +163,13 @@ package WsjtRustBandPictureRequirements {
              fromCallsign is a callsign; it carries a grid locator or is a CQ; it is not of low
              confidence; its text does not contain both the base of the shack's callsign and the
              first four characters of the shack's grid locator, which every text contains while the
-             shack has none; the shack has a callsign and the station a DialFrequency; that
+             shack has none; the shack has a callsign and the OwnStation a DialFrequency; that
              DialFrequency holds for the message; and its callsign may be kept. The SenderRecord gives
-             that DialFrequency plus the message's frequency, and the station's OperatingMode.
+             that DialFrequency plus the message's frequency, and the OwnStation's OperatingMode.
              At this message the DialFrequency must have settled. At this and each
              earlier message of the run it must match the periodDialFrequency captured
              when the DecoderRun began.
-             The last DialFrequency of the station is the one it has or, while it has none, the
+             The last DialFrequency of the OwnStation is the one it has or, while it has none, the
              last one it had. A change of the DialFrequency is a value other than that one, and
              the first value since the shack's start; an absence by itself is no change.
              Receive and the band picture take the last DialFrequency as periodDialFrequency
@@ -186,9 +186,9 @@ package WsjtRustBandPictureRequirements {
              the band; above WSJT-X's frequency limit for it, always.
              Where more wait than WSJT-X lets wait, the oldest is lost.
              The SenderRecords that wait are sent at each send moment: at WSJT-X's interval, at
-             each change of the station's band
+             each change of the OwnStation's band
              ('CL-008-03') and when receptionReportsSent goes off. While the shack has no callsign,
-             and while the station is not active (sliceLive), there is no send moment, and what
+             and while the OwnStation is not active (sliceLive), there is no send moment, and what
              waits when receptionReportsSent goes off then is dropped.
              A ReceptionReport that cannot be sent, because the collector's name does not resolve or
              the PC takes its datagram to none of the collector's addresses, is lost with its
@@ -211,7 +211,7 @@ package WsjtRustBandPictureRequirements {
         objective { verify 'CL-039-28'; }
     }
 
-    verification <'TC-039-067'> 'A failed report and an inactive station' {
+    verification <'TC-039-067'> 'A failed report and an inactive OwnStation' {
         subject bandPicture : WsjtRustBandPicture::BandPicture;
         objective { verify 'CL-039-28'; }
     }

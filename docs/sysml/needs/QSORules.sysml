@@ -9,7 +9,7 @@ package WsjtRustQSORules {
         subject shack : WsjtRustShack::Shack;
         doc /* A QSO MUST count as a ValidQSO when both reports have been received and one side has
              confirmed with RR73, RRR or 73. */
-        require WsjtRustQSORequirements::'CL-085-02' { in :>> qso = shack.stations.qso; }
+        require WsjtRustQSORequirements::'CL-085-02' { in :>> qso = shack.ownStations.qso; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -17,7 +17,7 @@ package WsjtRustQSORules {
         subject shack : WsjtRustShack::Shack;
         doc /* A QSO MUST count as a RunningQSO when OwnStation and OtherStation have sent each
              other a message and it is not yet a ValidQSO. */
-        require WsjtRustQSORequirements::'CL-010-56' { in :>> qso = shack.stations.qso; }
+        require WsjtRustQSORequirements::'CL-010-56' { in :>> qso = shack.ownStations.qso; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -25,39 +25,39 @@ package WsjtRustQSORules {
         subject shack : WsjtRustShack::Shack;
         doc /* A RunningQSO MUST be protected: no other OtherStation can take its place, and only
              the operator can interrupt it. */
-        require WsjtRustAutoRequirements::'CL-039-36' { in :>> auto = shack.stations.auto; }
-        require WsjtRustAutoRequirements::'CL-039-05' { in :>> auto = shack.stations.auto; }
-        require WsjtRustQSORequirements::'CL-010-54' { in :>> qso = shack.stations.qso; }
-        require WsjtRustQSORequirements::'CL-111-02' { in :>> qso = shack.stations.qso; }
+        require WsjtRustAutoRequirements::'CL-039-36' { in :>> auto = shack.ownStations.auto; }
+        require WsjtRustAutoRequirements::'CL-039-05' { in :>> auto = shack.ownStations.auto; }
+        require WsjtRustQSORequirements::'CL-010-54' { in :>> qso = shack.ownStations.qso; }
+        require WsjtRustQSORequirements::'CL-111-02' { in :>> qso = shack.ownStations.qso; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'FR-044'> 'Who is called: the station the operator double-clicks' {
+    requirement <'FR-044'> 'Who is called: the OtherStation the operator double-clicks' {
         subject shack : WsjtRustShack::Shack;
         doc /* A DoubleClick MUST always select the OtherStation in Band Activity or Rx Frequency
              and take effect at once. */
-        require WsjtRustStationRequirements::'CL-081-04' { in :>> station = shack.stations; }
+        require WsjtRustStationRequirements::'CL-081-04' { in :>> ownStation =shack.ownStations; }
         require WsjtRustManualSelectorRequirements::'CL-010-29' {
-            in :>> manualSelector = shack.stations.manualSelector; }
-        require WsjtRustAutoRequirements::'CL-039-37' { in :>> auto = shack.stations.auto; }
-        require WsjtRustQSORequirements::'CL-010-01' { in :>> qso = shack.stations.qso; }
+            in :>> manualSelector = shack.ownStations.manualSelector; }
+        require WsjtRustAutoRequirements::'CL-039-37' { in :>> auto = shack.ownStations.auto; }
+        require WsjtRustQSORequirements::'CL-010-01' { in :>> qso = shack.ownStations.qso; }
         require WsjtRustUIRequirements::'CL-037-05' {
-            in :>> bandActivity = shack.stations.ui.bandActivity; }
+            in :>> bandActivity = shack.ownStations.ui.bandActivity; }
         require WsjtRustUIRequirements::'CL-050-09' {
-            in :>> rxFrequency = shack.stations.ui.rxFrequency; }
+            in :>> rxFrequency = shack.ownStations.ui.rxFrequency; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'FR-045'> 'Who is called: the top-ranked WaitingCaller' {
         subject shack : WsjtRustShack::Shack;
-        doc /* When there is no RunningQSO, the station MUST answer the top-ranked WaitingCaller.
+        doc /* When there is no RunningQSO, the OwnStation MUST answer the top-ranked WaitingCaller.
              With Auto off it does so only if "Answer callers" ('FR-063') allows it. */
-        require WsjtRustQSORequirements::'CL-010-55' { in :>> qso = shack.stations.qso; }
+        require WsjtRustQSORequirements::'CL-010-55' { in :>> qso = shack.ownStations.qso; }
         require WsjtRustRankingRequirements::'CL-039-40' {
-            in :>> ranking = shack.stations.ranking; }
-        require WsjtRustAutoRequirements::'CL-039-36' { in :>> auto = shack.stations.auto; }
-        require WsjtRustAutoRequirements::'CL-039-05' { in :>> auto = shack.stations.auto; }
-        require WsjtRustQSORequirements::'CL-010-54' { in :>> qso = shack.stations.qso; }
+            in :>> ranking = shack.ownStations.ranking; }
+        require WsjtRustAutoRequirements::'CL-039-36' { in :>> auto = shack.ownStations.auto; }
+        require WsjtRustAutoRequirements::'CL-039-05' { in :>> auto = shack.ownStations.auto; }
+        require WsjtRustQSORequirements::'CL-010-54' { in :>> qso = shack.ownStations.qso; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -65,9 +65,9 @@ package WsjtRustQSORules {
         subject shack : WsjtRustShack::Shack;
         doc /* When there is no QSO, Auto MUST call the top-ranked OtherStation in the classes 0
              to 2 ('FR-064'). */
-        require WsjtRustAutoRequirements::'CL-039-05' { in :>> auto = shack.stations.auto; }
+        require WsjtRustAutoRequirements::'CL-039-05' { in :>> auto = shack.ownStations.auto; }
         require WsjtRustRankingRequirements::'CL-039-02' {
-            in :>> ranking = shack.stations.ranking; }
+            in :>> ranking = shack.ownStations.ranking; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -75,39 +75,39 @@ package WsjtRustQSORules {
         subject shack : WsjtRustShack::Shack;
         doc /* Otherwise, when 'FR-046' gives nobody to call, Auto MUST call CQ if "CQ when idle"
              (cqWhenIdle) is on and the band counts for the Contest. */
-        require WsjtRustAutoRequirements::'CL-097-08' { in :>> auto = shack.stations.auto; }
-        require WsjtRustAutoRequirements::'CL-097-11' { in :>> auto = shack.stations.auto; }
+        require WsjtRustAutoRequirements::'CL-097-08' { in :>> auto = shack.ownStations.auto; }
+        require WsjtRustAutoRequirements::'CL-097-11' { in :>> auto = shack.ownStations.auto; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'FR-048'> 'What is sent: the answer to the last message' {
         subject shack : WsjtRustShack::Shack;
-        doc /* The OtherStation's last message MUST decide what the station sends:
-             nothing to the station yet (CQ, or a message to someone else): call;
+        doc /* The OtherStation's last message MUST decide what the OwnStation sends:
+             nothing to the OwnStation yet (CQ, or a message to someone else): call;
              call: report;
              report: R+report;
              R+report: RR73;
-             RR73 or RRR, but the station has no report from it: report;
+             RR73 or RRR, but the OwnStation has no report from it: report;
              RR73 or RRR: 73;
              73: nothing. */
-        require WsjtRustQSORequirements::'CL-010-02' { in :>> qso = shack.stations.qso; }
-        require WsjtRustQSORequirements::'CL-010-01' { in :>> qso = shack.stations.qso; }
-        require WsjtRustQSORequirements::'CL-010-12' { in :>> qso = shack.stations.qso; }
+        require WsjtRustQSORequirements::'CL-010-02' { in :>> qso = shack.ownStations.qso; }
+        require WsjtRustQSORequirements::'CL-010-01' { in :>> qso = shack.ownStations.qso; }
+        require WsjtRustQSORequirements::'CL-010-12' { in :>> qso = shack.ownStations.qso; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'FR-049'> 'What is sent: after an interruption' {
         subject shack : WsjtRustShack::Shack;
         doc /* After an interruption, what was already exchanged MUST still count. */
-        require WsjtRustQSORequirements::'CL-010-34' { in :>> qso = shack.stations.qso; }
+        require WsjtRustQSORequirements::'CL-010-34' { in :>> qso = shack.ownStations.qso; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'FR-050'> 'What is sent: the last message before the next station' {
+    requirement <'FR-050'> 'What is sent: the last message before the next OtherStation' {
         subject shack : WsjtRustShack::Shack;
-        doc /* The station's last message MUST be sent before the station calls the next
+        doc /* The OwnStation's last message MUST be sent before the OwnStation calls the next
              OtherStation. */
-        require WsjtRustQSORequirements::'CL-011-04' { in :>> qso = shack.stations.qso; }
+        require WsjtRustQSORequirements::'CL-011-04' { in :>> qso = shack.ownStations.qso; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -115,8 +115,8 @@ package WsjtRustQSORules {
         subject shack : WsjtRustShack::Shack;
         doc /* A RunningQSO MUST end when it is a ValidQSO, when nothing is left to send, or at the
              CallLimit. */
-        require WsjtRustQSORequirements::'CL-011-04' { in :>> qso = shack.stations.qso; }
-        require WsjtRustQSORequirements::'CL-010-45' { in :>> qso = shack.stations.qso; }
+        require WsjtRustQSORequirements::'CL-011-04' { in :>> qso = shack.ownStations.qso; }
+        require WsjtRustQSORequirements::'CL-010-45' { in :>> qso = shack.ownStations.qso; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -124,31 +124,30 @@ package WsjtRustQSORules {
         subject shack : WsjtRustShack::Shack;
         doc /* The CallLimit MUST be set by "Leave" (leaveMode) and also apply before a RunningQSO.
              A call counts if the OtherStation could have answered but sent nothing new. */
-        require WsjtRustQSORequirements::'CL-010-44' { in :>> qso = shack.stations.qso; }
-        require WsjtRustQSORequirements::'CL-010-45' { in :>> qso = shack.stations.qso; }
-        require WsjtRustQSORequirements::'CL-010-46' { in :>> qso = shack.stations.qso; }
+        require WsjtRustQSORequirements::'CL-010-44' { in :>> qso = shack.ownStations.qso; }
+        require WsjtRustQSORequirements::'CL-010-45' { in :>> qso = shack.ownStations.qso; }
+        require WsjtRustQSORequirements::'CL-010-46' { in :>> qso = shack.ownStations.qso; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'FR-053'> 'When it ends: an OtherStation that works another' {
         subject shack : WsjtRustShack::Shack;
-        doc /* "Leave when working another station" (leaveWhenWorkingAnother) MUST apply only
-             before a RunningQSO. */
-        require WsjtRustQSORequirements::'CL-010-45' { in :>> qso = shack.stations.qso; }
+        doc /* The setting leaveWhenWorkingAnother MUST apply only before a RunningQSO. */
+        require WsjtRustQSORequirements::'CL-010-45' { in :>> qso = shack.ownStations.qso; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'FR-054'> 'When it ends: a CQ' {
         subject shack : WsjtRustShack::Shack;
         doc /* A CQ MUST end after "CQ calls without an answer" (cqCalls). */
-        require WsjtRustQSORequirements::'CL-010-41' { in :>> qso = shack.stations.qso; }
+        require WsjtRustQSORequirements::'CL-010-41' { in :>> qso = shack.ownStations.qso; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'FR-055'> 'When it ends: Halt QSO' {
         subject shack : WsjtRustShack::Shack;
         doc /* Halt QSO MUST end the QSO or the CQ. */
-        require WsjtRustQSORequirements::'CL-011-04' { in :>> qso = shack.stations.qso; }
+        require WsjtRustQSORequirements::'CL-011-04' { in :>> qso = shack.ownStations.qso; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -156,7 +155,7 @@ package WsjtRustQSORules {
         subject shack : WsjtRustShack::Shack;
         doc /* A ValidQSO MUST be logged at once and only once, unless the last logged QSO was with
              the same OtherStation on the same band and OperatingMode. */
-        require WsjtRustQSORequirements::'CL-085-02' { in :>> qso = shack.stations.qso; }
+        require WsjtRustQSORequirements::'CL-085-02' { in :>> qso = shack.ownStations.qso; }
         require WsjtRustShackLogRequirements::'CL-010-04' { in :>> shackLog = shack.shackLog; }
         require WsjtRustShackLogRequirements::'CL-010-51' { in :>> shackLog = shack.shackLog; }
         @BuildStatus { build = BuildProgress::built; }
@@ -165,9 +164,9 @@ package WsjtRustQSORules {
     requirement <'FR-058'> 'Frequency: the Rx offset' {
         subject shack : WsjtRustShack::Shack;
         doc /* The Rx offset MUST follow the OtherStation. */
-        require WsjtRustQSORequirements::'CL-010-11' { in :>> qso = shack.stations.qso; }
+        require WsjtRustQSORequirements::'CL-010-11' { in :>> qso = shack.ownStations.qso; }
         require WsjtRustReceiveRequirements::'CL-006-10' {
-            in :>> receive = shack.stations.receive; }
+            in :>> receive = shack.ownStations.receive; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -181,50 +180,50 @@ package WsjtRustQSORules {
              The operator can move it at any time, with Tx=Rx or Free, or by Shift-clicking in the
              waterfall. Tx=Rx stays for the entire QSO, or until the operator moves the Tx offset
              again. */
-        require WsjtRustQSORequirements::'CL-010-11' { in :>> qso = shack.stations.qso; }
-        require WsjtRustQSORequirements::'CL-010-35' { in :>> qso = shack.stations.qso; }
-        require WsjtRustQSORequirements::'CL-010-53' { in :>> qso = shack.stations.qso; }
-        require WsjtRustAutoRequirements::'CL-039-09' { in :>> auto = shack.stations.auto; }
-        require WsjtRustAutoRequirements::'CL-097-05' { in :>> auto = shack.stations.auto; }
-        require WsjtRustAutoRequirements::'CL-097-13' { in :>> auto = shack.stations.auto; }
-        require WsjtRustAutoRequirements::'CL-039-35' { in :>> auto = shack.stations.auto; }
+        require WsjtRustQSORequirements::'CL-010-11' { in :>> qso = shack.ownStations.qso; }
+        require WsjtRustQSORequirements::'CL-010-35' { in :>> qso = shack.ownStations.qso; }
+        require WsjtRustQSORequirements::'CL-010-53' { in :>> qso = shack.ownStations.qso; }
+        require WsjtRustAutoRequirements::'CL-039-09' { in :>> auto = shack.ownStations.auto; }
+        require WsjtRustAutoRequirements::'CL-097-05' { in :>> auto = shack.ownStations.auto; }
+        require WsjtRustAutoRequirements::'CL-097-13' { in :>> auto = shack.ownStations.auto; }
+        require WsjtRustAutoRequirements::'CL-039-35' { in :>> auto = shack.ownStations.auto; }
         require WsjtRustUIRequirements::'CL-037-04' {
-            in :>> controls = shack.stations.ui.controls; }
+            in :>> controls = shack.ownStations.ui.controls; }
         require WsjtRustUIRequirements::'CL-050-01' {
-            in :>> waterfall = shack.stations.ui.waterfall; }
+            in :>> waterfall = shack.ownStations.ui.waterfall; }
         require WsjtRustTransmitRequirements::'CL-009-03' {
-            in :>> transmit = shack.stations.transmit; }
+            in :>> transmit = shack.ownStations.transmit; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'FR-060'> 'Special cases: the contest' {
         subject shack : WsjtRustShack::Shack;
         doc /* In a contest the QSO exchange MUST take the place of the report. */
-        require WsjtRustQSORequirements::'CL-010-12' { in :>> qso = shack.stations.qso; }
-        require WsjtRustQSORequirements::'CL-010-02' { in :>> qso = shack.stations.qso; }
+        require WsjtRustQSORequirements::'CL-010-12' { in :>> qso = shack.ownStations.qso; }
+        require WsjtRustQSORequirements::'CL-010-02' { in :>> qso = shack.ownStations.qso; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'FR-061'> 'Special cases: the Hound' {
         subject shack : WsjtRustShack::Shack;
         doc /* The Hound MUST have its own sequence and its own Tx offset. */
-        require WsjtRustQSORequirements::'CL-024-04' { in :>> qso = shack.stations.qso; }
-        require WsjtRustQSORequirements::'CL-111-10' { in :>> qso = shack.stations.qso; }
+        require WsjtRustQSORequirements::'CL-024-04' { in :>> qso = shack.ownStations.qso; }
+        require WsjtRustQSORequirements::'CL-111-10' { in :>> qso = shack.ownStations.qso; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'FR-062'> 'Special cases: the receiver stops' {
         subject shack : WsjtRustShack::Shack;
         doc /* If the receiver stops, the QSO MUST end. */
-        require WsjtRustQSORequirements::'CL-010-41' { in :>> qso = shack.stations.qso; }
-        require WsjtRustQSORequirements::'CL-011-04' { in :>> qso = shack.stations.qso; }
+        require WsjtRustQSORequirements::'CL-010-41' { in :>> qso = shack.ownStations.qso; }
+        require WsjtRustQSORequirements::'CL-011-04' { in :>> qso = shack.ownStations.qso; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'FR-063'> 'Special cases: the setting Answer callers' {
         subject shack : WsjtRustShack::Shack;
         doc /* "Answer callers" MUST be set to "After a CQ" (default) or "Always". */
-        require WsjtRustQSORequirements::'CL-010-54' { in :>> qso = shack.stations.qso; }
+        require WsjtRustQSORequirements::'CL-010-54' { in :>> qso = shack.ownStations.qso; }
         @BuildStatus { build = BuildProgress::built; }
     }
 }

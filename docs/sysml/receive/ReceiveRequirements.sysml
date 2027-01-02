@@ -11,7 +11,7 @@ package WsjtRustReceiveRequirements {
 
     requirement <'CL-003-11'> 'Live receive' {
         subject receive : WsjtRustReceive::Receive;
-        doc /* While the station is active, Receive MUST decode its SliceAudio as far as it
+        doc /* While the OwnStation is active, Receive MUST decode its SliceAudio as far as it
              keeps up, deliver the messages and period results to the band picture, supply the
              waterfall and give timing evidence to the shack time. */
         require 'CL-007-01' { in :>> receive = receive; }
@@ -86,8 +86,8 @@ package WsjtRustReceiveRequirements {
              Audio continues but no further DecoderRun starts for a marked period. A run
              already in progress may still deliver messages and earlier messages stay written.
              A PeriodDecoded for a marked period has transmitPeriod true and an empty span.
-             A row is marked if its middle sample falls in a marked period or the station is on
-             the air when the row finishes. Earlier output is unchanged. The receive level is
+             A row is marked if its middle sample falls in a marked period or the OwnStation is
+             on the air when the row finishes. Earlier output is unchanged. The receive level is
              absent on air and remains absent through the rest of the marked period. */
         @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md 3.2.2"; }
         @BuildStatus { build = BuildProgress::built; }
@@ -152,17 +152,17 @@ package WsjtRustReceiveRequirements {
              earlier than the source and the latest dial change ('CL-039-28'). No period counts
              before a dial is known. Transmit periods and marked rows are excluded.
              Whenever Auto reads the FreeSlotStatus of a parity, it includes every such period
-             whose decoding has ended, and the place of every station decoded until then in such a
-             received period of that parity whose decoding has not ended counts as decoded too,
+             whose decoding has ended, and the place of every OtherStation decoded until then in such
+             a received period of that parity whose decoding has not ended counts as decoded too,
              whether that period is still in progress or has ended.
              In every FreeSlotStatus a period still in progress gives no level before its decoding
              has ended, while one that has ended gives its levels also while it is still being
              decoded.
              Each grid offset in the range of the OperatingMode gives as levelDb the highest
-             measured level above the local floor and as decoded whether its signal overlaps a
-             station decoded in these periods ('CL-007-13'). Missing level means no evidence and
+             measured level above the local floor and as decoded whether its signal overlaps an
+             OtherStation decoded in these periods ('CL-007-13'). Missing level means no evidence and
              no free offset. An offset with evidence is free when its signal overlaps no such
-             station, whatever its level.
+             OtherStation, whatever its level.
              The step is that of FreeSlotLimits, the range (lowestSlotOffsetHz to
              highestSlotOffsetHz) and signalWidthHz are those of the OperatingMode. FreeSlot
              intervals run from loHz inclusive to hiHz exclusive in ascending order, joining
@@ -179,8 +179,8 @@ package WsjtRustReceiveRequirements {
 
     requirement <'CL-010-26'> 'The a-priori knowledge given' {
         subject receive : WsjtRustReceive::Receive;
-        doc /* Receive MUST use the settings, station values and QSO context at the start of each
-             DecoderRun. These include the shack callsign, APrioriContext, Rx and Tx offsets,
+        doc /* Receive MUST use the settings, the OwnStation's values and the QSO context at the start of
+             each DecoderRun. These include the shack callsign, APrioriContext, Rx and Tx offsets,
              Enable AP, decode depth and activity in force. The QSO supplies step zero without
              a QSO and can retain step five after logging.
              Without recent transmit permission or time on air, the decoder limits its ordinary
@@ -197,7 +197,7 @@ package WsjtRustReceiveRequirements {
 
     requirement <'CL-006-10'> 'The Rx offset kept and changed' {
         subject receive : WsjtRustReceive::Receive;
-        doc /* Receive MUST start with the station's saved Rx offset ('CL-045-01'), clamped to
+        doc /* Receive MUST start with the OwnStation's saved Rx offset ('CL-045-01'), clamped to
              RxOffsetRange, or 1500 Hz without a saved value. It accepts SetRxOffset from the
              QSO or waterfall even without ready audio, except that Auto excludes the
              waterfall. An ongoing run keeps its original offset.
@@ -224,7 +224,7 @@ package WsjtRustReceiveRequirements {
              An early deadline lets the current work finish at a halt point. Withdrawal takes
              precedence there, but a run already past its last halt point can finish normally.
              Restart cuts off delivery from the old worker immediately and clears period and
-             FT8 prediction history while preserving the station's callsign table. */
+             FT8 prediction history while preserving the OwnStation's callsign table. */
         require 'CL-007-09' { in :>> receive = receive; }
         require 'CL-007-10' { in :>> receive = receive; }
         require 'CL-024-01' { in :>> receive = receive; }
@@ -249,7 +249,7 @@ package WsjtRustReceiveRequirements {
              that help has no aPriori value.
              The types identify CQ (1), the shack as addressee (2), both calls (3), their RRR,
              73 or RR73 (4 to 6), the earlier FT8 period of the same parity (7) or the expected
-             station at the Rx offset (8).
+             OtherStation at the Rx offset (8).
              FT8 uses AP in the final run when enabled or under Hound. Hound omits a7 and a8,
              as does FT8 with AP off. The setting does not control FT4, which skips AP at fast
              depth or with Hound.
@@ -312,7 +312,7 @@ package WsjtRustReceiveRequirements {
 
     requirement <'CL-024-01'> 'The table of hashed callsigns' {
         subject receive : WsjtRustReceive::Receive;
-        doc /* Receive MUST keep one HashedCallsignTable per station for the shack run, across
+        doc /* Receive MUST keep one HashedCallsignTable per OwnStation for the shack run, across
              bands, modes and decoder restarts, and share it with Transmit. The last callsign
              learned for a hash wins, the shack's own callsign uses only 22 bits and the
              bounded 22-bit table can evict old entries.
@@ -384,10 +384,10 @@ package WsjtRustReceiveRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-007-13'> 'Stations taken for the shack time' {
+    requirement <'CL-007-13'> 'OtherStations taken for the shack time' {
         subject receive : WsjtRustReceive::Receive;
-        doc /* Receive MUST give the shack time evidence of a decoded station when it writes a
-             message, except when the sender field identifies the shack. An unresolved sender
+        doc /* Receive MUST give the shack time evidence of a decoded OtherStation when it writes
+             a message, except when the sender field identifies the shack. An unresolved sender
              or a message without a sender still supplies evidence of decoding.
              Only a named sender in a standard, portable, Field Day or RTTY Roundup message or
              the full call in a nonstandard CQ can contribute an individual clock observation.
@@ -401,21 +401,21 @@ package WsjtRustReceiveRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-043-02'> 'Estimate from the stations heard' {
+    requirement <'CL-043-02'> 'Estimate from the OtherStations heard' {
         subject receive : WsjtRustReceive::Receive;
         doc /* Receive MUST ask the shack time for a correction at a receive period end when that
-             period heard a named station and enough distinct stations agree that the clock is
+             period heard a named OtherStation and enough distinct ones agree that the clock is
              off in the same direction. Each callsign has one vote from recent usable
              observations. A new source or an undecoded period with rhythm outside the decoder
              window clears previous observations.
-             The request is the negative median of the stations' timing votes on the PC clock,
+             The request is the negative median of the OtherStations' timing votes on the PC clock,
              expressed as an absolute correction. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-043-04'> 'The timing of the band told and coarsely corrected' {
         subject receive : WsjtRustReceive::Receive;
-        doc /* Receive MUST give the shack time stationDecoded with each decoded station and at
+        doc /* Receive MUST give the shack time stationDecoded with each decoded OtherStation and at
              the end of a receive period that decoded one. Without a decode it looks for the
              rhythm of the selected mode in the period audio. A consistent series of undecoded
              periods of that length, each outside the decoder window, gives rhythmOff.
@@ -493,7 +493,7 @@ package WsjtRustReceiveRequirements {
         objective { verify 'CL-065-01'; }
     }
 
-    verification <'TC-043-007'> 'Clock evidence from independent stations' {
+    verification <'TC-043-007'> 'Clock evidence from independent OtherStations' {
         subject receive : WsjtRustReceive::Receive;
         objective { verify 'CL-043-02'; verify 'CL-007-13'; }
     }

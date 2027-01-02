@@ -25,18 +25,17 @@ WSJT-X:
   not: [ExternalLog]
   source: "WSJT-X"
 
-# --- The shack and its stations ---
+# --- The shack and its OwnStations ---
 
 Shack:
   group: thing
-  is: "The program and its stations on one PC."
+  is: "The program and its OwnStations on one PC."
   for: "The operator can work several bands under one callsign with one radio and one log."
-  limits: "Its stations share the transmitter, settings and shack time."
+  limits: "Its OwnStations share the transmitter, settings and shack time."
   has: [OwnStation, ShackUI, ShackTime, ShackSettings, ShackLog, RadioController]
   not: [OwnStation]
   replaces: [supervisor, program (as the whole), profile (as the shack's files)]
-  source: "ours: WSJT-X runs one station per program instance, each with its own settings and
-    log"
+  source: "ours: each program instance of WSJT-X works alone, with its own settings and log"
 
 ProgramName:
   group: value
@@ -61,21 +60,22 @@ shackInService:
 
 OwnStation:
   group: thing
-  is: "One of the shack's stations, identified by the letter of its slice."
+  is: "One of the shack's parts that work on the air side by side, identified by the letter of its
+    slice."
   for: "The operator can work each band independently."
-  limits: "The band, OperatingMode, QSO and offsets belong to that station."
+  limits: "The band, OperatingMode, QSO and offsets belong to that OwnStation."
   has: [Receive, Transmit, BandPicture, QSO, Ranking, Auto, ManualSelector, StationUI]
   not: [OtherStation, Shack, Slice]
-  replaces: [instance (of WSJT-X), "station (alone, as one of the shack)"]
+  replaces: [instance (of WSJT-X), station]
   source: "ours: WSJT-X's program instance"
 
 OtherStation:
   group: thing
-  is: "A station on the air outside this shack, identified by callsign."
-  for: "The band picture, ranking and QSO can refer to the same station in different roles."
+  is: "Whoever is on the air outside this shack, identified by callsign."
+  for: "The band picture, ranking and QSO can refer to the same OtherStation in different roles."
   limits: "Another slice of the same shack is outside this term."
   not: [OwnStation, Fox]
-  replaces: [partner, DX station, "station (alone, as one outside the shack)"]
+  replaces: [partner, DX station, station]
   source: "amateur radio usage"
 
 WaitingCaller:
@@ -90,7 +90,7 @@ WaitingCaller:
 
 Operator:
   group: thing
-  is: "The person who works the shack and its stations."
+  is: "The person who works the shack and its OwnStations."
   for: "The person responsible for transmissions has control over the choice of band, mode and
     activity."
   not: [ShackAgent, Auto]
@@ -125,9 +125,9 @@ ShackUI:
 
 StationUI:
   group: thing
-  is: "The UI for one station."
-  for: "The operator can follow and control that station alongside the others."
-  limits: "A detached StationUI still belongs to its station."
+  is: "The UI for one OwnStation."
+  for: "The operator can follow and control that OwnStation alongside the others."
+  limits: "A detached StationUI still belongs to its OwnStation."
   specializes: [UI]
   has: [BandActivity, RxFrequency, Waterfall, Controls]
   not: [ShackUI]
@@ -135,15 +135,15 @@ StationUI:
 
 BandActivity:
   group: thing
-  is: "The station's list of its WaitingCallers and of the messages last decoded on its band, in the
-    order of the ranking."
+  is: "The OwnStation's list of its WaitingCallers and of the messages last decoded on its band, in
+    the order of the ranking."
   for: "The operator can compare possible QSOs and see the reasons for their order."
   not: [RxFrequency, BandPicture]
   source: "WSJT-X (Band Activity)"
 
 RxFrequency:
   group: thing
-  is: "The station's list of messages at its Rx offset or relevant to its QSO, including its own
+  is: "The OwnStation's list of messages at its Rx offset or relevant to its QSO, including its own
     transmissions."
   for: "The operator can follow an exchange amid other traffic on the band."
   not: [BandActivity, rxOffset]
@@ -158,7 +158,7 @@ Waterfall:
 Controls:
   group: thing
   is: "The buttons, selectors and status displays of a StationUI."
-  for: "The operator can direct one station and see the result."
+  for: "The operator can direct one OwnStation and see the result."
   source: "WSJT-X (the controls of its main window)"
 
 # --- The twins and the radio ---
@@ -174,7 +174,7 @@ twin:
 RadioController:
   group: thing
   is: "The twin of the shack's radio."
-  for: "The stations share one point of access to the radio."
+  for: "The OwnStations share one point of access to the radio."
   specializes: [twin]
   has: [SliceTwin, TransmitterTwin]
   not: [Radio]
@@ -183,8 +183,8 @@ RadioController:
 
 SliceTwin:
   group: thing
-  is: "The twin of the radio slice assigned to one station."
-  for: "The station can distinguish its chosen dial and RadioMode from the values the radio
+  is: "The twin of the radio slice assigned to one OwnStation."
+  for: "The OwnStation can distinguish its chosen dial and RadioMode from the values the radio
     reports."
   specializes: [twin]
   not: [Slice]
@@ -193,7 +193,7 @@ SliceTwin:
 TransmitterTwin:
   group: thing
   is: "The twin responsible for the radio's shared transmitter."
-  for: "The stations can share the transmitter without competing for it on the air."
+  for: "The OwnStations can share the transmitter without competing for it on the air."
   specializes: [twin]
   not: [Transmitter, Transmit]
   source: "ours: one WSJT-X owns its radio alone"
@@ -211,7 +211,7 @@ Radio:
 Slice:
   group: thing
   is: "A receive path with its own DialFrequency and RadioMode."
-  for: "Each station can listen on its chosen frequency."
+  for: "Each OwnStation can listen on its chosen frequency."
   not: [OwnStation, band]
   source: "amateur radio usage (a FlexRadio's slice receiver)"
 
@@ -242,14 +242,14 @@ RadioLinkLog:
 journal:
   group: thing
   is: "The local history of operating requests, actions, reasons and signal interruptions."
-  for: "The operator can reconstruct what happened at a station."
+  for: "The operator can reconstruct what happened at an OwnStation."
   not: [ShackLog, RadioLinkLog]
   source: "ours"
 
 Transmitter:
   group: thing
   is: "The radio's physical source of the outgoing signal."
-  for: "A station can put its message or Tune tone on the air."
+  for: "An OwnStation can put its message or Tune tone on the air."
   not: [TransmitterTwin, Transmit]
   source: "amateur radio usage"
 
@@ -257,8 +257,8 @@ Transmitter:
 
 ShackTime:
   group: thing
-  is: "The common time of the shack's stations, relative to the PC clock by the clock correction."
-  for: "All stations can align their periods with the band."
+  is: "The common time of the shack's OwnStations, relative to the PC clock by the clock correction."
+  for: "All OwnStations can align their periods with the band."
   specializes: [twin]
   has: [clockCorrection, ShackTimeCondition]
   not: [PCClock]
@@ -276,7 +276,7 @@ PCClock:
 ShackSettings:
   group: thing
   is: "The part responsible for shared settings and the values kept between runs."
-  for: "The operator can use one setup across stations and recover it on restart."
+  for: "The operator can use one setup across OwnStations and recover it on restart."
   has: [setting]
   replaces: [config, profile (as the settings)]
   also: the settings
@@ -285,13 +285,13 @@ ShackSettings:
 setting:
   group: value
   is: "An operator choice that applies to the shack as a whole."
-  for: "All stations can rely on the same value."
-  limits: "A selection specific to one station belongs to that station."
+  for: "All OwnStations can rely on the same value."
+  limits: "A selection specific to one OwnStation belongs to that OwnStation."
   source: "WSJT-X (its settings)"
 
 StationRecord:
   group: value
-  is: "The saved selections and operating values of a station identified by letter."
+  is: "The saved selections and operating values of an OwnStation identified by letter."
   for: "The operator can resume work on the same band and mode with the saved offsets."
   limits: "Work in progress and permission to transmit are outside this record."
   not: [OwnStation]
@@ -348,8 +348,8 @@ questionDirectory:
 
 ShackLog:
   group: thing
-  is: "The part responsible for the shack's QSO records across stations and callsigns."
-  for: "The operator and ranking have one history of the stations worked."
+  is: "The part responsible for the shack's QSO records across OwnStations and callsigns."
+  for: "The operator and ranking have one history of the OtherStations worked."
   has: [CallsignLog]
   not: [ExternalLog, CallsignLog]
   replaces: [logbook (as the shack's own)]
@@ -364,37 +364,37 @@ CallsignLog:
   not: [ShackLog]
   source: "ours: WSJT-X keeps one log for every callsign"
 
-# --- The parts of a station ---
+# --- The parts of an OwnStation ---
 
 BandPicture:
   group: thing
-  is: "One station's account of activity on its band, including messages and reception reports."
+  is: "One OwnStation's account of activity on its band, including messages and reception reports."
   for: "The QSO, ranking and operator can refer to the same observations."
-  limits: "Two stations on one band can hear different signals."
+  limits: "Two OwnStations on one band can hear different signals."
   has: [OtherStation]
   not: [BandActivity, Ranking]
   source: "ours: WSJT-X keeps its decoded text in its two panes"
 
 Receive:
   group: thing
-  is: "The part of a station responsible for decoding and measuring its SliceAudio."
-  for: "The station can tell what it hears and where signals lie."
+  is: "The part of an OwnStation responsible for decoding and measuring its SliceAudio."
+  for: "The OwnStation can tell what it hears and where signals lie."
   not: [Transmit, hear]
   replaces: [Rx control]
   source: "ours: WSJT-X's decoder and its main window"
 
 Transmit:
   group: thing
-  is: "The part of a station responsible for the outgoing message waveform and Tune tone."
-  for: "The station can send its message in the intended period and at the chosen offset."
+  is: "The part of an OwnStation responsible for the outgoing message waveform and Tune tone."
+  for: "The OwnStation can send its message in the intended period and at the chosen offset."
   not: [Receive, TransmitterTwin, transmission]
   replaces: [Tx control]
   source: "ours: WSJT-X's transmit in its main window"
 
 QSO:
   group: thing
-  is: "A radio exchange between a station of the shack and one other station."
-  for: "The operator can work a station through to a ValidQSO."
+  is: "A radio exchange between an OwnStation and one OtherStation."
+  for: "The operator can work an OtherStation through to a ValidQSO."
   limits: "An invitation by CQ alone establishes no exchange."
   has: [messageToSend, ReplyRule]
   not: [transmission, CompletedQSO]
@@ -413,8 +413,9 @@ ValidQSO:
 
 RunningQSO:
   group: thing
-  is: "A QSO in which both stations take part and which is still to become a ValidQSO."
-  for: "An exchange that both stations have begun is protected."
+  is: "A QSO in which OwnStation and OtherStation both take part and which is still to become a
+    ValidQSO."
+  for: "An exchange that both sides have begun is protected."
   limits: "The rules of the QSO say when a QSO is one. The QSO in progress also exists before the
     OtherStation has answered."
   specializes: [QSO]
@@ -430,24 +431,24 @@ QSOStage:
 
 Ranking:
   group: thing
-  is: "The station's assessment of decoded messages as opportunities for a QSO."
+  is: "The OwnStation's assessment of decoded messages as opportunities for a QSO."
   for: "Band Activity and Auto share one order of preference."
   limits: "The rules of the ranking say what the order is."
   has: [RankedMessage, RankingClass, RetryPause]
   not: [Auto, BandActivity, BandPicture]
-  source: "ours: WSJT-X answers the first station that calls"
+  source: "ours: WSJT-X answers the first OtherStation that calls"
 
 Auto:
   group: thing
-  is: "The operator-selectable function for working successive QSOs at one station."
-  for: "The operator can leave station selection to the shack."
+  is: "The operator-selectable function for working successive QSOs at one OwnStation."
+  for: "The operator can leave the choice of the OtherStation to the shack."
   not: [ManualSelector, Ranking, ShackAgent]
   replaces: [AutoOperation, Auto Tx]
   source: "ours: WSJT-X's Enable Tx sends what the operator chose; Auto is our label"
 
 ManualSelector:
   group: thing
-  is: "The part that represents the operator's choice of a station or CQ in manual operation."
+  is: "The part that represents the operator's choice of an OtherStation or CQ in manual operation."
   for: "The operator can initiate a QSO directly."
   not: [Auto]
   also: manual
@@ -457,7 +458,7 @@ ManualSelector:
 
 ExternalLog:
   group: thing
-  is: "An outside program that receives station information over the WSJT-X UDP protocol."
+  is: "An outside program that receives the OwnStations' information over the WSJT-X UDP protocol."
   for: "The operator can use logging and monitoring tools alongside the shack."
   not: [ShackLog]
   replaces: [logging program, LoggingProgram]
@@ -465,7 +466,7 @@ ExternalLog:
 
 PSKSpot:
   group: thing
-  is: "A report from PSK Reporter that one station heard another on a particular band and mode."
+  is: "A report from PSK Reporter that a receiver heard a sender on a particular band and mode."
   for: "The operator can judge where a signal was heard."
   limits: "Missing evidence leaves reception unknown."
   not: [DecodedMessage, hear]
@@ -475,7 +476,7 @@ PSKSpot:
 PSKReporter:
   group: thing
   is: "The internet service for sharing reports of radio reception."
-  for: "Stations can learn who hears whom."
+  for: "Everybody on the air can learn who hears whom."
   source: "amateur radio usage"
 
 ClubLog:
@@ -546,7 +547,7 @@ AudioEndpoint:
 DAX:
   group: thing
   is: "FlexRadio's digital audio exchange over the network."
-  for: "A station can receive audio from its own slice."
+  for: "An OwnStation can receive audio from its own slice."
   not: [AudioEndpoint, SoundDevice]
   source: "FlexRadio (DAX); WSJT-X reaches it through DAX's sound devices"
 
@@ -649,15 +650,15 @@ Message:
 DecodedMessage:
   group: thing
   is: "A received Message with its identity, decoding information and any recognized fields."
-  for: "The station's parts can refer to the same observation."
+  for: "The OwnStation's parts can refer to the same observation."
   limits: "Its number identifies it within one source."
   specializes: [Message]
   source: "WSJT-X (a decode)"
 
 transmission:
   group: thing
-  is: "One station's sending of a message in one period."
-  for: "The station can distinguish an actual signal from a message awaiting its turn."
+  is: "The sending of a message by one sender in one period."
+  for: "The OwnStation can distinguish an actual signal from a message awaiting its turn."
   limits: "A Tune tone is a separate use of the transmitter."
   not: [Message, Tune]
   replaces: [Tx (as a transmission)]
@@ -688,14 +689,14 @@ LogImport:
 
 confirmation:
   group: value
-  is: "Evidence from LoTW, a QSL card or eQSL that the other station confirms a QSO."
+  is: "Evidence from LoTW, a QSL card or eQSL that the OtherStation confirms a QSO."
   for: "The operator can distinguish confirmed QSOs from other logged QSOs."
   source: "ADIF (LOTW_QSL_RCVD, QSL_RCVD, EQSL_QSL_RCVD)"
 
 ContestSerial:
   group: value
   is: "The sequence number sent as part of a contest exchange."
-  for: "Stations working under one callsign can share a single sequence."
+  for: "OwnStations working under one callsign can share a single sequence."
   limits: "A sent serial belongs to the exchange even if the QSO ends unlogged."
   source: "amateur radio usage; WSJT-X (the serial of its EU VHF and RTTY Roundup messages)"
 
@@ -708,28 +709,28 @@ ADIF:
 period:
   group: value
   is: "One fixed interval of the OperatingMode on the shack time."
-  for: "The two stations can take turns transmitting and receiving."
+  for: "OwnStation and OtherStation can take turns transmitting and receiving."
   not: [ShackTime]
   replaces: [cycle, slot (as a time)]
   source: "the FT8 and FT4 protocol"
 
 ownParity:
   group: value
-  is: "The even or odd periods assigned to a station for transmission."
-  for: "The station can transmit when the other station listens."
+  is: "The even or odd periods assigned to an OwnStation for transmission."
+  for: "The OwnStation can transmit when the OtherStation listens."
   also: own period
   source: "WSJT-X (Tx even/1st)"
 
 StartWindow:
   group: value
   is: "The portion of a period in which a transmission can still begin."
-  for: "The station can tell whether there is time to answer a late decode."
+  for: "The OwnStation can tell whether there is time to answer a late decode."
   source: "WSJT-X"
 
 DecoderRun:
   group: thing
   is: "One pass of the decoder over the audio available for a period."
-  for: "A station can obtain messages in time to answer in the next period."
+  for: "An OwnStation can obtain messages in time to answer in the next period."
   source: "WSJT-X (a decoder pass)"
 
 PeriodDecoded:
@@ -747,7 +748,7 @@ MessageFamily:
 
 HashedCallsignTable:
   group: value
-  is: "A station's association of learned callsigns with their hashes."
+  is: "An OwnStation's association of learned callsigns with their hashes."
   for: "A shortened representation on the air can identify a known callsign."
   source: "WSJT-X (its hash tables); ours keeps it across a decoder restart"
 
@@ -762,19 +763,19 @@ DT:
   group: value
   is: "The difference in seconds between a received signal's start and its nominal start on shack
     time."
-  for: "The operator can judge the timing of received signals relative to the station."
+  for: "The operator can judge the timing of received signals relative to the OwnStation."
   source: "WSJT-X (DT)"
 
 SignalReport:
   group: value
-  is: "The received signal-to-noise ratio in dB as reported to the other station."
-  for: "The other station learns how well its signal was received."
+  is: "The received signal-to-noise ratio in dB as reported to the OtherStation."
+  for: "The OtherStation learns how well its signal was received."
   source: "amateur radio usage; WSJT-X (report)"
 
 QSOExchange:
   group: value
-  is: "The information the stations exchange, such as a SignalReport or the fields required by a
-    contest."
+  is: "The information OwnStation and OtherStation exchange, such as a SignalReport or the fields
+    required by a contest."
   for: "Each side knows what information completes its part of a QSO."
   replaces: [exchange (alone)]
   source: "amateur radio usage"
@@ -788,8 +789,8 @@ MeterReadings:
 
 Fox:
   group: thing
-  is: "The DXpedition station that can work several Hounds at once in Fox/Hound operation."
-  for: "A Hound can identify the station it is trying to work."
+  is: "The DXpedition that can work several Hounds at once in Fox/Hound operation."
+  for: "A Hound can identify the Fox it is trying to work."
   limits: "The shack can be a Hound only."
   not: [OtherStation]
   source: "WSJT-X (Fox)"
@@ -814,8 +815,8 @@ DXCCEntity:
 
 WorkedBefore:
   group: value
-  is: "Whether the current callsign's history includes a station, DXCCEntity, grid or zone under
-    the applicable criteria."
+  is: "Whether the current callsign's history includes an OtherStation, DXCCEntity, grid or zone
+    under the applicable criteria."
   for: "Ranking can distinguish new opportunities from prior work."
   limits: "Work under another callsign belongs to another history."
   not: [LoggedLast]
@@ -823,9 +824,9 @@ WorkedBefore:
 
 LoggedLast:
   group: value
-  is: "The other station of the latest applicable record in the current CallsignLog, on that
+  is: "The OtherStation of the latest applicable record in the current CallsignLog, on that
     record's band and OperatingMode."
-  for: "The log and the QSO refer to the same station."
+  for: "The log and the QSO refer to the same OtherStation."
   limits: "Contest selection and the contest's grid rule can affect this identity."
   not: [WorkedBefore, DuplicateQSO]
   source: "ours"
@@ -841,7 +842,7 @@ RankedMessage:
 RankingClass:
   group: value
   is: "The class the ranking gives a decoded OtherStation."
-  for: "Auto, the QSO and Band Activity agree what an OtherStation is to the station."
+  for: "Auto, the QSO and Band Activity agree what an OtherStation is to the OwnStation."
   limits: "The rules of the ranking say which classes there are and when each holds."
   not: [HighlightClass]
   source: "ours"
@@ -850,7 +851,7 @@ RetryPause:
   group: value
   is: "The time for which an OtherStation halted or given up waits on a given band and in a given
     OperatingMode."
-  for: "Other stations have a chance before another attempt."
+  for: "Another OtherStation has a chance before another attempt."
   limits: "The rules of the ranking say how long it lasts."
   not: [WorkedBefore]
   source: "ours"
@@ -874,15 +875,15 @@ HighlightClass:
 
 OperatorAlert:
   group: act
-  is: "An audible notice of a call or a station of interest."
+  is: "An audible notice of a call or an OtherStation of interest."
   for: "The operator can hear about an opportunity while looking away."
   source: "ours: WSJT-X's alert sounds"
 
 ignoreList:
   group: value
-  is: "One station's callsigns, patterns and DXCCEntities that the operator ignores, each until he
-    removes it."
-  for: "The operator can leave unwanted stations out of Auto's choices."
+  is: "The callsigns, patterns and DXCCEntities that the operator ignores at one OwnStation, each
+    until he removes it."
+  for: "The operator can leave unwanted OtherStations out of Auto's choices."
   source: "ours"
 
 CabrilloFile:
@@ -894,7 +895,7 @@ CabrilloFile:
 Multiplier:
   group: value
   is: "A distinct item, such as a grid square on a band, that multiplies a contest score."
-  for: "The operator can recognize stations that add a new multiplier."
+  for: "The operator can recognize OtherStations that add a new multiplier."
   source: "amateur radio usage (contest rules)"
 
 DuplicateQSO:
@@ -908,16 +909,16 @@ CQDirective:
   group: value
   is: "The word or digits between CQ and the callsign that identify the intended audience or
     event."
-  for: "The operator can recognize invitations that apply to the station."
+  for: "The operator can recognize invitations that apply to the OwnStation."
   source: "amateur radio usage"
 
-# --- The station's values ---
+# --- The OwnStation's values ---
 
 callsign:
   group: value
-  is: "The name under which a station operates on the air."
-  for: "QSOs and reports can identify the station."
-  limits: "The shack's stations share one callsign."
+  is: "The name under which somebody operates on the air."
+  for: "QSOs and reports can identify the sender and the receiver."
+  limits: "The shack's OwnStations share one callsign."
   not: [OtherStation]
   source: "amateur radio usage"
 
@@ -931,7 +932,7 @@ gridLocator:
 gridSquare:
   group: value
   is: "The square identified by the first four characters of a Maidenhead locator, such as JN37."
-  for: "Stations and PSKSpot receivers can be compared at the same geographic resolution."
+  for: "OtherStations and PSKSpot receivers can be compared at the same geographic resolution."
   not: [gridLocator, gridField, surroundings]
   source: "amateur radio usage"
 
@@ -945,24 +946,24 @@ gridField:
 
 surroundings:
   group: value
-  is: "A station's gridSquare and the neighbouring squares sharing an edge or corner, including
-    across the antimeridian."
-  for: "The operator can judge reception near a station of interest."
+  is: "An OtherStation's gridSquare and the neighbouring squares sharing an edge or corner,
+    including across the antimeridian."
+  for: "The operator can judge reception near an OtherStation of interest."
   limits: "At a pole there is no square beyond it."
   not: [gridSquare]
   source: "ours: WSJT-X has nothing alike"
 
 OperatingMode:
   group: value
-  is: "The signalling protocol of a station, FT8 or FT4."
-  for: "The station's receiver and transmitter share one message format and timing."
+  is: "The signalling protocol of an OwnStation, FT8 or FT4."
+  for: "The OwnStation's receiver and transmitter share one message format and timing."
   not: [Activity]
-  replaces: [mode (of the station)]
+  replaces: [mode (of the OwnStation)]
   source: "WSJT-X (mode)"
 
 band:
   group: value
-  is: "The amateur frequency band a station works on, such as 20m."
+  is: "The amateur frequency band an OwnStation works on, such as 20m."
   for: "The operator can choose working frequencies and power for that band."
   not: [Slice]
   source: "amateur radio usage"
@@ -986,7 +987,7 @@ RadioMode:
 workingFrequencies:
   group: value
   is: "The shack's set of DialFrequencies for each band and OperatingMode."
-  for: "The stations share the operator's frequency choices."
+  for: "The OwnStations share the operator's frequency choices."
   limits: "A band and mode can have several entries or none."
   source: "WSJT-X (Working Frequencies)"
 
@@ -994,26 +995,27 @@ UsualFrequency:
   group: value
   is: "The one working frequency at which a band is offered and taken for an OperatingMode when no
     other is named."
-  for: "The operator reaches the frequency most stations use by choosing the band alone."
+  for: "The operator reaches the frequency most OtherStations use by choosing the band alone."
   not: [workingFrequencies]
   source: "WSJT-X (preferred frequency)"
 
 rxOffset:
   group: value
   is: "The listening frequency within a slice's audio, measured above the DialFrequency."
-  for: "The operator can follow the other station's signal."
+  for: "The operator can follow the OtherStation's signal."
   source: "WSJT-X (Rx frequency)"
 
 txOffset:
   group: value
   is: "The frequency of the outgoing signal relative to the DialFrequency."
-  for: "The operator can choose where the station transmits."
+  for: "The operator can choose where the OwnStation transmits."
   source: "WSJT-X (Tx frequency)"
 
 FreeSlot:
   group: value
-  is: "A stretch of SliceAudio in which a transmission fits between the stations decoded lately."
-  for: "The operator and Auto can choose a place clear of the decoded stations."
+  is: "A stretch of SliceAudio in which a transmission fits between the OtherStations decoded
+    lately."
+  for: "The operator and Auto can choose a place clear of the decoded OtherStations."
   limits: "A FreeSlot describes recent reception and can hold a signal that nobody decoded."
   not: [Free]
   source: "ours: WSJT-X leaves the Tx offset to the operator"
@@ -1027,7 +1029,7 @@ OperatingStrategy:
 Contest:
   group: value
   is: "An event with its own exchange, scoring and duplicate rules."
-  for: "Stations working the event have a common basis for operating and scoring."
+  for: "All who work the event have a common basis for operating and scoring."
   limits: "The operator is responsible for observing the event's times and restrictions on
     automation."
   source: "amateur radio usage (each contest's rules)"
@@ -1035,21 +1037,21 @@ Contest:
 ContestFile:
   group: value
   is: "An ordered collection of contest definitions supplied with the shack or by the operator."
-  for: "The operator can use the contests relevant to the station."
+  for: "The operator can use the contests relevant to the OwnStation."
   has: [Contest]
   source: "ours: WSJT-X has a fixed list of special activities and no contest file"
 
 selectedStrategy:
   group: value
-  is: "The operating strategy chosen for one station."
-  for: "Each station can have its own priorities outside a contest."
+  is: "The operating strategy chosen for one OwnStation."
+  for: "Each OwnStation can have its own priorities outside a contest."
   not: [selectedContest]
   source: "ours"
 
 selectedContest:
   group: value
   is: "The contest chosen for the whole shack, with the time of selection."
-  for: "The stations share a scoring period, log and serial sequence."
+  for: "The OwnStations share a scoring period, log and serial sequence."
   limits: "A new selection marks a new contest period even for the same event."
   not: [selectedStrategy]
   source: "ours"
@@ -1062,22 +1064,22 @@ Activity:
 
 specialActivity:
   group: value
-  is: "The activity and exchange chosen at one station."
+  is: "The activity and exchange chosen at one OwnStation."
   for: "The operator can work a special activity without selecting a contest."
   not: [activityInForce]
   source: "WSJT-X (Special operating activity)"
 
 activityInForce:
   group: value
-  is: "The activity of the selected contest or, outside a contest, the station's specialActivity."
+  is: "The activity of the selected contest or, outside a contest, the OwnStation's specialActivity."
   for: "The decoder and the QSO have one interpretation of the exchange, and the band offers fit
     the activity."
   source: "ours"
 
 SelectionInForce:
   group: value
-  is: "The selected contest or, outside a contest, the station's selected operating strategy."
-  for: "The operator knows whose keys end the calls to a station or a CQ and give the change
+  is: "The selected contest or, outside a contest, the OwnStation's selected operating strategy."
+  for: "The operator knows whose keys end the calls to an OtherStation or a CQ and give the change
     points."
   limits: "Changing the values of the selected one is no change of the SelectionInForce."
   not: [selectedContest, selectedStrategy, activityInForce]
@@ -1087,14 +1089,15 @@ answerCallers:
   group: value
   is: "The operator's setting Answer callers, which says whether a WaitingCaller is answered with
     Auto off only after a CQ or always."
-  for: "The operator can have those who call him answered without the station calling anybody else."
+  for: "The operator can have those who call him answered without the OwnStation calling anybody
+    else."
   not: [autoOn]
   also: Answer callers
   source: "ours"
 
 busyWith:
   group: value
-  is: "The callsign of the station the other party is working in a different QSO."
+  is: "The callsign of whoever the OtherStation is working in a different QSO."
   for: "The agent can see a possible reason for a missing reply."
   limits: "An unknown callsign conveys no evidence of another QSO."
   not: [OtherStation]
@@ -1103,22 +1106,22 @@ busyWith:
 UnansweredCall:
   group: value
   is: "A transmission to an OtherStation that could have answered it but sent nothing new."
-  for: "The QSO and Auto can use the same measure of when to give a station up."
+  for: "The QSO and Auto can use the same measure of when to give an OtherStation up."
   not: [nothingNew, CallLimit]
   source: "ours"
 
 CallLimit:
   group: value
-  is: "The point at which the station gives an OtherStation up, measured in UnansweredCalls or in
+  is: "The point at which the OwnStation gives an OtherStation up, measured in UnansweredCalls or in
     change points."
-  for: "The operator decides how long a station is called."
+  for: "The operator decides how long an OtherStation is called."
   limits: "The rules of the QSO say what sets it and when it applies."
   not: [UnansweredCall]
   source: "ours"
 
 nothingNew:
   group: value
-  is: "Whether the other station's period after the newest transmission to it brought no message to
+  is: "Whether the OtherStation's period after the newest transmission to it brought no message to
     the shack that asks for another answer than the last one sent."
   for: "The QSO and Auto agree when the last message is repeated or a WaitingCaller is taken."
   limits: "A period can bring nothing new without counting as an UnansweredCall."
@@ -1152,7 +1155,7 @@ rememberTuneLevel:
 OutputPower:
   group: value
   is: "The radio's transmit power setting for a band."
-  for: "Stations on a band share one power setting."
+  for: "OwnStations on a band share one power setting."
   limits: "The Tx power recorded in a QSO is a separate value."
   not: [AudioDrive]
   source: "ours: WSJT-X has only its audio attenuation"
@@ -1160,7 +1163,7 @@ OutputPower:
 attenuator:
   group: value
   is: "How much the radio weakens all received signals before its receiver, in dB."
-  for: "The operator uses it where signals are too strong; forgotten, it hides weak stations."
+  for: "The operator uses it where signals are too strong; forgotten, it hides weak OtherStations."
   not: [preamp, OutputPower, AudioDrive]
   source: "amateur radio usage"
 
@@ -1194,39 +1197,40 @@ SWRFault:
 
 autoOn:
   group: value
-  is: "Whether the operator has enabled Auto at a station."
-  for: "The operator and the station's parts can tell who selects the next call."
+  is: "Whether the operator has enabled Auto at an OwnStation."
+  for: "The operator and the OwnStation's parts can tell who selects the next call."
   not: [onAir, transmitAllowed]
   source: "ours: WSJT-X's Enable Tx"
 
 transmitAllowed:
   group: value
-  is: "The station's permission for Transmit to use the transmitter."
-  for: "Receive and Transmit share the station's operating state."
+  is: "The OwnStation's permission for Transmit to use the transmitter."
+  for: "Receive and Transmit share the OwnStation's operating state."
   limits: "Permission alone says nothing about transmitter approval."
   not: [onAir]
   source: "ours"
 
 onAir:
   group: value
-  is: "Whether the transmitter twin's approval holds for the station's message or tone."
-  for: "Receive can identify periods affected by the station's own signal."
+  is: "Whether the transmitter twin's approval holds for the OwnStation's message or tone."
+  for: "Receive can identify periods affected by the OwnStation's own signal."
   limits: "Approval can include time outside the audible tone."
   not: [transmitAllowed]
   source: "ours"
 
 sliceLive:
   group: value
-  is: "Whether a slice is in service for its station with the values assigned to it."
-  for: "The station can distinguish a usable slice from a missing one."
+  is: "Whether a slice is in service for its OwnStation with the values assigned to it."
+  for: "The OwnStation can distinguish a usable slice from a missing one."
   limits: "A live slice can outlast a temporary loss of the RadioLink."
   not: [ReceiverNotReady]
   source: "ours"
 
 ReceiverNotReady:
   group: value
-  is: "The problem that a station has no live slice or that the RadioLink is missing (linkMissing)."
-  for: "The operator can tell that his station waits for the radio."
+  is: "The problem that an OwnStation has no live slice or that the RadioLink is missing
+    (linkMissing)."
+  for: "The operator can tell that his OwnStation waits for the radio."
   limits: "It says nothing about the audio. Whether the slice also supplies audio is Receive's
     receiveReady, which can be false while the receiver is ready."
   not: [sliceLive, SharedProblem]
@@ -1234,9 +1238,10 @@ ReceiverNotReady:
 
 SharedProblem:
   group: value
-  is: "A problem of the whole shack, which every station shows beside its own problems."
-  for: "The operator learns of it at whichever station he works."
-  limits: "A problem of one station, such as a refused transmission, shows at that station alone."
+  is: "A problem of the whole shack, which every OwnStation shows beside its own problems."
+  for: "The operator learns of it at whichever OwnStation he works."
+  limits: "A problem of one OwnStation, such as a refused transmission, shows at that OwnStation
+    alone."
   not: [ReceiverNotReady]
   also: shared problem
   source: "ours"
@@ -1249,8 +1254,8 @@ SliceCount:
 
 stationLetter:
   group: value
-  is: "The common identifier of a station and its slice, A through F."
-  for: "The operator can match a station to its slice and saved setup."
+  is: "The common identifier of an OwnStation and its slice, A through F."
+  for: "The operator can match an OwnStation to its slice and saved setup."
   source: "FlexRadio's slice letters"
 
 RadioChoice:
@@ -1268,7 +1273,7 @@ life:
 clockCorrection:
   group: value
   is: "The signed difference added to PC time to give shack time."
-  for: "The stations can follow the band's timing independently of the PC clock setting."
+  for: "The OwnStations can follow the band's timing independently of the PC clock setting."
   source: "ours: WSJT-X has none"
 
 ShackTimeCondition:
@@ -1302,14 +1307,14 @@ nextMessage:
   group: value
   is: "The message the QSO will send next unless it ends or goes to a WaitingCaller, if any."
   for: "The external log and the agent can see the intended text also while Transmit must wait."
-  limits: "The controls and the station status carry it under the name messageToSend."
+  limits: "The controls and the OwnStation's status carry it under the name messageToSend."
   not: [messageToSend]
   source: "ours"
 
 DXCall:
   group: value
   is: "The callsign selected from a Band Activity row for display in an external log."
-  for: "The operator can look up a station independently of a QSO."
+  for: "The operator can look up an OtherStation independently of a QSO."
   source: "WSJT-X (DX Call)"
 
 HaltCause:
@@ -1328,30 +1333,30 @@ TransmissionRefusal:
 
 QSOStart:
   group: act
-  is: "A request to call a particular station or to send CQ."
+  is: "A request to call a particular OtherStation or to send CQ."
   for: "Manual operation and Auto can ask for the same kind of exchange."
   limits: "A request can be refused."
   source: "ours"
 
 call:
   group: act
-  is: "An opening message directed to a particular station."
-  for: "The sender can invite that station to a QSO."
+  is: "An opening message directed to a particular addressee."
+  for: "The sender can invite the addressee to a QSO."
   not: [CQ, callsign]
   source: "amateur radio usage"
 
 CQ:
   group: act
   is: "A general invitation to make a QSO."
-  for: "Other stations can offer a reply."
+  for: "Whoever hears it can offer a reply."
   limits: "A directive can narrow the intended audience."
   source: "amateur radio usage"
 
 DoubleClick:
   group: act
-  is: "The operator's choice of a station by activating a message twice in Band Activity or Rx
-    Frequency."
-  for: "The operator can choose a station directly from a decoded message."
+  is: "The operator's choice of an OtherStation by activating a message twice in Band Activity or
+    Rx Frequency."
+  for: "The operator can choose an OtherStation directly from a decoded message."
   source: "WSJT-X (double-click on a decode)"
 
 Free:
@@ -1378,8 +1383,8 @@ ReplyRule:
 
 HaltQSO:
   group: act
-  is: "A request to end the current QSO or CQ at one station."
-  for: "The operator can leave an exchange while the station continues operating."
+  is: "A request to end the current QSO or CQ at one OwnStation."
+  for: "The operator can leave an exchange while the OwnStation continues operating."
   limits: "A message already on the air can finish."
   not: [EmergencyHalt]
   also: Halt QSO
@@ -1388,8 +1393,8 @@ HaltQSO:
 
 EmergencyHalt:
   group: act
-  is: "The common halt of radio operation at every station in the shack."
-  for: "The operator can stop the whole shack without locating the transmitting station."
+  is: "The common halt of radio operation at every OwnStation in the shack."
+  for: "The operator can stop the whole shack without locating the transmitting OwnStation."
   limits: "Stopping the shack's transmissions does not clear a radio fault."
   has: [HaltCause]
   not: [HaltQSO]
@@ -1427,21 +1432,21 @@ PowerTarget:
 decode:
   group: act
   is: "The recovery of a message from received SliceAudio."
-  for: "A station can identify traffic on its band."
+  for: "An OwnStation can identify traffic on its band."
   not: [hear]
   source: "WSJT-X (decode)"
 
 hear:
   group: act
-  is: "Reception of a signal evidenced by a decode at the receiving station."
-  for: "The operator can distinguish local reception from a report that another station heard the
+  is: "Reception of a signal evidenced by a decode at the receiver."
+  for: "The operator can distinguish local reception from a report that somebody else heard the
     shack."
   not: [decode]
   source: "amateur radio usage"
 
 Hound:
   group: act
-  is: "The station calling a Fox in FT8 Fox/Hound operation."
+  is: "Whoever calls a Fox in FT8 Fox/Hound operation."
   for: "The operator can work a DXpedition using the Fox's exchange."
   not: [Fox]
   source: "WSJT-X (Hound)"
@@ -1465,7 +1470,7 @@ RadioSettings:
 
 LogAgain:
   group: act
-  is: "The operator's request to resend a station's last logged QSO to an external log."
+  is: "The operator's request to resend an OwnStation's last logged QSO to an external log."
   for: "An external log that missed the original report can receive it without another local
     entry."
   also: Log again

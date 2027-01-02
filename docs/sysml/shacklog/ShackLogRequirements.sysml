@@ -20,10 +20,10 @@ package WsjtRustShackLogRequirements {
 
     requirement <'CL-010-23'> 'The shack log kept whole' {
         subject shackLog : WsjtRustShackLog::ShackLog;
-        doc /* The shack log MUST keep every record of the shack's stations whole and in the order
-             it took them, from one run of the shack to the next, in the file of its callsign log
+        doc /* The shack log MUST keep every record of the shack's OwnStations whole and in the
+             order it took them, from one run of the shack to the next, in the file of its callsign log
              in the settings' runDirectory (LogFile), and give its readers the records as they
-             are. Every station of the shack logs to this one shack log.
+             are. Every OwnStation of the shack logs to this one shack log.
              A record kept is never changed and never removed; only a LogImport adds a
              confirmation to it ('CL-010-18'), and an upload to LoTW marks it sent ('CL-010-33').
              A change of a file is made whole or not at all. A write error ends only the change it
@@ -58,7 +58,7 @@ package WsjtRustShackLogRequirements {
              Two callsigns are the same only when all their characters are, without regard to
              letter case: HB9BLA and HB9BLA/P have two logs.
              The present callsign log gives ranking the records (workedBeforePort) and the
-             stations' QSOs the ContestSerial and the LoggedLast station (completedQSOPort,
+             OwnStations' QSOs the ContestSerial and the LoggedLast (completedQSOPort,
              CL-010-51), and answers the exports. A run that starts with an empty callsign has none:
              no record is given, nextContestSerial is 1, an ExportLog gives a file without a record,
              and an ExportCabrillo is refused.
@@ -109,9 +109,9 @@ package WsjtRustShackLogRequirements {
 
     requirement <'CL-010-04'> 'QSOs kept in the shack log' {
         subject shackLog : WsjtRustShackLog::ShackLog;
-        doc /* For 'FR-056' the shack log MUST take every CompletedQSO a station's QSO hands it,
-             without a question to the operator, keep it as one record, and say what became of it:
-             a QSOKept to every station's controls when it is kept, an entry in notLoggedQSOs
+        doc /* For 'FR-056' the shack log MUST take every CompletedQSO an OwnStation's QSO hands
+             it, without a question to the operator, keep it as one record, and say what became of it:
+             a QSOKept to every OwnStation's controls when it is kept, an entry in notLoggedQSOs
              when its write met a write error ('CL-010-23').
              A QSO handed again that is kept already adds nothing. The shack log does not try one
              not logged again by itself; its entry stands for the rest of the run.
@@ -129,15 +129,15 @@ package WsjtRustShackLogRequirements {
         objective { verify 'CL-010-04'; }
     }
 
-    requirement <'CL-010-51'> 'The LoggedLast station' {
+    requirement <'CL-010-51'> 'The LoggedLast' {
         subject shackLog : WsjtRustShackLog::ShackLog;
-        doc /* For 'FR-056' the shack log MUST tell every station's QSO which is the LoggedLast
-             station (stationLoggedLast via completedQSOPort).
-             He is the other station of the last QSO in the present callsign log (CL-010-37): the
+        doc /* For 'FR-056' the shack log MUST tell every OwnStation's QSO which is the LoggedLast
+             (stationLoggedLast via completedQSOPort).
+             He is the OtherStation of the last QSO in the present callsign log (CL-010-37): the
              record with the latest end ('qso_date_off' and 'time_off'), of several the last in the
              order of the shack log; of a record that lacks a field of its end the start counts
-             ('qso_date' and 'time_on'). It counts whichever station of the shack logged the QSO,
-             also one of a LogImport; a QSO not logged (CL-010-04) does not count.
+             ('qso_date' and 'time_on'). It counts whichever OwnStation of the shack logged the
+             QSO, also one of a LogImport; a QSO not logged (CL-010-04) does not count.
              He is it on the effective band of that record and in the OperatingMode of its ADIF mode
              (CL-010-04), however long ago the QSO was, and until another record is the last. There
              is none while the log is empty, and none where that band is unknown or that mode is
@@ -147,12 +147,12 @@ package WsjtRustShackLogRequirements {
              start as 'CL-063-09' says, also where the contest's count leaves it out as a
              DuplicateQSO; under perBandGrid only for the grid locator of the record (gridLocator), and for
              every one where the record has none.
-             stationLoggedLast holds for a station when it has his callsign and the band and the
-             OperatingMode asked for, and, where it has a gridLocator and the message or the QSO
+             stationLoggedLast holds for an OtherStation when it has his callsign and the band and
+             the OperatingMode asked for, and, where it has a gridLocator and the message or the QSO
              asked about has a grid locator of his, the first four characters of that one are the
              same, without regard to letter case. Without a grid locator of his it holds. Two
              callsigns are the same only when all their characters are, without regard to letter
-             case: K1ABC and K1ABC/P are two stations. */
+             case: K1ABC and K1ABC/P are two OtherStations. */
         require 'CL-010-04' { in :>> shackLog = shackLog; }
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -217,8 +217,8 @@ package WsjtRustShackLogRequirements {
     requirement <'CL-085-03'> 'The ContestSerial' {
         subject shackLog : WsjtRustShackLog::ShackLog;
         doc /* The shack log MUST keep the ContestSerial the shack transmits next, one in each
-             callsign log for all stations of the shack, from one run to the next, and give that of
-             the present one to every station's QSO (nextContestSerial via completedQSOPort).
+             callsign log for all OwnStations of the shack, from one run to the next, and give that
+             of the present one to every OwnStation's QSO (nextContestSerial via completedQSOPort).
              At a ContestSerialSent it becomes one higher than the serial sent, unless it is higher
              already: a serial is used once it is on the air, also when its QSO is halted later.
              Each selection of a contest for the shack ('CL-063-10') sets it to 1, and at a start
@@ -229,18 +229,18 @@ package WsjtRustShackLogRequirements {
     requirement <'CL-112-05'> 'A logged QSO given to the external log' {
         subject shackLog : WsjtRustShackLog::ShackLog;
         doc /* The shack log MUST give the external log each record it keeps of a CompletedQSO,
-             once, when it is kept; give it again the last record of a station when the operator
-             asks with LogAgain in that station's controls; and give it each DXCall a click in
-             Band Activity gives (externalLogPort).
+             once, when it is kept; give it again the last record of an OwnStation when the
+             operator asks with LogAgain in that OwnStation's controls; and give it each DXCall a
+             click in Band Activity gives (externalLogPort).
              Each record goes as QSO Logged and then Logged ADIF over the externalLogMessages
              connection to each open UDPTarget that selects them.
              No record of a LogImport and no QSO not logged is given.
              LogAgain (via logAgainPort) is for an external log that missed the QSO and
-             adds nothing to the shack log. Its answer (LogAgainAnswer) says whether the station
+             adds nothing to the shack log. Its answer (LogAgainAnswer) says whether the OwnStation
              has a record kept in this run. */
         @DiffersFromSource {
             what = "WSJT-X's Log QSO logs the QSO in progress; LogAgain only gives the "
-                + "station's last record again, since logging follows 'FR-056' ('CL-112-05').";
+                + "OwnStation's last record again, since logging follows 'FR-056' ('CL-112-05').";
         }
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -250,9 +250,9 @@ package WsjtRustShackLogRequirements {
         doc /* While the shack is in service (shackInService, 'CL-005-09'), the
              externalLogMessages connection MUST keep a link to every enabled UDPTarget of the
              settings and send each the messages of the WSJT-X UDP protocol it selects
-             (UDPMessage), each station as one instance of that protocol.
-             A station's Id is the instance name (ProtocolValues::instanceName), " - " and the
-             station's letter; every datagram carries the Id of the station it is of.
+             (UDPMessage), each OwnStation as one instance of that protocol.
+             An OwnStation's Id is the instance name (ProtocolValues::instanceName), " - " and the
+             OwnStation's letter; every datagram carries the Id of the OwnStation it is of.
              No link opens before the shack is in service, so a start that ends refused sends
              nothing. When the shack goes out of service every link closes at once, a UDPTarget
              that selects Close getting it first.
@@ -275,16 +275,16 @@ package WsjtRustShackLogRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-040-07'> 'The Status of each station' {
+    requirement <'CL-040-07'> 'The Status of each OwnStation' {
         subject link : WsjtRustShackLog::ExternalLogLink;
         doc /* The externalLogMessages connection MUST give each open UDPTarget that selects Status
-             the Status of each station (stationStatus via stationReportsPort), when its link opens
-             and whenever a value of that station's Status changes, and at no other time.
-             Its DX call is the other station of the station's QSO or the callsign the operator
-             clicked last in the station's Band Activity (dxCallGiven), whichever changed last. */
+             the Status of each OwnStation (stationStatus via stationReportsPort), when its link
+             opens and whenever a value of that OwnStation's Status changes, and at no other time.
+             Its DX call is the OtherStation of the OwnStation's QSO or the callsign the operator
+             clicked last in the OwnStation's Band Activity (dxCallGiven), whichever changed last. */
         @DiffersFromSource {
-            what = "WSJT-X's DX call is its DX Call field, which calling a station sets; the "
-                + "station's is also the callsign the operator clicks in Band Activity, "
+            what = "WSJT-X's DX call is its DX Call field, which calling an OtherStation sets; the "
+                + "OwnStation's is also the callsign the operator clicks in Band Activity, "
                 + "whichever changed last ('CL-040-07').";
         }
         @ImplementedIn {
@@ -295,24 +295,24 @@ package WsjtRustShackLogRequirements {
 
     requirement <'CL-040-04'> 'Each decoded message sent once' {
         subject shackLog : WsjtRustShackLog::ShackLog;
-        doc /* The shack log MUST send each decoded message a station's band picture gives it
+        doc /* The shack log MUST send each decoded message an OwnStation's band picture gives it
              (stationDecode via stationReportsPort) once, as Decode, over the externalLogMessages
              connection to each open UDPTarget that selects Decode, and never again: not at
              LogAgain and not to a link that opens later.
-             A message that comes so soon after the station's DecodesCleared that it can be of the
-             band before is not sent. */
+             A message that comes so soon after the OwnStation's DecodesCleared that it can be of
+             the band before is not sent. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-040-10'> 'Clear on a band change' {
         subject shackLog : WsjtRustShackLog::ShackLog;
-        doc /* The shack log MUST send Clear once for each DecodesCleared a station's band picture
-             gives it (decodesCleared via stationReportsPort), over the externalLogMessages
+        doc /* The shack log MUST send Clear once for each DecodesCleared an OwnStation's band
+             picture gives it (decodesCleared via stationReportsPort), over the externalLogMessages
              connection to each open UDPTarget that selects Clear, and at no other time. */
         @DiffersFromSource {
             what = "WSJT-X sends Clear when the operator erases Band Activity and when it "
-                + "closes, and none at a band change; the shack sends it at each change of a "
-                + "station's band, and Erase, which empties only the station's view, sends none "
+                + "closes, and none at a band change; the shack sends it at each change of an "
+                + "OwnStation's band, and Erase, which empties only the OwnStation's view, sends none "
                 + "('CL-040-10').";
         }
         @BuildStatus { build = BuildProgress::built; }

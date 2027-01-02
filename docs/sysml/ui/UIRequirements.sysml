@@ -10,24 +10,24 @@ package WsjtRustUIRequirements {
              where 'CL-037-02' says when the receiver is told as not ready. Between updates only
              shack time and the remaining Tune time run on, and both stop advancing on loss of the
              UI's link.
-             The operator must be able to read the station's messages and hit the intended
+             The operator must be able to read the OwnStation's messages and hit the intended
              control or row at any supported size. On a TouchDevice text keeps its size
-             and the page scrolls where it must. On any other device the whole station stays in
-             view. The tab and detached window identify the
-             station by letter and band.
+             and the page scrolls where it must. On any other device the whole OwnStation stays
+             in view. The tab and detached window identify the
+             OwnStation by letter and band.
              A refusal or failure must say why, even when repeated. The reason appears at the
              relevant field, list or question while open, or in that UI's result until its next
              request, subject to CL-037-02, CL-073-01 and the editor's rules. An outcome given
              as a value appears with that value.
              For each received row of Band Activity and Rx Frequency the StationUI MUST tell the
-             operator why it has its highlight, what of its station is not WorkedBefore and the
+             operator why it has its highlight, what of its OtherStation is not WorkedBefore and the
              reason ranking gives.
              The StationUI offers the BandOffers in the order given, also takes a DialFrequency
              the operator types, and sends either as ChooseBand.
              While the radio tells its attenuator, the StationUI offers to switch it
-             (SetAttenuator), and then the station's result follows attenuatorRefusal as it does
+             (SetAttenuator), and then the OwnStation's result follows attenuatorRefusal as it does
              bandRefusal after ChooseBand. It shows the preamp only while it is on.
-             Once the operator link accepts ChooseBand the station's result follows
+             Once the operator link accepts ChooseBand the OwnStation's result follows
              bandRefusal, possibly still the prior value, until its next request or a complete
              new opening. A link refusal has its own message instead.
              While Auto is on the page disables only what the operator cannot do then
@@ -65,26 +65,26 @@ package WsjtRustUIRequirements {
 
     requirement <'CL-010-08'> 'The keyboard' {
         subject ui : WsjtRustUI::UI;
-        doc /* The UI MUST support browser keyboard operation without station shortcuts. Enter on a
-             focused Band Activity row gives the DXCall alone, and a keyboard menu request offers
+        doc /* The UI MUST support browser keyboard operation without shortcuts for an OwnStation.
+             Enter on a focused Band Activity row gives the DXCall alone, and a keyboard menu request offers
              no row action. Esc dismisses the open question or otherwise the overlay, except for
              the mandatory settings question. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-010-14'> 'The period on the shack time and whether the station is on the air' {
+    requirement <'CL-010-14'> 'The period on the shack time and whether the OwnStation is on the air' {
         subject controls : WsjtRustUI::Controls;
         doc /* The controls MUST show periodGonePct as transmit reports it on shack time, without
              advancing it locally. At every width the period indicator tells by onAir whether the
-             station is on the air, independently of period progress and even while
+             OwnStation is on the air, independently of period progress and even while
              transmitCondition is unknown. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-111-04'> 'Whether a detached station may transmit' {
+    requirement <'CL-111-04'> 'Whether a detached OwnStation may transmit' {
         subject ui : WsjtRustUI::StationUI;
         doc /* While detached, the StationUI MUST show in its window at every width whether the
-             station may transmit. In the frame its tab shows it ('CL-010-30'). */
+             OwnStation may transmit. In the frame its tab shows it ('CL-010-30'). */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -124,10 +124,10 @@ package WsjtRustUIRequirements {
     }
 
     requirement <'CL-010-49'>
-    'A row marked whose other station, or a receiver near it, heard the own station' {
+    'A row marked whose OtherStation, or a receiver near it, heard the OwnStation' {
         subject bandActivity : WsjtRustUI::BandActivity;
-        doc /* Band Activity MUST tell the operator when a station or a receiver in its
-             surroundings heard the own station, with the reason from heardByReceivers. A direct
+        doc /* Band Activity MUST tell the operator when an OtherStation or a receiver in its
+             surroundings heard the OwnStation, with the reason from heardByReceivers. A direct
              report takes priority even without a grid square. Marks follow the reports as they
              change or expire. */
         @BuildStatus { build = BuildProgress::built; }
@@ -141,8 +141,8 @@ package WsjtRustUIRequirements {
     requirement <'CL-057-03'> 'The period shown' {
         subject bandActivity : WsjtRustUI::BandActivity;
         doc /* Below the callers on top ('CL-010-09') Band Activity MUST show the last receive
-             period alone, also one without a decode, and indicate whether the station transmitted
-             since and whether decoding fell behind. In Hound activity the operator also sees that
+             period alone, also one without a decode, and indicate whether the OwnStation
+             transmitted since and whether decoding fell behind. In Hound activity the operator also sees that
              period's Fox verification results.
              A period is identified by source and start, with an empty repeat for a known start,
              or one with such callers alone, preserving its rows across a source change. A
@@ -154,8 +154,8 @@ package WsjtRustUIRequirements {
 
     requirement <'CL-057-04'> 'Nothing of the former band in the message lists' {
         subject ui : WsjtRustUI::StationUI;
-        doc /* Once the station is on another band, the StationUI MUST show nothing of the former
-             band, neither in the period of Band Activity with its indications nor in the messages
+        doc /* Once the OwnStation is on another band, the StationUI MUST show nothing of the
+             former band, neither in the period of Band Activity with its indications nor in the messages
              of Rx Frequency.
              A message decoded from a period that began before the change counts as one of the
              former band and stays out of Rx Frequency. Band Activity MAY still show such a period
@@ -169,7 +169,7 @@ package WsjtRustUIRequirements {
     }
 
     verification <'TC-010-044'>
-    'One receive period, the contest tally kept, and the station clicked is the one called'
+    'One receive period, the contest tally kept, and the OtherStation clicked is the one called'
     {
         subject ui : WsjtRustUI::StationUI;
         objective {
@@ -193,7 +193,7 @@ package WsjtRustUIRequirements {
     requirement <'CL-037-05'> 'What the pointer and the keys do on a row' {
         subject bandActivity : WsjtRustUI::BandActivity;
         doc /* On a click, tap or Enter on a row, Band Activity MUST give the shack log the
-             sender's callsign as DXCall with the station letter, even under Auto, without
+             sender's callsign as DXCall with the stationLetter, even under Auto, without
              changing a QSO or transmission. Without a resolved sender it gives no DXCall or menu.
              A DoubleClick or double tap also sends one StationChosen for the first row hit, even
              after a redraw or for a row of any class or none. Its source, message number and
@@ -210,8 +210,8 @@ package WsjtRustUIRequirements {
 
     requirement <'CL-039-04'> 'The operating strategy line above Band Activity' {
         subject ui : WsjtRustUI::StationUI;
-        doc /* The StationUI MUST distinguish the station's operating strategy from the shack's
-             selected contest and show the current selection, missing continent, ended contest and
+        doc /* The StationUI MUST distinguish the OwnStation's operating strategy from the
+             shack's selected contest and show the current selection, missing continent, ended contest and
              available tally. Choosing a strategy during a contest changes the strategy only if
              clearing the contest succeeds.
              The tally counts the log, not the period. While the same contest selection stands it
@@ -229,7 +229,7 @@ package WsjtRustUIRequirements {
              within the period must preserve the operator's scroll position and keyboard focus.
              Neither that nor a line, problem or result that comes or goes elsewhere on the page
              moves the rows under the pointer or changes the scale of the page, so the operator
-             calls the station he aims at. No text is cut off.
+             calls the OtherStation he aims at. No text is cut off.
              This has two limits. Where the lists have no more height to give, the page may become
              smaller as a whole or, on a TouchDevice, scroll. On a small TouchDevice, where the
              parts stand one below the other and the page scrolls, what comes or goes elsewhere on
@@ -245,14 +245,14 @@ package WsjtRustUIRequirements {
     requirement <'CL-050-09'> 'Rx Frequency' {
         subject rxFrequency : WsjtRustUI::RxFrequency;
         doc /* Rx Frequency MUST show the messages marked for it and, unless disabled, the
-             station's sent messages, oldest first.
+             OwnStation's sent messages, oldest first.
              An opening supplies up to RxFrequencyRows::atOpening recent rows. Only a DoubleClick
              or double tap on a received row with a RankedMessage requests a call, using the
              identity and destination of CL-037-05. If that message is unavailable the page
-             reports the refusal without selecting a different station.
-             The page shows the PSK Reporter connection, who hears the station and whether the
-             other station in the QSO hears it. It distinguishes a negative report, missing
-             information, a station that does not report and a lost reception report. */
+             reports the refusal without selecting a different OtherStation.
+             The page shows the PSK Reporter connection, who hears the OwnStation and whether the
+             OtherStation in the QSO hears it. It distinguishes a negative report, missing
+             information, an OtherStation that does not report and a lost reception report. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -268,11 +268,11 @@ package WsjtRustUIRequirements {
         }
     }
 
-    requirement <'CL-037-02'> 'The problems of the station and the shack in one field' {
+    requirement <'CL-037-02'> 'The problems of the OwnStation and the shack in one field' {
         subject controls : WsjtRustUI::Controls;
         doc /* The controls MUST tell in one field, also in a detached window, the problems of the
-             station and the sharedProblems, errors before warnings, each readable in full and
-             also beside the one it follows from. The station's are the emergency halt cause,
+             OwnStation and the sharedProblems, errors before warnings, each readable in full and
+             also beside the one it follows from. The OwnStation's are the emergency halt cause,
              ReceiverNotReady, valueNotSetBack of its slice twin, audio trouble, failed external
              logs and the refusals of transmit and of the transmitter twin. The field explains
              recovery where Tune can clear a fault.
@@ -286,7 +286,7 @@ package WsjtRustUIRequirements {
              A problem that is the present emergency halt cause is told once, with the halt, which
              then gives it in place of the general cause: for swrFault the levelWarning swrFault,
              for radioError keyNotConfirmed and linkError, for radioDiffers valueNotSetBack of the
-             transmitter twin and of the station's slice twin. If the problem outlasts the halt
+             transmitter twin and of the OwnStation's slice twin. If the problem outlasts the halt
              cause, it stands by itself.
              Pressing a shared problem with a settingsSection gives ShowSettings.
              Loss of the UI's link takes precedence over the problems, and a reported new build
@@ -307,7 +307,7 @@ package WsjtRustUIRequirements {
              Halt QSO, Emergency halt and Log again. They show remaining Tune time, an
              SWRFault by a mark on the Tune button, and the special activity including Hound
              verification.
-             By the QSO's callsCQ they show whether the station calls CQ, also with Auto on. With
+             By the QSO's callsCQ they show whether the OwnStation calls CQ, also with Auto on. With
              Auto off the CQ button gives StartCQ or, while callsCQ is true, HaltQSO.
              Tx=Rx asks the QSO for MoveToRxOffset and starts no transmission.
              While Auto is on the StationUI holds back StartCQ even if requested through the
@@ -320,7 +320,7 @@ package WsjtRustUIRequirements {
     requirement <'CL-050-05'> 'The calls left, the Hound\'s limit and the QSO logged' {
         subject controls : WsjtRustUI::Controls;
         doc /* The controls MUST show that a Hound's limit is reached and after how many more calls
-             the station called is left. The operator must be able to tell a newly logged QSO
+             the OtherStation called is left. The operator must be able to tell a newly logged QSO
              from a QSO already in the log. */
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -343,14 +343,14 @@ package WsjtRustUIRequirements {
 
     requirement <'CL-227-01'> 'The shack\'s settings' {
         subject shackUI : WsjtRustUI::ShackUI;
-        doc /* The ShackUI MUST let the operator inspect and change shared settings while stations
-             run. The BrowserPage requests the open ShackSettingsSection on its socket and again on
+        doc /* The ShackUI MUST let the operator inspect and change shared settings while
+             OwnStations run. The BrowserPage requests the open ShackSettingsSection on its socket and again on
              reconnection, retaining the strategies subscription while editor changes wait. The
              radio list is requested on opening its tab and again on reconnection.
              Unknown values cannot be edited and retained tab values are stale until refreshed.
              Changes go to the owner, with separate requests for collection members and display
-             settings shared across stations. A requested tab waits for pending edits and stays put
-             on a visible failure until the operator asks again. Refreshes and file actions do not
+             settings shared across OwnStations. A requested tab waits for pending edits and stays
+             put on a visible failure until the operator asks again. Refreshes and file actions do not
              hold the tab.
              The page checks input form, sends working frequencies in whole Hz and leaves range
              decisions to the owner. The transmitter twin supplies drive, power and level values,
@@ -365,7 +365,7 @@ package WsjtRustUIRequirements {
              An import outcome stays on this page across reconnections and restarts until another
              import or reload, with corrections, omissions and any callsign logs written before
              failure. ADIF and contest Cabrillo exports go to the browser.
-             The operator can identify missing LoTW station locations and inspect the QSOs supplied
+             The operator can identify missing LoTWStationLocations and inspect the QSOs supplied
              for records TQSL cannot sign, including how many more remain. The page offers no
              general log record list. */
         require 'CL-097-12' { in :>> shackUI = shackUI; }
@@ -407,13 +407,13 @@ package WsjtRustUIRequirements {
         }
     }
 
-    requirement <'CL-227-02'> 'The station\'s settings' {
+    requirement <'CL-227-02'> 'The OwnStation\'s settings' {
         subject controls : WsjtRustUI::Controls;
-        doc /* Station settings MUST send Tx power and propagation mode together to the station in
-             SetLogFields. Set level asks transmit for FindLevel and shows its refusal. For
+        doc /* The OwnStation's settings MUST send Tx power and propagation mode together to the
+             OwnStation in SetLogFields. Set level asks transmit for FindLevel and shows its refusal. For
              findingEnded, which does not tell whether the finding succeeded, it says that the
              finding has ended and that its result stands in the shack's Settings, which show the
-             result of the last LevelFinding of any station. Retain choices, display settings
+             result of the last LevelFinding of any OwnStation. Retain choices, display settings
              and operating strategies belong to the shack. */
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -422,12 +422,12 @@ package WsjtRustUIRequirements {
         subject shackUI : WsjtRustUI::ShackUI;
         doc /* The ShackUI MUST provide tab A even when inactive and access to each active
              StationUI in a tab or its own window. The tab tells at every width whether its
-             station may transmit, by the transmitCondition that the frame reads from the
-             station's controls. The settings keep the selected station and window places
-             across starts, including places of inactive stations. A kept selection
-             takes effect when the station becomes active unless another choice has intervened.
+             OwnStation may transmit, by the transmitCondition that the frame reads from the
+             OwnStation's controls. The settings keep the selected OwnStation and window places
+             across starts, including places of inactive OwnStations. A kept selection takes
+             effect when the OwnStation becomes active unless another choice has intervened.
              Opening a detached window requires the operator's action. If the browser refuses, the
-             station explains how to allow it and remains accessible in its tab. Returning or
+             OwnStation explains how to allow it and remains accessible in its tab. Returning or
              closing that window restores tab operation. */
         require 'CL-010-31' { in :>> shackUI = shackUI; }
         require 'CL-037-03' { in :>> shackUI = shackUI; }
@@ -435,7 +435,7 @@ package WsjtRustUIRequirements {
     }
 
     verification <'TC-010-021'>
-    'The frame, its tabs, its Emergency halt, and the shared problems without a station'
+    'The frame, its tabs, its Emergency halt, and the shared problems without an OwnStation'
     {
         subject shackUI : WsjtRustUI::ShackUI;
         objective { verify 'CL-010-30'; verify 'CL-010-31'; verify 'CL-037-03'; }
@@ -492,13 +492,13 @@ package WsjtRustUIRequirements {
              field's refusal in place.
              Each BrowserPage orders settings requests sharing a revision, using the latest known
              revision and counting accepted changes. Whole Cabrillo headers, external log lists
-             and LoTW station locations retain their base revision adjusted for the page's own
+             and LoTWStationLocations retain their base revision adjusted for the page's own
              changes so outside changes can cause refusal. Separate collection actions stay
              distinct.
              Halts and immediate offset actions bypass waiting edits, with a later offset
              action displacing a waiting edit of that offset. Shutdown prevents queued settings
-             requests from being sent on restart and reports dropped station requests. The
-             strategy editor keeps its own order under CL-097-12. */
+             requests from being sent on restart and reports dropped requests of the OwnStations.
+             The strategy editor keeps its own order under CL-097-12. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -547,11 +547,11 @@ package WsjtRustUIRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-042-08'> 'A station that calls the shack rings' {
+    requirement <'CL-042-08'> 'An OtherStation that calls the shack rings' {
         subject bandActivity : WsjtRustUI::BandActivity;
         doc /* For a new OperatorAlert marked callsOwnStation, Band Activity MUST identify the
-             station calling the shack in the notification and use the distinctive phone ring
-             alone under the alert settings. */
+             OtherStation calling the shack in the notification and use the distinctive phone
+             ring alone under the alert settings. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -560,8 +560,8 @@ package WsjtRustUIRequirements {
         doc /* The waterfall MUST use receive's spectrum, readiness, level and free slot status.
              It shows the senders' callsigns on the decoded signals, in the colour ranking gives
              their messages, while waterfallCallsigns is on.
-             The BrowserPage requests detailed or thin rows for the stations it shows according
-             to display settings and stops requests for hidden stations or when rows are off.
+             The BrowserPage requests detailed or thin rows for the OwnStations it shows
+             according to display settings and stops requests for hidden OwnStations or when rows are off.
              Changing band, OperatingMode or row detail clears history, while a dial change
              alone preserves it.
              The operator can distinguish missing audio and transmit periods from received

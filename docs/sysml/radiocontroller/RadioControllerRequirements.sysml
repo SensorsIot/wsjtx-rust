@@ -12,7 +12,7 @@ package WsjtRustRadioControllerRequirements {
              'CL-013-01'. The controller reports the delay as retryAfterMs.
              A CAT link needs a dial answer, a FlexRadio link a successful setup. At shutdown
              the controller stops reconnecting and signals linkClosed when closing finishes.
-             CAT serves station A. On a FlexRadio the controller requests up to the configured
+             CAT serves OwnStationA. On a FlexRadio the controller requests up to the configured
              SliceCount within the radio's capacity, attaches slices by letter and reserves a
              lost slice's place until the operator answers. A yes permits another opening and a
              no asks settings for one fewer slice.
@@ -31,7 +31,7 @@ package WsjtRustRadioControllerRequirements {
         subject radioController : WsjtRustRadioController::RadioController;
         doc /* The radio controller MUST give settings the Hamlib rig list and the ShackUI the
              search result, any model or kind mismatch, and the slice capacity of the found
-             radio, else the named one, else one, limited to six stations. It asks settings to
+             radio, else the named one, else one, limited to six OwnStations. It asks settings to
              name a discovery only if no radio was named. Without either it reports noRadio and
              waits for a choice.
              CAT discovery needs a named serial model and a dial answer. It asks settings to keep
@@ -83,7 +83,7 @@ package WsjtRustRadioControllerRequirements {
 
     requirement <'CL-044-10'> 'The values the twins keep on the radio' {
         subject radioController : WsjtRustRadioController::RadioController;
-        doc /* The twins MUST restore the station's desired dial and USB data mode, and on CAT
+        doc /* The twins MUST restore the OwnStation's desired dial and USB data mode, and on CAT
              the requested split state, VOX off and the transmitter band's power, when the radio
              can be set and is free. Unavailable optional settings are skipped, but a required
              dial or CAT split on cannot be skipped. The twins retain their targets through link
@@ -102,7 +102,7 @@ package WsjtRustRadioControllerRequirements {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         doc /* PTT MUST be on only while a tone is generated, and for the times the radio needs to
              key before it and to release after it.
-             The transmitter twin keys for a current approval on its station's slice after
+             The transmitter twin keys for a current approval on its OwnStation's slice after
              the first poll and any required shift, and release when the approval ends. It uses
              the data input where PTT distinguishes the inputs. It confirms each switch by the
              radio's PTT report, or by acceptance if PTT cannot be read or the link is closing.
@@ -111,9 +111,9 @@ package WsjtRustRadioControllerRequirements {
              sends neither command. While the radio may be keyed, normal polling and setting wait
              for release, but meter reads and switch confirmation may proceed.
              A halt cancels the approval and any TuneCheck, requests release where possible and
-             blocks each existing station until its own ReleaseTransmitter with atHalt. A pending
+             blocks each existing OwnStation until its own ReleaseTransmitter with atHalt. A pending
              key is dropped if its approval ends, and a key already sent then needs release
-             instead of further confirmation. A release from another station cannot cancel the
+             instead of further confirmation. A release from another OwnStation cannot cancel the
              holder's approval.
              Before closing a link the twin attempts any release still owed if the link permits
              it. A failed key or release raises keyNotConfirmed, except for an interrupted switch
@@ -161,11 +161,11 @@ package WsjtRustRadioControllerRequirements {
     requirement <'CL-009-09'> 'The radio ready to transmit' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         doc /* The transmitter twin MUST report the applicable radioNotReady reasons and refuse
-             new messages while any applies or the station lacks an attached, fault-free slice.
+             new messages while any applies or the OwnStation lacks an attached, fault-free slice.
              The ShackUI gets the reasons together with any retry delay from 'CL-008-04'.
              The same conditions revoke approval except that missing CAT input alone allows an
              approved transmission or tone to continue. A slice's valueNotSetBack blocks that
-             station, whereas a transmitter fault blocks all stations.
+             OwnStation, whereas a transmitter fault blocks all OwnStations.
              An uncorrectable difference reports radioDiffers to the shack, and a failed switch
              or unrecoverable link error reports radioError. Ordinary link loss alone causes
              neither. A TuneCheck can clear faults, a new link after a RadioSettings change
@@ -194,7 +194,7 @@ package WsjtRustRadioControllerRequirements {
              pending check.
              Successful checks of the link, release and settings clear their respective faults
              independently. A failed check refuses the request with radioNotReady, and a halt or
-             the requesting station's release cancels the check. The check itself neither keys
+             the requesting OwnStation's release cancels the check. The check itself neither keys
              nor clears an SWRFault. */
         require 'CL-008-04' { in :>> radioController = transmitterTwin.that as RadioController; }
         require 'CL-008-09' { in :>> transmitterTwin = transmitterTwin; }
@@ -218,7 +218,7 @@ package WsjtRustRadioControllerRequirements {
 
     requirement <'CL-009-06'> 'The audio of a transmission played' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
-        doc /* The transmitter twin MUST play only the approved station's audio after key
+        doc /* The transmitter twin MUST play only the approved OwnStation's audio after key
              confirmation, at the applicable drive and within full scale. It plays a transmission as
              one unbroken sound at one AudioDrive: the drive that counts when its audio starts
              holds from its first sample played to its last. This depends neither on what else the
@@ -253,7 +253,7 @@ package WsjtRustRadioControllerRequirements {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         doc /* When the sound of a transmission breaks all the same ('CL-009-06'), the transmitter
              twin MUST give the shack (journalPort) one AudioBreak for each break, as soon as it
-             knows of it, with the station whose transmission it was and the AudioBreakKind, so
+             knows of it, with the OwnStation whose transmission it was and the AudioBreakKind, so
              that the operator sees what disturbs his signal: with inProgram his PC or the program,
              with reportedByWindows the way between Windows and his radio. An InputBreak of the
              currentSlice ('CL-009-19') while a transmission sounds counts as such a break of it.
@@ -271,17 +271,17 @@ package WsjtRustRadioControllerRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-009-17'> 'One station at a time on the transmitter' {
+    requirement <'CL-009-17'> 'One OwnStation at a time on the transmitter' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
-        doc /* The transmitter twin MUST serve one station at a time. The last station approved
+        doc /* The transmitter twin MUST serve one OwnStation at a time. The last OwnStation approved
              for a message retains priority while it needs the transmitter for a QSO, including
-             while listening. Other stations waiting to send keep their places in order of first
+             while listening. Other OwnStations waiting to send keep their places in order of first
              refusal until approval or the end of their need. Tune and LevelFinding do not join
              that queue.
-             A repeated request from the holder or the station under check has no answer. A
-             competing station gets otherStationTransmits before any readiness refusal, then
+             A repeated request from the holder or the OwnStation under check has no answer. A
+             competing OwnStation gets otherStationTransmits before any readiness refusal, then
              radioNotReady takes precedence over swrFaultLasts for messages. An approval carries
-             the shift and lasts until the station releases it or the twin withdraws it. */
+             the shift and lasts until the OwnStation releases it or the twin withdraws it. */
         require 'CL-009-09' { in :>> transmitterTwin = transmitterTwin; }
         require 'CL-009-11' { in :>> transmitterTwin = transmitterTwin; }
         require 'CL-044-23' { in :>> transmitterTwin = transmitterTwin; }
@@ -296,16 +296,16 @@ package WsjtRustRadioControllerRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-044-12'> 'The AudioDrive of the station' {
+    requirement <'CL-044-12'> 'The AudioDrive of the OwnStation' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
-        doc /* The transmitter twin MUST share drive and OutputPower by band across stations.
+        doc /* The transmitter twin MUST share drive and OutputPower by band across OwnStations.
              Settings keep the common and per-band drives and explicitly entered powers across
              runs. A band without a drive takes the common drive. A band without an entered power
              defaults to 100 percent.
              SetTxPower accepts whole percentages in the BandPower range. Other entries have no
              effect. An edit updates the target at once, but the current transmission keeps its
              power for the radio and for the meter comparisons until release. The ShackUI gets powers
-             for working bands, station bands and bands with entries.
+             for working bands, the OwnStations' bands and bands with entries.
              Drive starts in automatic mode. The last successful meter reading selects manual
              mode if ALC is absent and automatic mode otherwise. Only manual mode accepts
              SetAudioDrive within the AudioDrive range. 'CL-009-06' says when a drive counts for a
@@ -347,7 +347,7 @@ package WsjtRustRadioControllerRequirements {
         doc /* The transmitter twin MUST find drive with a Tune tone only in automatic LevelMode
              on a known band. After the usual transmitter checks the refusals are notAutomatic
              and bandUnknown. An eligible finding starts with its check and reports interrupted
-             if that check fails. When the meters end the finding, the station gets findingEnded
+             if that check fails. When the meters end the finding, the OwnStation gets findingEnded
              or, for an SWRFault, swrFaultLasts.
              The twin applies the drive it found for levelSet, backs off when ALC limits power
              (alcBeforeTarget) and uses the maximum for maxWithoutALC. At very low power the
@@ -410,30 +410,30 @@ package WsjtRustRadioControllerRequirements {
         objective { verify 'CL-044-21'; }
     }
 
-    requirement <'CL-008-11'> 'The station\'s band chosen and held' {
+    requirement <'CL-008-11'> 'The OwnStation\'s band chosen and held' {
         subject sliceTwin : WsjtRustRadioController::SliceTwin;
-        doc /* The slice twin MUST give the station its band and offer the controls its
+        doc /* The slice twin MUST give the OwnStation its band and offer the controls its
              frequencies, marking the desired offer.
-             The UsualFrequency of a band for the station's OperatingMode is the working
+             The UsualFrequency of a band for the OwnStation's OperatingMode is the working
              frequency WSJT-X's default list marks preferred, without it the first one the
              operator added or altered, which is one not in that list, otherwise none. It is never
              a DXpedition frequency, one that list names so.
              Each band with a UsualFrequency is offered once at it. Beside these stand the
-             operator's other added or altered frequencies and, only while the station's
+             operator's other added or altered frequencies and, only while the OwnStation's
              activityInForce is hound, the DXpedition frequencies. Nothing outside the known
              radio ranges is offered, and all of these while no ranges are known.
              At startup it takes the recorded band or 20m, falling back to the first band with a
              UsualFrequency or none. Only the band persists across starts.
              ChooseBand, also while disconnected, selects the band's UsualFrequency or the
-             DialFrequency it names. That is a working frequency of the station's OperatingMode, or any
-             other for which the dial and everything the station can send there, at every Tx offset
+             DialFrequency it names. That is a working frequency of the OwnStation's OperatingMode, or any
+             other for which the dial and everything the OwnStation can send there, at every Tx offset
              of Transmit's txOffsetRange in FT8 and in FT4, lie inside one amateur band, by the
              band limits that hold for a WorkingFrequency. The band follows from the
              DialFrequency named, and a band named beside it must be that band. A choice refused with
              a BandRefusal changes neither the band nor the desired dial.
              A mode change uses the band's UsualFrequency if it has one, else keeps the desired
              dial. A change of the offers, as on leaving the Hound, changes by itself neither the
-             station's band nor its desired dial. Turning the radio dial changes neither band nor
+             OwnStation's band nor its desired dial. Turning the radio dial changes neither band nor
              target. */
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -441,8 +441,8 @@ package WsjtRustRadioControllerRequirements {
     requirement <'CL-005-15'> 'The radio given the wanted dial' {
         subject sliceTwin : WsjtRustRadioController::SliceTwin;
         doc /* At startup and after a RadioSettings change the slice twin MUST apply the
-             station's desired dial before a newly attached slice becomes live, without keying. A
-             desired dial that is still a working frequency of the station's band and
+             OwnStation's desired dial before a newly attached slice becomes live, without keying. A
+             desired dial that is still a working frequency of the OwnStation's band and
              OperatingMode survives a radio change, otherwise the band's UsualFrequency applies
              or, if it has none, the desired dial stays. A missing target leaves the radio dial
              alone. A CAT correction fault can leave the slice live but unable to transmit, and a
@@ -514,8 +514,8 @@ package WsjtRustRadioControllerRequirements {
     requirement <'CL-008-08'> 'The SliceAudio kept coming' {
         subject link : WsjtRustRadioController::SliceAudioLink;
         doc /* The receiveAudio connection MUST supply the slice twin from the named CAT input or
-             its FlexRadio stream. The twin reports the input condition to the station controls.
-             A missing CAT input is retried automatically, and selecting another input discards
+             its FlexRadio stream. The twin reports the input condition to the OwnStation's
+             controls. A missing CAT input is retried automatically, and selecting another input discards
              the old stream. A refused format raises linkError and waits for a TuneCheck,
              endpoint selection or RadioSettings change. */
         require 'CL-008-14' { in :>> link = link; }
@@ -605,7 +605,7 @@ package WsjtRustRadioControllerRequirements {
     requirement <'CL-013-09'> 'Transmitting through a FlexRadio' {
         subject link : WsjtRustRadioController::CatLink;
         doc /* For FlexRadio transmission the cat connection MUST carry key, release and their
-             confirmation, and transmitAudio must carry the approved station's audio. */
+             confirmation, and transmitAudio must carry the approved OwnStation's audio. */
         @NotStated {
             what = "The FlexRadio key, release, confirmation and audio transport are unspecified. "
                 + "The receive session offers no keyOverLink.";
@@ -762,12 +762,12 @@ package WsjtRustRadioControllerRequirements {
         objective { verify 'CL-044-12'; }
     }
 
-    verification <'TC-009-025'> 'Audio loss while a station has the transmitter' {
+    verification <'TC-009-025'> 'Audio loss while an OwnStation has the transmitter' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         objective { verify 'CL-009-09'; verify 'CL-009-06'; verify 'CL-009-15'; }
     }
 
-    verification <'TC-009-026'> 'One transmitter shared between stations' {
+    verification <'TC-009-026'> 'One transmitter shared between OwnStations' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         objective { verify 'CL-009-17'; }
     }

@@ -34,7 +34,7 @@ package WsjtRustReceive {
                 + "crates/receive/src/port.rs; crates/receive/src/rhythm.rs; "
                 + "crates/receive/src/rows.rs; crates/receive/src/seams.rs; "
                 + "crates/receive/src/shack_clock.rs; crates/receive/src/soft_bits.rs; "
-                + "crates/receive/src/stations.rs; crates/receive/src/timing.rs; "
+                + "crates/receive/src/other_stations.rs; crates/receive/src/timing.rs; "
                 + "crates/receive/src/transmitted.rs; crates/receive/src/unpack.rs; "
                 + "crates/receive/src/waveform.rs";
         }
@@ -61,7 +61,7 @@ package WsjtRustReceive {
         }
 
         attribute rxOffset : FrequencyValue {
-            doc /* Receive owns it and changes it by 'CL-006-10'; the station keeps it in its
+            doc /* Receive owns it and changes it by 'CL-006-10'; the OwnStation keeps it in its
                    StationRecord ('CL-045-01'). */
             @FollowsSource {
                 reference = "WSJT-X at the behaviour baseline: widgets/mainwindow_settings.cpp, "
@@ -133,13 +133,13 @@ package WsjtRustReceive {
 
     attribute def APrioriContext {
         attribute otherCallsign : String[0..1] {
-            doc /* In the a-priori context, the callsign of the QSO's other station: WSJT-X's
+            doc /* In the a-priori context, the callsign of the QSO's OtherStation: WSJT-X's
                    DxCall, absent while the QSO has none. */
         }
         attribute otherGrid : String[0..1];
         attribute step : Integer;
         attribute qsoActive : Boolean {
-            doc /* The QSO calls CQ or works a station. */
+            doc /* The QSO calls CQ or works an OtherStation. */
         }
     }
 

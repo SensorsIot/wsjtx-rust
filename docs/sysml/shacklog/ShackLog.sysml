@@ -71,16 +71,16 @@ package WsjtRustShackLog {
         }
         attribute nextContestSerial : Integer {
             doc /* The ContestSerial the shack transmits next, that of the present callsign log
-                   ('CL-085-03'). Each station's QSO reads it. */
+                   ('CL-085-03'). Each OwnStation's QSO reads it. */
         }
         attribute stationLoggedLast : StationLoggedLast[0..1] {
-            doc /* The LoggedLast station ('CL-010-51'). The shack log owns it; each station's QSO
+            doc /* The LoggedLast ('CL-010-51'). The shack log owns it; each OwnStation's QSO
                    reads it. */
             @BuildStatus { build = BuildProgress::built; }
         }
         attribute udpConditions : UDPTargetCondition[0..*] {
             doc /* Each UDPTarget whose link has a trouble; empty while there is none. The shack
-                   log owns it; each station's controls show it. */
+                   log owns it; each OwnStation's controls show it. */
         }
         attribute lotwUploadDone : Boolean {
             doc /* Whether the uploads to LoTW at the shack's end are over ('CL-010-33'); false
@@ -240,7 +240,7 @@ package WsjtRustShackLog {
     }
 
     attribute def StationLoggedLast {
-        doc /* The other station of the last QSO in the present callsign log, with the band and the
+        doc /* The OtherStation of the last QSO in the present callsign log, with the band and the
                OperatingMode of that QSO ('CL-010-51'). */
         @BuildStatus { build = BuildProgress::built; }
         attribute callsign : String;
@@ -323,7 +323,7 @@ package WsjtRustShackLog {
             doc /* Its 'app_wsjtrust_contact_id'. */
         }
         attribute stationLetter : String {
-            doc /* The letter of the station whose QSO handed it. */
+            doc /* The letter of the OwnStation whose QSO handed it. */
         }
         attribute call : String;
         attribute qsoDate : String {
@@ -341,8 +341,8 @@ package WsjtRustShackLog {
 
     port def ExternalLogPort {
         doc /* Written from the shack log's side: each CompletedQSO kept, each DXCall, each decoded
-               message of a station, each clearing of a station's decoded messages and the status
-               of each station go out, the header schema of what arrives from the external log
+               message of an OwnStation, each clearing of an OwnStation's decoded messages and the
+               status of each OwnStation go out, the header schema of what arrives from the external log
                comes in. The external log uses the conjugate. */
         out item completedQSO : CompletedQSO;
         out item dxCallGiven : DXCallGiven;
@@ -362,8 +362,8 @@ package WsjtRustShackLog {
     }
 
     item def DXCallGiven {
-        doc /* The callsign of a row the operator clicked in a station's Band Activity, with the
-               station's letter. */
+        doc /* The callsign of a row the operator clicked in an OwnStation's Band Activity, with the
+               OwnStation's letter. */
         attribute stationLetter : String;
         attribute callsign : String;
     }
@@ -396,8 +396,8 @@ package WsjtRustShackLog {
     }
 
     connection def ExternalLogLink :> UDP {
-        doc /* The stations' QSOs, status, DXCalls, decoded messages and their clearing from the
-               shack log to the external log, each station as one instance of the WSJT-X UDP
+        doc /* The OwnStations' QSOs, status, DXCalls, decoded messages and their clearing from the
+               shack log to the external log, each OwnStation as one instance of the WSJT-X UDP
                protocol, carried by UDP to each UDPTarget in the messages of that protocol; the
                header schema of what arrives from it comes back. */
         end shackLog : ExternalLogPort :>> shackSide;
@@ -437,12 +437,12 @@ package WsjtRustShackLog {
     }
 
     item def LogAgain {
-        doc /* The operator's LogAgain in a station's controls. */
+        doc /* The operator's LogAgain in an OwnStation's controls. */
         attribute stationLetter : String;
     }
 
     item def LogAgainAnswer {
-        doc /* The answer to a LogAgain: given is true when the station has a record kept in this
+        doc /* The answer to a LogAgain: given is true when the OwnStation has a record kept in this
                run, else false ('CL-112-05'). */
         ref item logAgain : LogAgain;
         attribute given : Boolean;

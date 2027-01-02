@@ -7,7 +7,7 @@ package WsjtRustManualSelector {
     private import WsjtRustRanking::RankedMessage;
 
     part def ManualSelector {
-        doc /* The station's source of manual QSOStarts ('CL-010-29'). */
+        doc /* The OwnStation's source of manual QSOStarts ('CL-010-29'). */
         @ImplementedIn {
             module = "crates/manualselector/src/lib.rs; crates/manualselector/src/part.rs; "
                 + "crates/manualselector/src/port.rs; crates/manualselector/src/seams.rs";

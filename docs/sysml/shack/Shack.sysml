@@ -1,5 +1,5 @@
 package WsjtRustShack {
-    doc /* The shack, its stations, and the shack's environment. */
+    doc /* The shack, its OwnStations, and the shack's environment. */
     private import ScalarValues::*;
     private import SequenceFunctions::size;
     private import ControlFunctions::forAll;
@@ -85,10 +85,10 @@ package WsjtRustShack {
                 + "crates/shack/src/program/no_flex_radio.rs; crates/shack/src/program/log.rs; "
                 + "crates/shack/src/program/uis.rs";
         }
-        part stations : OwnStation[1..6] {
-            doc /* One station per offered letter once the offer is known. */
+        part ownStations : OwnStation[1..6] {
+            doc /* One OwnStation per offered letter once the offer is known. */
         }
-        assert constraint stationsAsSlices { size(stations) == radioController.slicesOffered }
+        assert constraint stationsAsSlices { size(ownStations) == radioController.slicesOffered }
         part shackUI : ShackUI;
         part shackTime : ShackTime;
         part settings : ShackSettings;
@@ -137,10 +137,10 @@ package WsjtRustShack {
         }
         bind shackLog.shackInService = shackInService;
         bind radioController.shackInService = shackInService;
-        bind settings.autoOnAtStations = stations.autoOn;
-        bind settings.qsoActiveAtStations = stations.qso.aPrioriContext.qsoActive;
-        bind settings.onAirAtStations = stations.transmit.onAir;
-        bind settings.tuneOnAtStations = stations.transmit.tuneOn;
+        bind settings.autoOnAtStations = ownStations.autoOn;
+        bind settings.qsoActiveAtStations = ownStations.qso.aPrioriContext.qsoActive;
+        bind settings.onAirAtStations = ownStations.transmit.onAir;
+        bind settings.tuneOnAtStations = ownStations.transmit.tuneOn;
         bind settings.slicesOffered = radioController.slicesOffered;
         bind settings.hamlibRigs = radioController.hamlibRigs;
         bind settings.radioPlace = radioController.radioPlace;
@@ -152,21 +152,21 @@ package WsjtRustShack {
         attribute closeWaitOver : Boolean {
             doc /* The elapsed deadline for the radio controller's answer to ShackEnds. */
         }
-        bind settings.selectedStrategies = stations.selectedStrategy;
-        bind stations.operatingStrategies = settings.operatingStrategies;
+        bind settings.selectedStrategies = ownStations.selectedStrategy;
+        bind ownStations.operatingStrategies = settings.operatingStrategies;
         connection sliceAudio connect [1] radioController.sliceTwins.sliceAudioPort
-            to [1] stations.receive.sliceAudioPort {
-            doc /* Each slice twin supplies its own station with audio, readiness and actual
+            to [1] ownStations.receive.sliceAudioPort {
+            doc /* Each slice twin supplies its OwnStation with audio, readiness and actual
                    DialFrequency. */
         }
-        connection transmissionAudio connect [1..6] stations.transmit.transmissionAudioPort
+        connection transmissionAudio connect [1..6] ownStations.transmit.transmissionAudioPort
             to [1] radioController.transmitterTwin.transmissionAudioPort {
             doc /* Transmit supplies the waveform or halt and receives notice of audio start and
                    end. */
         }
-        connection transmitterSlice connect [1..6] stations.transmit.transmitterSlicePort
+        connection transmitterSlice connect [1..6] ownStations.transmit.transmitterSlicePort
             to [1] radioController.transmitterTwin.transmitterSlicePort {
-            doc /* A station requests and releases the shared transmitter and receives approval
+            doc /* An OwnStation requests and releases the shared transmitter and receives approval
                    with the split shift, refusal or withdrawal. */
         }
         connection transmitterStatus
@@ -178,7 +178,7 @@ package WsjtRustShack {
         connection haltRequest connect [1] shackUI.haltRequestPort to [1] haltRequestPort {
             doc /* The ShackUI asks for a shack-wide halt. */
         }
-        connection stationHaltRequest connect [1..6] stations.ui.controls.haltRequestPort
+        connection stationHaltRequest connect [1..6] ownStations.ui.controls.haltRequestPort
             to [1] haltRequestPort {
             doc /* A detached StationUI has the same halt as the ShackUI. */
         }
@@ -187,8 +187,8 @@ package WsjtRustShack {
                    the other way. */
         }
         connection emergencyHalt connect [1] emergencyHaltPort
-            to [1..6] stations.emergencyHaltPort {
-            doc /* The cause goes to every station, including those waiting for a slice. */
+            to [1..6] ownStations.emergencyHaltPort {
+            doc /* The cause goes to every OwnStation, including those waiting for a slice. */
         }
         connection radioControllerUI connect [1] radioController.radioControllerPort
             to [1] shackUI.radioControllerPort {
@@ -198,15 +198,15 @@ package WsjtRustShack {
         connection shackLife connect [1] shackUI.shackLifePort to [1] shackLifePort {
             doc /* The UI sends confirmation and receives the closing state. */
         }
-        connection bandChoice connect [1] stations.ui.controls.bandChoicePort
+        connection bandChoice connect [1] ownStations.ui.controls.bandChoicePort
             to [1] radioController.sliceTwins.bandChoicePort {
             doc /* The slice twin takes a band or frequency choice and the request to switch the
                    attenuator, and reports its band, actual dial, attenuator, preamp, audio
                    availability, any refusal and a setting it could not restore. */
         }
         connection receiveShackTime connect [1] shackTime.receiveShackTimePort
-            to [1..6] stations.receive.receiveShackTimePort {
-            doc /* Each receive identifies its own station when reporting timing or requesting a
+            to [1..6] ownStations.receive.receiveShackTimePort {
+            doc /* Each receive identifies its OwnStation when reporting timing or requesting a
                    correction. */
         }
         connection sliceTwinTime connect [1] shackTime.sliceTwinTimePort
@@ -214,17 +214,17 @@ package WsjtRustShack {
             doc /* The slice twin dates audio samples by the uncorrected PC clock. */
         }
         connection txBegin connect [1] shackTime.txBeginPort
-            to [1..6] stations.transmit.txBeginPort {
+            to [1..6] ownStations.transmit.txBeginPort {
             doc /* Transmit needs the time and its condition together at the start of a period. */
         }
-        connection stationMode connect [1] stations.slicePort
+        connection stationMode connect [1] ownStations.slicePort
             to [1] radioController.sliceTwins.stationPort {
-            doc /* Each slice twin reads the matching station's mode, activityInForce, Auto and QSO
-                   state and supplies its band. */
+            doc /* Each slice twin reads the matching OwnStation's mode, activityInForce, Auto and
+                   QSO state and supplies its band. */
         }
         connection stationSettings connect [1] settings.settingsPort
-            to [1..6] stations.settingsPort {
-            doc /* The station reads its record, retain switches and contest, and writes its
+            to [1..6] ownStations.settingsPort {
+            doc /* The OwnStation reads its record, retain switches and contest, and writes its
                    record by letter. */
         }
         connection radioControllerSettings connect [1] settings.settingsPort
@@ -233,20 +233,20 @@ package WsjtRustShack {
                    discovered radio, CAT place, SliceCount and transmitter settings to keep. */
         }
         connection qsoSettings connect [1] settings.settingsPort
-            to [1..6] stations.qso.settingsPort {
+            to [1..6] ownStations.qso.settingsPort {
             doc /* The QSO reads identity, exchange settings, Fox verifier address, strategies and
                    contests. */
         }
         connection rankingSettings connect [1] settings.settingsPort
-            to [1..6] stations.ranking.settingsPort {
-            doc /* Ranking reads the station's selection data. */
+            to [1..6] ownStations.ranking.settingsPort {
+            doc /* Ranking reads the OwnStation's selection data. */
         }
         connection autoSettings connect [1] settings.settingsPort
-            to [0..6] stations.auto.settingsPort {
+            to [0..6] ownStations.auto.settingsPort {
             doc /* Auto reads the shared identity, strategies and contests. */
         }
         connection workedBefore connect [1] shackLog.workedBeforePort
-            to [1..6] stations.ranking.workedBeforePort {
+            to [1..6] ownStations.ranking.workedBeforePort {
             doc /* Ranking reads records from the current callsign log. */
         }
         connection shackLogSettings connect [1] settings.settingsPort to [1] shackLog.settingsPort {
@@ -261,26 +261,26 @@ package WsjtRustShack {
             to [1] settings.shackTimePort {
             doc /* The settings date the MostWantedList and contest selections by shack time. */
         }
-        connection logRecords connect [1..6] stations.qso.completedQSOPort
+        connection logRecords connect [1..6] ownStations.qso.completedQSOPort
             to [1] shackLog.completedQSOPort {
             doc /* The QSO supplies each CompletedQSO and serials sent, and receives the next serial
-                   and the LoggedLast station. */
+                   and the LoggedLast. */
         }
-        connection autoJournal connect [0..6] stations.auto.journalPort to [1] autoJournalPort {
+        connection autoJournal connect [0..6] ownStations.auto.journalPort to [1] autoJournalPort {
             doc /* Auto reports starts and waits with their reasons. */
             @BuildStatus { build = BuildProgress::built; }
         }
-        connection qsoJournal connect [1..6] stations.qso.journalPort to [1] qsoJournalPort {
+        connection qsoJournal connect [1..6] ownStations.qso.journalPort to [1] qsoJournalPort {
             doc /* The QSO reports each end of a QSO or a CQ and each call by 'CL-010-54'. */
             @BuildStatus { build = BuildProgress::built; }
         }
-        connection transmitJournal connect [1..6] stations.transmit.journalPort
+        connection transmitJournal connect [1..6] ownStations.transmit.journalPort
             to [1] transmitJournalPort {
             doc /* Transmit reports starts, messages and endings, including Tune. */
             @BuildStatus { build = BuildProgress::built; }
         }
-        connection stationJournal connect [1..6] stations.journalPort to [1] stationJournalPort {
-            doc /* Stations report acts, outcomes and halts. */
+        connection stationJournal connect [1..6] ownStations.journalPort to [1] stationJournalPort {
+            doc /* The OwnStations report acts, outcomes and halts. */
             @BuildStatus { build = BuildProgress::built; }
         }
         connection audioJournal connect [1] radioController.transmitterTwin.journalPort
@@ -288,27 +288,27 @@ package WsjtRustShack {
             doc /* The transmitter twin reports breaks in the sound. */
             @BuildStatus { build = BuildProgress::built; }
         }
-        connection messagesHeard connect [1..6] stations.bandPicture.decodedMessagePort
+        connection messagesHeard connect [1..6] ownStations.bandPicture.decodedMessagePort
             to [1] decodedMessagePort {
             doc /* The shack receives decoded messages for the journal. */
             @BuildStatus { build = BuildProgress::built; }
         }
-        connection logAgain connect [1..6] stations.ui.controls.logAgainPort
+        connection logAgain connect [1..6] ownStations.ui.controls.logAgainPort
             to [1] shackLog.logAgainPort {
             doc /* The controls request another delivery and receive outcomes, kept records and
                    target problems. */
         }
-        connection dxCall connect [1..6] stations.ui.bandActivity.dxCallPort
+        connection dxCall connect [1..6] ownStations.ui.bandActivity.dxCallPort
             to [1] shackLog.dxCallPort {
-            doc /* A click supplies the DXCall and station letter for the external log. */
+            doc /* A click supplies the DXCall and stationLetter for the external log. */
         }
-        connection stationReports connect [1..6] stations.bandPicture.stationReportsPort
+        connection stationReports connect [1..6] ownStations.bandPicture.stationReportsPort
             to [1] shackLog.stationReportsPort {
-            doc /* The station supplies its status, decodes and notice to clear old decodes on a
+            doc /* The OwnStation supplies its status, decodes and notice to clear old decodes on a
                    band change. */
         }
         connection qsoShackTime connect [1] shackTime.shackTimePort
-            to [1..6] stations.qso.shackTimePort {
+            to [1..6] ownStations.qso.shackTimePort {
             doc /* The QSO uses shack time for deadlines and contact times. */
         }
         connection shackTimeUI connect [1] shackTime.timeConditionPort
@@ -316,16 +316,17 @@ package WsjtRustShack {
             doc /* The ShackUI reads the time and synchronization together. */
         }
         connection receiveSettings connect [1] settings.settingsPort
-            to [1..6] stations.receive.settingsPort {
+            to [1..6] ownStations.receive.settingsPort {
             doc /* Receive reads the callsign and decoder settings. */
         }
         connection bandPictureSettings connect [1] settings.settingsPort
-            to [1..6] stations.bandPicture.settingsPort {
+            to [1..6] ownStations.bandPicture.settingsPort {
             doc /* The band picture reads identity, radio and PSK Reporter settings. */
         }
         connection settingsUI connect [1] settings.settingsPort
-            to [1..6] stations.ui.controls.settingsPort {
-            doc /* Station controls read settings and can select a contest and change the view. */
+            to [1..6] ownStations.ui.controls.settingsPort {
+            doc /* The OwnStation's controls read settings and can select a contest and change
+                   the view. */
         }
         connection shackSettingsUI connect [1] settings.settingsPort
             to [1] shackUI.settingsPort {
@@ -333,8 +334,8 @@ package WsjtRustShack {
                    to operator changes. */
         }
         connection sharedProblems connect [1] shackUI.sharedProblemsPort
-            to [1..6] stations.ui.controls.sharedProblemsPort {
-            doc /* The controls of every station read the problems of the whole shack and ask for
+            to [1..6] ownStations.ui.controls.sharedProblemsPort {
+            doc /* The controls of every OwnStation read the problems of the whole shack and ask for
                    the settings that clear one. */
         }
         connection shackLogShackTime connect [1] shackTime.shackTimePort
@@ -355,10 +356,10 @@ package WsjtRustShack {
                 doc /* The shack can work with live slices. */
             }
             state ending {
-                doc /* The stations can still hand over their final changes. */
+                doc /* The OwnStations can still hand over their final changes. */
                 entry action {
                     assign shackClosing := true;
-                    send new ShutDownStation() to stations;
+                    send new ShutDownStation() to ownStations;
                     send new HaltTransmitter() via radioHaltPort;
                     send new ShackEnds() to radioController;
                 }
@@ -451,7 +452,8 @@ package WsjtRustShack {
                 do action { assign startsAgain := false; }
                 then finishing;
             transition stationsShutDown first ending
-                accept when stations->forAll { in station : OwnStation; station.inShutdown }
+                accept when ownStations->forAll {
+                    in ownStation : OwnStation; ownStation.inShutdown }
                 do send new ShackEnds() to shackLog
                 then finishing;
             transition shackEnded first finishing
@@ -463,12 +465,12 @@ package WsjtRustShack {
     }
 
     item def ShutDownStation {
-        doc /* The station must stop sending and end its QSO before reporting inShutdown. */
+        doc /* The OwnStation must stop sending and end its QSO before reporting inShutdown. */
     }
 
     item def ShackEnds {
         doc /* The order to end goes to the radio controller at closing and to the log after
-               station shutdown. */
+               the shutdown of the OwnStations. */
     }
 
     attribute def ShackEndLimits {
@@ -495,7 +497,7 @@ package WsjtRustShack {
     }
 
     port def EmergencyHaltPort {
-        doc /* The shack supplies the same cause to its stations. */
+        doc /* The shack supplies the same cause to its OwnStations. */
         out item haltGiven : EmergencyHalt;
     }
 
@@ -504,7 +506,7 @@ package WsjtRustShack {
     }
 
     port def StationJournalPort {
-        doc /* Station acts and halts for the shack's journal ('CL-081-02'). */
+        doc /* An OwnStation's acts and halts for the shack's journal ('CL-081-02'). */
         @BuildStatus { build = BuildProgress::built; }
         out item actDone : ActDone;
         out item stationHalted : StationHalted;
@@ -527,19 +529,19 @@ package WsjtRustShack {
         @BuildStatus { build = BuildProgress::built; }
         enum taken;
         enum refused {
-            doc /* Also of a message that the station has not ('CL-003-08'). */
+            doc /* Also of a message that the OwnStation has not ('CL-003-08'). */
         }
         enum heldBack {
             doc /* Auto is on ('CL-039-35'). */
         }
         enum droppedAtHalt {
             doc /* An act that starts something, dropped at an emergency halt ('CL-008-20') or
-                   because the station is in shutdown. */
+                   because the OwnStation is in shutdown. */
         }
     }
 
     item def StationHalted {
-        doc /* The reason a station halted its QSO and transmit. */
+        doc /* The reason an OwnStation halted its QSO and transmit. */
         @BuildStatus { build = BuildProgress::built; }
         attribute stationHalt : StationHalt;
         attribute haltCause : HaltCause[0..1] {
@@ -548,7 +550,7 @@ package WsjtRustShack {
     }
 
     enum def StationHalt {
-        doc /* The halts a station gives ('CL-009-16', 'CL-011-04'). */
+        doc /* The halts an OwnStation gives ('CL-009-16', 'CL-011-04'). */
         @BuildStatus { build = BuildProgress::built; }
         enum emergencyHalt;
         enum sliceGone;
@@ -578,16 +580,16 @@ package WsjtRustShack {
             doc /* The operator works the shared controls. */
         }
         connection operatorStations : OperatorLink connect [0..1] operator.uiPort
-            to [*] shack.stations.ui.uiPort {
-            doc /* Each station has its own operator controls. */
+            to [*] shack.ownStations.ui.uiPort {
+            doc /* Each OwnStation has its own operator controls. */
         }
         connection agentShack : AgentLink connect [0..1] agent.uiPort
             to [1] shack.shackUI.uiPort {
             doc /* The agent reaches shared controls through MCP. */
         }
         connection agentStations : AgentLink connect [0..1] agent.uiPort
-            to [*] shack.stations.ui.uiPort {
-            doc /* The agent reaches the station controls through MCP. */
+            to [*] shack.ownStations.ui.uiPort {
+            doc /* The agent reaches each OwnStation's controls through MCP. */
         }
         connection pcTime : PCTimeLink connect [1] pcClock.pcTimePort
             to [1] shack.shackTime.pcTimePort {
@@ -613,21 +615,21 @@ package WsjtRustShack {
             (cat istype FlexRadioAPI) == (receiveAudio istype DAX)
         }
         connection receptionReports : ReceptionReportLink
-            connect [*] shack.stations.bandPicture.receptionReportPort
+            connect [*] shack.ownStations.bandPicture.receptionReportPort
             to [1] pskReporter.receptionReportPort {
             doc /* Reception reports go to PSK Reporter. */
         }
         connection pskSpots : PSKSpotLink connect [1] pskReporter.pskSpotsPort
-            to [*] shack.stations.bandPicture.pskSpotsPort {
+            to [*] shack.ownStations.bandPicture.pskSpotsPort {
             doc /* Spots from PSK Reporter identify who hears whom. */
         }
         connection externalLogMessages : ExternalLogLink connect [1] shack.shackLog.externalLogPort
             to [0..1] externalLog.externalLogPort {
-            doc /* Each station has its own identity in the WSJT-X UDP protocol for logged QSOs,
+            doc /* Each OwnStation has its own identity in the WSJT-X UDP protocol for logged QSOs,
                    status and decodes. */
         }
         connection foxVerification : FoxVerificationLink
-            connect [*] shack.stations.qso.foxVerificationPort
+            connect [*] shack.ownStations.qso.foxVerificationPort
             to [1] foxVerifier.foxVerificationPort {
             doc /* The QSO asks the Fox verifier to check a code. */
         }
@@ -704,12 +706,12 @@ package WsjtRustShack {
     }
 
     attribute def ToolCatalog {
-        doc /* The names of the agent link's tools and of their arguments ('CL-012-02'). */
+        doc /* The names of the agent link's tools and of their arguments ('CL-012-02'), but for
+               the argument that names an OwnStation by its letter. */
         attribute readTool : String = "wsjt_rust_read";
         attribute shackTool : String = "wsjt_rust_shack";
         attribute stationTool : String = "wsjt_rust_station";
         attribute viewArgument : String = "view";
-        attribute stationArgument : String = "station";
         attribute requestArgument : String = "request";
         attribute bodyArgument : String = "body";
     }
@@ -764,11 +766,11 @@ package WsjtRustShack {
 
     attribute def SocketProtocol {
         doc /* The BrowserPage opens /ws with the shack's origin and wsjt-rust.v1. Version 1 JSON
-               messages begin with station.status giving version and build, then the opening state
+               messages begin with the one that gives version and build, then the opening state
                and values.whole. Settings and spectrum subscriptions carry an id for the reply,
-               with spectrum detail per station and one open tab of Settings. A station.tick gives
-               currentTimeMs and available periodGonePct values. Missing progress stays unknown.
-               A station.ended names by its letter a station that has ended.
+               with spectrum detail per OwnStation and one open tab of Settings. The message with
+               the time gives currentTimeMs and available periodGonePct values. Missing progress
+               stays unknown. Another message names by its letter an OwnStation that has ended.
                Heartbeats count towards the page's silence limit. Thin rows follow thinRowMs and
                slow readers can lose older rows. */
         @FollowsSource { reference = "RFC 6455; RFC 4648 section 4"; }
@@ -778,14 +780,14 @@ package WsjtRustShack {
 
     part def OwnStation {
         @ImplementedIn {
-            module = "crates/shack/src/station.rs; crates/shack/src/program/station.rs; "
-                + "crates/shack/src/program/station/ends.rs";
+            module = "crates/shack/src/own_station.rs; crates/shack/src/program/own_station.rs; "
+                + "crates/shack/src/program/own_station/ends.rs";
         }
         attribute letter : String {
-            doc /* The station's letter, A to F: the letter of the slice that attaches to it. */
+            doc /* The OwnStation's letter, A to F: the letter of the slice that attaches to it. */
         }
         attribute operatingMode : OperatingMode {
-            doc /* The mode shared by this station's parts. */
+            doc /* The mode shared by this OwnStation's parts. */
         }
         attribute record : StationRecord {
             doc /* The values sent to the settings under this letter ('CL-045-01'). */
@@ -853,7 +855,7 @@ package WsjtRustShack {
                    before the first. */
         }
         attribute previousRr73Ms : Integer[0..1] {
-            doc /* The station keeps the last qualifying RR73 time for the next QSO ('CL-010-12'),
+            doc /* The OwnStation keeps the last qualifying RR73 time for the next QSO ('CL-010-12'),
                    absent before the first. */
         }
         attribute foxVerifiedMinuteMs : Integer[0..1] {
@@ -912,7 +914,7 @@ package WsjtRustShack {
             @BuildStatus { build = BuildProgress::built; }
         }
         attribute emergencyHaltCause : HaltCause[0..1] {
-            doc /* The controls show the cause until the station may transmit again. */
+            doc /* The controls show the cause until the OwnStation may transmit again. */
         }
         bind ui.controls.emergencyHaltCause = emergencyHaltCause;
         bind qso.emergencyHaltCause = emergencyHaltCause;
@@ -972,7 +974,7 @@ package WsjtRustShack {
         part receive : Receive;
         part bandPicture : BandPicture;
         part qso : QSO {
-            doc /* One QSO part stays with the station across contacts. */
+            doc /* One QSO part stays with the OwnStation across contacts. */
         }
         part transmit : Transmit;
         part auto : Auto[0..1];
@@ -1044,7 +1046,7 @@ package WsjtRustShack {
         }
         connection ownTransmissions connect [1] transmit.sentMessagePort
             to [1] ui.rxFrequency.sentMessagePort {
-            doc /* Transmit supplies messages sent by this station. */
+            doc /* Transmit supplies messages sent by this OwnStation. */
         }
         connection rankingUI connect [1] ranking.rankingPort to [1] ui.bandActivity.rankingPort {
             doc /* Band Activity receives ranked messages, lists and alerts and requests changes
@@ -1057,7 +1059,7 @@ package WsjtRustShack {
             doc /* Auto reports its wait, its CQ pause and its choice of a Tx offset. */
         }
         connection modeChoice connect [1] ui.controls.operatingModePort to [1] operatingModePort {
-            doc /* The controls read and request the station's mode. */
+            doc /* The controls read and request the OwnStation's mode. */
         }
         connection qsoHalt connect [1] ui.controls.haltQSOPort to [1] qso.haltQSOPort {
             doc /* Controls can halt the QSO, give it Tx=Rx and read its progress and outcome. */
@@ -1114,7 +1116,7 @@ package WsjtRustShack {
                     doc /* The slice is live without permission to transmit. */
                 }
                 state transmit {
-                    doc /* The station permits transmission. Transmit determines its start. */
+                    doc /* The OwnStation permits transmission. Transmit determines its start. */
                     entry action {
                         assign transmitAllowed := true;
                         assign emergencyHaltCause := null;
@@ -1170,7 +1172,7 @@ package WsjtRustShack {
                     then startup;
             }
             state shutdown {
-                doc /* Terminal for this station. */
+                doc /* Terminal for this OwnStation. */
                 entry assign inShutdown := true;
             }
 

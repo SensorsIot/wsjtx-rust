@@ -16,7 +16,7 @@ package WsjtRustAuto {
     private import WsjtRustRanking::RankedListPort;
 
     part def Auto {
-        doc /* The station's optional source of QSOStarts ('FR-032'). */
+        doc /* The OwnStation's optional source of QSOStarts ('FR-032'). */
         @ImplementedIn {
             module = "crates/auto/src/lib.rs; crates/auto/src/part.rs; "
                 + "crates/auto/src/periods.rs; crates/auto/src/port.rs; "
@@ -51,8 +51,8 @@ package WsjtRustAuto {
             doc /* Lists left in the CQ pause, absent outside it. */
         }
         attribute txChoice : TxChoice[0..1] {
-            doc /* The last choice. Absent at switch-on, from the start of a QSO with a station and
-                   from the time startPort.txOffsetKept is true, until Auto makes another
+            doc /* The last choice. Absent at switch-on, from the start of a QSO with an OtherStation
+                   and from the time startPort.txOffsetKept is true, until Auto makes another
                    choice. */
         }
         bind autoStatusPort.waitReason = waitReason;
@@ -79,7 +79,7 @@ package WsjtRustAuto {
         doc /* A call or a CQ Auto has asked the QSO for, and why. */
         @BuildStatus { build = BuildProgress::built; }
         attribute otherCallsign : String[0..1] {
-            doc /* The station called, absent for a CQ. */
+            doc /* The OtherStation called, absent for a CQ. */
         }
         attribute startReason : AutoStartReason;
         attribute startRefusal : StartRefusal[0..1] {
@@ -88,13 +88,13 @@ package WsjtRustAuto {
     }
 
     enum def AutoStartReason {
-        doc /* Why Auto calls a station or CQ. */
+        doc /* Why Auto calls an OtherStation or CQ. */
         @BuildStatus { build = BuildProgress::built; }
         enum chosenByOperator {
             doc /* A DoubleClick. */
         }
         enum callsStation {
-            doc /* A waiting caller in place of the QSO's station ('CL-039-36'). */
+            doc /* A waiting caller in place of the QSO's OtherStation ('CL-039-36'). */
         }
         enum answersCQ {
             doc /* A waiting caller during CQ. */

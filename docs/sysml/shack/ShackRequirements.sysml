@@ -12,14 +12,14 @@ package WsjtRustShackRequirements {
              radio controller to halt the transmitter first. A twin that sees a cause has
              already halted it when the radio controller reports the cause ('CL-008-09').
              From startup until closing the shack gives each request or reported cause to
-             every station at once, ahead of decoding, display and other acts. Even a station
+             every OwnStation at once, ahead of decoding, display and other acts. Even an OwnStation
              waiting for its slice takes the halt and shows its cause until it may transmit
              again.
              A twin reports an uncorrectable difference, an unrecoverable radio error or an
              SWRFault. A missing link, a lost slice or a corrected difference alone does not
              trigger a halt.
              Pending starts from before the halt are dropped but answered as taken, including
-             a station choice, CQ, Auto on, Tune on or LevelFinding. Stops and later requests
+             the choice of an OtherStation, CQ, Auto on, Tune on or LevelFinding. Stops and later requests
              still reach their owners. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
@@ -37,9 +37,9 @@ package WsjtRustShackRequirements {
             verify WsjtRustRadioControllerRequirements::'CL-008-09' {
                 subject :>> transmitterTwin = shack.radioController.transmitterTwin; }
             verify WsjtRustTransmitRequirements::'CL-009-16' {
-                subject :>> transmit = shack.stations.transmit; }
+                subject :>> transmit = shack.ownStations.transmit; }
             verify WsjtRustStationRequirements::'CL-081-01' {
-                subject :>> station = shack.stations; }
+                subject :>> ownStation =shack.ownStations; }
         }
     }
 
@@ -47,18 +47,18 @@ package WsjtRustShackRequirements {
         subject shack : WsjtRustShack::Shack;
         doc /* The shack MUST start its parts under the PC claim of 'CL-005-22'. A failure to
              prepare the dataDirectory or open the listener ends the start with an error
-             before any station starts. A readError for the shack log also ends the start with
-             an error, even if stations already exist, but a missing log is allowed.
+             before any OwnStation starts. A readError for the shack log also ends the start with
+             an error, even if OwnStations already exist, but a missing log is allowed.
              The operator is told the failed path or listener and cause on the PC without
              delaying exit.
              The listener can serve pages while the log is being read or the settings await an
              answer. The radio controller and shack log receive shackInService only when the
              settings ask nothing and the log reports recordsRead or noLogFile. Until then the
              shack neither searches for a radio nor transmits.
-             Stations follow the slices offered, up to six, by letter A to F. A station is
+             The OwnStations follow the slices offered, up to six, by letter A to F. An OwnStation is
              active while its slice is live. Loss of the slice ends transmission, Tune and the
              QSO in progress at once but preserves other choices including Auto, whereas
-             withdrawal of the offer ends the station and leaves its StationRecord.
+             withdrawal of the offer ends the OwnStation and leaves its StationRecord.
              Closing a BrowserPage, even the last one, or sending a close request to the
              session window leaves operation alone. A confirmed close or the end of the PC
              session closes the shack in awaitingSettings or inService. A session end during
@@ -66,10 +66,10 @@ package WsjtRustShackRequirements {
              In service a callsign different from the one read at startup causes an orderly
              close and a fresh start, including a change kept before service. Confirmation or
              session end during that close cancels the restart.
-             At closing the shack signals shackClosing, orders station shutdown and
+             At closing the shack signals shackClosing, orders the OwnStations to shut down and
              immediately orders the transmitter halted and the RadioLink closed, with release
              before closing a link that can key the radio. It hands the end to the shack log
-             only after station shutdown so final records and each CompletedQSO can reach their
+             only after their shutdown so final records and each CompletedQSO can reach their
              owners. The shack waits for the RadioLink to close up to ShackEndLimits and for
              pending settings saves, log work and the upload to LoTW to finish without that
              deadline. */
@@ -101,7 +101,7 @@ package WsjtRustShackRequirements {
     requirement <'CL-005-25'> 'The journal' {
         subject shack : WsjtRustShack::Shack;
         doc /* The shack MUST keep a local journal of operation in the order reported, with UTC
-             time and the station where applicable, retaining at least the last
+             time and the OwnStation where applicable, retaining at least the last
              journal.keptDays days of successfully written events. Once the dataDirectory is
              ready it records program start with version and the eventual end, operating
              requests and outcomes, calls, messages sent and those heard for the shack, QSO
@@ -109,11 +109,11 @@ package WsjtRustShackRequirements {
              reasons.
              A failed write can lose a line but does not interrupt a QSO or its logging. The
              journal excludes credentials and their paths. */
-        require WsjtRustAutoRequirements::'CL-039-38' { in :>> auto = shack.stations.auto; }
-        require WsjtRustQSORequirements::'CL-010-50' { in :>> qso = shack.stations.qso; }
+        require WsjtRustAutoRequirements::'CL-039-38' { in :>> auto = shack.ownStations.auto; }
+        require WsjtRustQSORequirements::'CL-010-50' { in :>> qso = shack.ownStations.qso; }
         require WsjtRustTransmitRequirements::'CL-111-12' {
-            in :>> transmit = shack.stations.transmit; }
-        require WsjtRustStationRequirements::'CL-081-02' { in :>> station = shack.stations; }
+            in :>> transmit = shack.ownStations.transmit; }
+        require WsjtRustStationRequirements::'CL-081-02' { in :>> ownStation =shack.ownStations; }
         require WsjtRustRadioControllerRequirements::'CL-009-18' {
             in :>> transmitterTwin = shack.radioController.transmitterTwin; }
         @BuildStatus { build = BuildProgress::built; }
@@ -133,7 +133,7 @@ package WsjtRustShackRequirements {
     requirement <'CL-005-22'> 'A start while the shack runs' {
         subject shack : WsjtRustShack::Shack;
         doc /* One shack MUST hold the PC across Windows users and callsign restarts. A second
-             start while that claim holds leaves the stations, settings and shack log alone.
+             start while that claim holds leaves the OwnStations, settings and shack log alone.
              It uses the running shack's current origin to bring forward or open its
              MainWindow on the caller's desktop and exits, reporting an error if it cannot get the
              origin or open the page.
@@ -171,16 +171,16 @@ package WsjtRustShackRequirements {
         doc /* Each owner MUST refuse a change that would disrupt operation, naming what runs
              and leaving the value and operation intact. The operator and agent have the same
              limits, including the Auto rules of 'CL-039-35'.
-             A station's active QSO blocks Tune on, band and OperatingMode changes there. A
+             An OwnStation's active QSO blocks Tune on, band and OperatingMode changes there. A
              transmission or Tune also blocks a mode change, but blocks a band change only
-             from the transmitter request. Another station cannot veto these choices.
-             An active QSO at any station blocks a callsign or radio change, and transmission
+             from the transmitter request. Another OwnStation cannot veto these choices.
+             An active QSO at any OwnStation blocks a callsign or radio change, and transmission
              or Tune also blocks a radio change. A selected strategy cannot be renamed or
              deleted, nor the contest file exchanged during a contest.
              This rule leaves stops, closing, reads, exports, LogImport and a part's own
              saves available. It permits edits of strategy and contest keys, lists and working
              frequencies and the choice of a directory for the next start. */
-        require WsjtRustAutoRequirements::'CL-039-35' { in :>> auto = shack.stations.auto; }
+        require WsjtRustAutoRequirements::'CL-039-35' { in :>> auto = shack.ownStations.auto; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -260,7 +260,7 @@ package WsjtRustShackRequirements {
              by POST to /shack/<name> or /stations/<letter>/<name> and reads the radio list by
              GET of /shack/radio_list. Acts need exactly one matching Origin, reads may omit
              it and a different or repeated Origin is refused.
-             A request outside its route, form, LinkLimits or station is refused before the
+             A request outside its route, form, LinkLimits or OwnStation is refused before the
              act reaches its owner. An accepted act gives the owner's answer or v alone when
              there is none, including an act held back by the StationUI. Acceptance alone
              promises no transmission.
@@ -270,7 +270,7 @@ package WsjtRustShackRequirements {
              with that tab and its changes only while open, with the revision where
              applicable.
              The page gets strategyNames and contestNames, the MostWantedList date and
-             countryFileStatus. Station records, catPlace, shackId, saved AudioDrives, Tune
+             countryFileStatus. StationRecords, catPlace, shackId, saved AudioDrives, Tune
              levels and OutputPowers stay private. A hidden RankedList stays marked hidden, also
              in an opening, which gives the latest one until a later RankedList comes.
              At a change of band ('CL-057-04') the event rx_frequency_emptied, which stands for
@@ -315,8 +315,9 @@ package WsjtRustShackRequirements {
     requirement <'CL-003-16'> 'The BrowserPage served' {
         subject link : WsjtRustShack::OperatorLink;
         doc /* The operator link MUST serve the BrowserPage at / with its files and installable
-             manifest. The page gives its ClientBuild for comparison with station.status and
-             the response at / gives x-wsjt-rust-source-commit (SourceCommit). */
+             manifest. The page gives its ClientBuild for comparison with the build that the first
+             message of the socket gives (SocketProtocol), and the response at / gives
+             x-wsjt-rust-source-commit (SourceCommit). */
         @ImplementedIn {
             module = "crates/shack/src/operator_link.rs; "
                 + "crates/shack/src/operator_link/page_files.rs; crates/ui/src/page.rs; "
@@ -382,10 +383,10 @@ package WsjtRustShackRequirements {
                 + "crates/shack/src/operator_link/page_feed.rs";
         }
         doc /* The page treats a close or silence for SocketProtocol::silentMs as a loss,
-             including a missing initial station.status. After socket loss the BrowserPage
-             MUST mark its values and events stale and reconnect automatically. It discards
-             incomplete openings and switches to the new state only on a complete opening,
-             asking again for the station details and open tab.
+             including when the first message, with version and build, is missing. After socket
+             loss the BrowserPage MUST mark its values and events stale and reconnect
+             automatically. It discards incomplete openings and switches to the new state only on a
+             complete opening, asking again for the OwnStations' details and open tab.
              Values specific to that tab remain stale until its reply, and act answers travel
              independently of the socket. */
         @BuildStatus { build = BuildProgress::built; }
@@ -401,8 +402,8 @@ package WsjtRustShackRequirements {
         }
         doc /* Once the operator link has nothing left to send, an open, connected BrowserPage MUST
              show what a BrowserPage opened at that moment shows, whatever changes came before,
-             whether its connection was lost in between and whichever stations came and went. A
-             station that ends takes with it all that the page showed of it, and one that comes
+             whether its connection was lost in between and whichever OwnStations came and went.
+             An OwnStation that ends takes with it all that the page showed of it, and one that comes
              later under the same letter begins empty.
              What belongs to one page alone is left out: rows of Rx Frequency older than an
              opening supplies, what Erase took away, waterfall rows with their callsigns, passing
@@ -427,7 +428,7 @@ package WsjtRustShackRequirements {
         }
         doc /* On a complete opening with a different ClientBuild the BrowserPage MUST reload
              automatically at most once per build per window. It waits through socket loss,
-             active operation on a displayed station, confirmations, pending edits or requests
+             active operation on a displayed OwnStation, confirmations, pending edits or requests
              and a LogImport or its unread outcome. The operator can request an immediate
              reload. */
         @BuildStatus { build = BuildProgress::built; }
@@ -514,10 +515,10 @@ package WsjtRustShackRequirements {
         }
         doc /* The agent link MUST offer ToolCatalog through tools/list and accept only the UI's
              acts through tools/call, with the operator's owners, checks and refusals. The
-             arrangement operatorOrAgent is not enforced. An operator can still halt a station
+             arrangement operatorOrAgent is not enforced. An operator can still halt an OwnStation
              an agent is working.
              The agent can read one available UI value, including settings regardless of the
-             open tab, the radio list or retained events. A missing station or unavailable
+             open tab, the radio list or retained events. A missing OwnStation or unavailable
              value gives notFound. An event without occurrences gives an empty list.
              An unknown tool or a supplied arguments value that is not an object gives a
              JSON-RPC error. Invalid fields in an argument object give a tool error. A tool
@@ -531,7 +532,7 @@ package WsjtRustShackRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-003-011'> 'Operator and agent requests at the same station' {
+    verification <'TC-003-011'> 'Operator and agent requests at the same OwnStation' {
         subject environment : WsjtRustShack::ShackEnvironment;
         objective {
             verify 'CL-003-08' { subject :>> link = environment.operatorStations; }

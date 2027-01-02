@@ -1,5 +1,5 @@
 package WsjtRustBandPicture {
-    doc /* The station's band picture, the other stations it hears and their messages. */
+    doc /* The OwnStation's band picture, the OtherStations it hears and their messages. */
     private import ScalarValues::*;
     private import ISQ::FrequencyValue;
     private import WstxMarks::*;
@@ -38,13 +38,13 @@ package WsjtRustBandPicture {
                    ('CL-003-08'). */
         }
         attribute sliceLive : Boolean {
-            doc /* The station is active ('CL-005-09'): its slice is live. */
+            doc /* The OwnStation is active ('CL-005-09'): its slice is live. */
         }
         attribute band : String[0..1];
         attribute operatingMode : OperatingMode;
         attribute stationLetter : String;
         attribute otherCallsign : String[0..1] {
-            doc /* The callsign of the QSO's other station; absent without one. */
+            doc /* The callsign of the QSO's OtherStation; absent without one. */
         }
         attribute dialFrequency : FrequencyValue[0..1] {
             doc /* The DialFrequency the slice actually has; absent while there is none. */
@@ -109,7 +109,7 @@ package WsjtRustBandPicture {
     }
 
     attribute def StationStatus {
-        doc /* The station's part of the external log's Status ('CL-040-07'). */
+        doc /* The OwnStation's part of the external log's Status ('CL-040-07'). */
         attribute stationLetter : String;
         attribute dialFrequency : FrequencyValue[0..1];
         attribute operatingMode : OperatingMode;
@@ -128,15 +128,15 @@ package WsjtRustBandPicture {
     }
 
     item def StationDecode {
-        doc /* A decoded message of a station, with the station's letter and the OperatingMode
-               it was decoded in. */
+        doc /* A decoded message of an OwnStation, with the OwnStation's letter and the
+               OperatingMode it was decoded in. */
         attribute stationLetter : String;
         attribute operatingMode : OperatingMode;
         ref item decodedMessage : DecodedMessage;
     }
 
     item def DecodesCleared {
-        doc /* A station's band changed: the decoded messages it gave before are of another
+        doc /* An OwnStation's band changed: the decoded messages it gave before are of another
                band. */
         attribute stationLetter : String;
     }
@@ -199,7 +199,7 @@ package WsjtRustBandPicture {
     }
 
     attribute def SpotReceiver {
-        doc /* A receiver that heard the station, as PSK Reporter reports it. */
+        doc /* A receiver that heard the OwnStation, as PSK Reporter reports it. */
         attribute callsign : String;
         attribute gridSquare : String[0..1];
         attribute spotSeconds : Integer;
@@ -207,7 +207,7 @@ package WsjtRustBandPicture {
     }
 
     attribute def OtherStationHearing {
-        doc /* Whether the QSO's other station hears the station: heard with the time and the SNR
+        doc /* Whether the QSO's OtherStation hears the OwnStation: heard with the time and the SNR
                of the newest spot, no, not reporting, or unknown. */
         attribute callsign : String;
         attribute condition : HearingCondition;
@@ -235,7 +235,7 @@ package WsjtRustBandPicture {
     }
 
     item def ReceptionReport {
-        doc /* One report to PSK Reporter: the receiver, the shack, and the other stations it
+        doc /* One report to PSK Reporter: the receiver, the shack, and the OtherStations it
                decoded. An absent grid locator goes out as an empty text. */
         attribute receiverCallsign : String;
         attribute receiverGrid : String[0..1];
@@ -243,7 +243,7 @@ package WsjtRustBandPicture {
             doc /* "wsjt-rust", a space and the program's version. */
         }
         attribute antennaInformation : String = "" {
-            doc /* Empty, as WSJT-X's without a description of the station. */
+            doc /* Empty, as WSJT-X's without a description of the antenna. */
         }
         attribute rigInformation : String {
             doc /* The model of the radio the settings name (RadioChoice::model); "No CAT control"
@@ -256,7 +256,7 @@ package WsjtRustBandPicture {
     }
 
     attribute def SenderRecord {
-        doc /* One other station decoded, as it is reported to PSK Reporter. */
+        doc /* One OtherStation decoded, as it is reported to PSK Reporter. */
         attribute callsign : String;
         attribute grid : String[0..1];
         attribute frequencyHz : Integer;
