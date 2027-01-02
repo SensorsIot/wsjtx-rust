@@ -314,7 +314,7 @@ package WsjtRustUIRequirements {
              agent. Halt QSO stays available.
              Log again asks the shack log to resend and reports whether a QSO was available
              without logging another contact. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-050-05'> 'The calls left, the Hound\'s limit and the QSO logged' {
@@ -386,7 +386,7 @@ package WsjtRustUIRequirements {
                  finding and result. */
         }
         enum operating {
-            doc /* Given with it: holdTx, answerCallers, enableAP, decodeDepth, superFoxTolerance,
+            doc /* Given with it: answerCallers, enableAP, decodeDepth, superFoxTolerance,
                  foxVerificationURL. */
         }
         enum mostWantedAndContests {
@@ -590,16 +590,18 @@ package WsjtRustUIRequirements {
              The operator can enter whole Hz or step offsets using the owners' reported values.
              Free asks the QSO for MoveToFreeSlot and a refusal explains why no move was made.
              These actions start no transmission. What Auto bars stands in 'CL-039-35'. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-050-012'>
-    'The slot at release, a refused move, and Tx=Rx by hand and with Auto'
+    'The slot at release, a refused move, and Tx=Rx, Free and Shift-click by hand and with Auto'
     {
         subject ui : WsjtRustUI::StationUI;
         objective {
             verify 'CL-050-01' { subject :>> waterfall = ui.waterfall; }
             verify 'CL-037-04' { subject :>> controls = ui.controls; }
+            verify WsjtRustAutoRequirements::'CL-039-35' {
+                subject :>> auto = (ui.that as WsjtRustShack::OwnStation).auto; }
         }
     }
 }

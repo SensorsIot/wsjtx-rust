@@ -125,7 +125,7 @@ The text at the top of the first is its specification.
 - An open contact on the simulator is never the principal's: who holds its reservation aborts it and takes
   the simulator. A stop that a test triggers never aborts a contact at or after RR73 or 73.
 - No simulated contact reaches the real logbook, the principal's logger, Club Log or PSK Reporter.
-- A LiveTest sets back band, frequency, mode, strategy, Auto, Hold Tx, Tx/Rx, theme and
+- A LiveTest sets back band, frequency, mode, strategy, Auto, Tx/Rx, theme and
   power.
 - The IC-7300's DeviceFeedback includes the RF POWER level read back. RF POWER (CI-V
   `14 0A`) is the radio's control from `0000` to `0255`, not watts; the level read back is what

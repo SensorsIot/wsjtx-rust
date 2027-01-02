@@ -26,7 +26,6 @@ pub trait SettingsSeam {
     fn grid_locator(&self) -> String;
     fn operator_callsign(&self) -> Option<String>;
     fn qso_comment(&self) -> Option<String>;
-    fn hold_tx(&self) -> bool;
     /// SettingsPort::answerCallers, read at each list.
     fn answer_callers(&self) -> AnswerCallers;
     fn fox_verification_url(&self) -> String;

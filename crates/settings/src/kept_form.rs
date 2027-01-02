@@ -1032,7 +1032,6 @@ record!(KeptShackSettings {
     cq_words,
     cabrillo_header,
     working_frequencies,
-    hold_tx,
     answer_callers,
     fox_verification_url,
     enable_ap,

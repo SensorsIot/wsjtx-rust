@@ -46,7 +46,7 @@ const LIST_OF_AN_EARLIER_VERSION: &str = "wanted_list.json";
 
 /// The former members in the set of the present form, each as its files write it, with the files that
 /// hold it.
-const FORMER_MEMBERS: [(&str, &[&str]); 9] = [
+const FORMER_MEMBERS: [(&str, &[&str]); 10] = [
     (
         r#""skip_worked":true,"worked_before_thing":["dxcc"],"worked_before_scope":"ever","worked_before_basis":"not_worked","#,
         &[SHACK_SETTINGS, OPERATING_STRATEGIES, CONTEST_FILE],
@@ -60,6 +60,7 @@ const FORMER_MEMBERS: [(&str, &[&str]); 9] = [
         &[SHACK_SETTINGS, OPERATING_STRATEGIES, CONTEST_FILE],
     ),
     (r#""call_first":false,"#, &[SHACK_SETTINGS]),
+    (r#""hold_tx":true,"#, &[SHACK_SETTINGS]),
     (r#""repetition_limit":9,"#, &[SHACK_SETTINGS]),
     (r#""psk_spots_used":false,"#, &[SHACK_SETTINGS]),
     (
@@ -365,9 +366,9 @@ fn giving_up_by_time_in_a_strategy_contest_keys_and_a_contest_becomes_ten_calls_
     assert_eq!(set.files(), files, "reading writes nothing");
 
     // contestKeys is no value of settingsPort: the next change writes them.
-    assert_taken(&bench.save(vec![SettingChange::HoldTx(false)]));
+    assert_taken(&bench.save(vec![SettingChange::EnableAp(false)]));
     let [(_, mut expected), ..] = lacks_of(set.form).json_files(0);
-    *expected.at(&["hold_tx"]) = Json::Bool(false);
+    *expected.at(&["enable_ap"]) = Json::Bool(false);
     *expected.at(&["revision"]) = Json::Number("42".into());
     let Json::Array(kept) = expected.at(&["contest_keys"]) else {
         panic!("an array")
@@ -449,7 +450,7 @@ fn leaving_a_station_that_works_another_is_on_in_default_alone_in_each_form_with
         assert_eq!(set.files(), files, "form {form}: reading writes nothing");
 
         // The keys kept for a contest are no value of settingsPort: the next change writes them.
-        assert_taken(&bench.save(vec![SettingChange::HoldTx(false)]));
+        assert_taken(&bench.save(vec![SettingChange::EnableAp(false)]));
         let mut written = read_json(&set.settings, SHACK_SETTINGS);
         let Json::Array(kept) = written.at(&["contest_keys"]) else {
             panic!("an array")
@@ -1291,7 +1292,7 @@ fn change_that_fails_after_a_copy_was_made_leaves_none() {
     let (files, before) = (set.files(), bench.values());
     let held = hold_against_renaming(&set.path(SMALL_FILE));
     let new = set.folder.join("new");
-    let changes = vec![to_directory(&new), SettingChange::HoldTx(false)];
+    let changes = vec![to_directory(&new), SettingChange::EnableAp(false)];
     let answer = bench.save(changes.clone());
     assert_eq!(failed(&answer).reason, SettingsFailure::StorageUnavailable);
     assert_eq!(bench.values(), before);
@@ -1562,14 +1563,17 @@ fn spots_are_on_only_where_both_former_switches_were_and_the_second_goes_with_th
             );
             assert_eq!(set.files(), files, "{row}: reading writes nothing");
 
-            assert_taken(&bench.save(vec![SettingChange::HoldTx(false)]));
+            assert_taken(&bench.save(vec![SettingChange::EnableAp(false)]));
             let [(file, mut expected), ..] = lacks_of(form).json_files(0);
             assert_eq!(file, SHACK_SETTINGS);
             *expected.at(&["psk_spots_read"]) = Json::Bool(is_on);
-            *expected.at(&["hold_tx"]) = Json::Bool(false);
+            *expected.at(&["enable_ap"]) = Json::Bool(false);
             *expected.at(&["revision"]) = Json::Number("42".into());
             let written = read_json(&set.settings, SHACK_SETTINGS);
-            assert_eq!(written, expected, "{row}: written without psk_spots_used");
+            assert_eq!(
+                written, expected,
+                "{row}: written without the former members"
+            );
             let next = set.start().values();
             assert_eq!(next.psk_spots_read, is_on, "{row}: after the next start");
         }

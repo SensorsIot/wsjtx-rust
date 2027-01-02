@@ -103,7 +103,6 @@ impl ShackValue {
                 ContestSelectedAt,
                 SelectionEnd,
                 WorkingFrequencies,
-                HoldTx,
                 AnswerCallers,
                 FoxVerificationUrl,
                 EnableAp,

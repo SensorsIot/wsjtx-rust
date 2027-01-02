@@ -1286,7 +1286,6 @@ fn with_auto_on_the_refused_controls_are_disabled_and_the_halts_and_auto_off_sta
         "choose_band",
         "set_operating_mode",
         "set_tx_offset",
-        "move_to_free_slot",
     ] {
         let selector = a(&act(refused));
         assert_eq!(page.disabled(&selector), Some(true), "{refused} disabled");
@@ -1303,7 +1302,12 @@ fn with_auto_on_the_refused_controls_are_disabled_and_the_halts_and_auto_off_sta
         "no frequency can be typed: it would take the dial away from Auto's caller"
     );
     assert_eq!(page.help(&field).as_deref(), Some(AUTO_TITLE));
-    for stays in ["halt_qso", "set_auto", "emergency_halt_request"] {
+    for stays in [
+        "halt_qso",
+        "set_auto",
+        "emergency_halt_request",
+        "move_to_free_slot",
+    ] {
         assert_eq!(page.disabled(&a(&act(stays))), Some(false), "{stays} stays");
     }
     let cq = a(&act("start_cq"));

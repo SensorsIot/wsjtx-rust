@@ -140,15 +140,24 @@ package WsjtRustReceiveRequirements {
 
     requirement <'CL-065-01'> 'The FreeSlots' {
         subject receive : WsjtRustReceive::Receive;
-        doc /* Receive MUST give Auto, the QSO and the waterfall one freeSlotStatus, absent
-             without ready audio or before the first build. A new source starts with no free
-             offset.
-             With an active QSO the receive parity is opposite ownParity, otherwise it is the
-             current parity. Only when that parity lacks evidence may the other alone supply
-             it.
+        doc /* Receive MUST give the QSO and the waterfall one FreeSlotStatus (freeSlotStatus) and
+             Auto one for the received periods of each PeriodParity: freeSlotStatusEven is that of
+             the even periods received, freeSlotStatusOdd that of the odd ones, and the other
+             parity never supplies evidence for either. Each FreeSlotStatus is absent without
+             ready audio or before the first build. A new source starts with no free offset.
+             The receive parity of freeSlotStatus is opposite ownParity with an active QSO,
+             otherwise it is the current parity. Only when that parity lacks evidence may the
+             other alone supply it.
              Evidence comes from recent received periods with unflattened rows, starting no
              earlier than the source and the latest dial change ('CL-039-28'). No period counts
              before a dial is known. Transmit periods and marked rows are excluded.
+             Whenever Auto reads the FreeSlotStatus of a parity, it includes every such period
+             whose decoding has ended, and the place of every station decoded until then in such a
+             received period of that parity whose decoding has not ended counts as decoded too,
+             whether that period is still in progress or has ended.
+             In every FreeSlotStatus a period still in progress gives no level before its decoding
+             has ended, while one that has ended gives its levels also while it is still being
+             decoded.
              Each grid offset in the range of the OperatingMode gives as levelDb the highest
              measured level above the local floor and as decoded whether its signal overlaps a
              station decoded in these periods ('CL-007-13'). Missing level means no evidence and
@@ -477,7 +486,9 @@ package WsjtRustReceiveRequirements {
         objective { verify 'CL-007-09'; }
     }
 
-    verification <'TC-065-005'> 'Occupied signals and a change of dial' {
+    verification <'TC-065-005'>
+    'Occupied signals, a change of dial and the FreeSlots of each parity for Auto'
+    {
         subject receive : WsjtRustReceive::Receive;
         objective { verify 'CL-065-01'; }
     }

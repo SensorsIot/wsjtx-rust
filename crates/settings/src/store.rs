@@ -47,7 +47,6 @@ impl Store {
             contest_selected_at: None,
             selection_end: None,
             working_frequencies: defaults::working_frequencies(),
-            hold_tx: ShackSettings::HOLD_TX,
             answer_callers: ShackSettings::ANSWER_CALLERS,
             fox_verification_url: ShackSettings::FOX_VERIFICATION_URL.to_owned(),
             enable_ap: ShackSettings::ENABLE_AP,
@@ -233,7 +232,6 @@ impl Store {
             cq_words: v.cq_words,
             cabrillo_header: v.cabrillo_header,
             working_frequencies: v.working_frequencies,
-            hold_tx: v.hold_tx,
             answer_callers: v.answer_callers,
             fox_verification_url: v.fox_verification_url,
             enable_ap: v.enable_ap,
@@ -294,7 +292,6 @@ impl Store {
         v.cq_words = k.cq_words;
         v.cabrillo_header = k.cabrillo_header;
         v.working_frequencies = k.working_frequencies;
-        v.hold_tx = k.hold_tx;
         v.answer_callers = k.answer_callers;
         v.fox_verification_url = k.fox_verification_url;
         v.enable_ap = k.enable_ap;

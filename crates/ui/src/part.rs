@@ -3,7 +3,7 @@
 //! its owner ('CL-010-16').
 //!
 //! A UI judges nothing: an act reaches its owner as it came, and the owner's answer goes back as it
-//! came. While Auto is on, a StationUI holds back a CQ and Free ('CL-039-35'). A call returns at once
+//! came. While Auto is on, a StationUI holds back a CQ ('CL-039-35'). A call returns at once
 //! and waits for no owner.
 
 mod shown;
@@ -232,5 +232,5 @@ impl StationUI {
 
 /// Whether the act leaves no StationUI while Auto is on ('CL-039-35').
 fn is_held_back(act: &StationAct) -> bool {
-    matches!(act, StationAct::StartCq(_) | StationAct::MoveToFreeSlot(_))
+    matches!(act, StationAct::StartCq(_))
 }

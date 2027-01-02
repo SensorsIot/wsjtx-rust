@@ -153,9 +153,6 @@ impl SettingsSeam for Around {
     fn qso_comment(&self) -> Option<String> {
         self.settings.values(|v| v.qso_comment.clone())
     }
-    fn hold_tx(&self) -> bool {
-        self.settings.values(|v| v.hold_tx)
-    }
     fn answer_callers(&self) -> AnswerCallers {
         self.values.borrow().answer_callers
     }
@@ -405,7 +402,7 @@ pub struct Bench {
 }
 
 impl Bench {
-    /// FT8 without an activity, Auto off, Hold Tx off.
+    /// FT8 without an activity, Auto off.
     pub fn new() -> Bench {
         Bench::with(|_| {})
     }
@@ -463,7 +460,6 @@ impl Bench {
             settings: vec![
                 SettingChange::Callsign(OWN.into()),
                 SettingChange::GridLocator(OWN_GRID.into()),
-                SettingChange::HoldTx(false),
             ],
         };
         change(&mut start);

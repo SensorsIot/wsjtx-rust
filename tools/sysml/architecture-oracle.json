@@ -88,7 +88,6 @@
       ["settingsPort.foxVerificationURL", "foxVerificationURL"],
       ["settingsPort.gridLocator", "gridLocator"],
       ["settingsPort.guiClient", "guiClient"],
-      ["settingsPort.holdTx", "holdTx"],
       ["settingsPort.inputAudioEndpoint", "inputAudioEndpoint"],
       ["settingsPort.keptAudioDrives", "keptAudioDrives"],
       ["settingsPort.keptCommonAudioDrive", "keptCommonAudioDrive"],
@@ -308,7 +307,6 @@
       ["startPort.otherCallsign", "aPrioriContext.otherCallsign"],
       ["startPort.qsoActive", "qsoInProgress"],
       ["startPort.qsoCounts", "qsoCounts"],
-      ["startPort.qsoExchangeRcvd", "qsoExchangeRcvd"],
       ["startPort.txOffsetKept", "txOffsetKept"]
     ],
     "ShackEnvironment.shack.stations.ranking": [
@@ -318,7 +316,8 @@
     ],
     "ShackEnvironment.shack.stations.receive": [
       ["decodingPort.receiveReady", "receiveReady"],
-      ["freeSlotsPort.freeSlotStatus", "freeSlotStatus"],
+      ["freeSlotsPort.freeSlotStatusEven", "freeSlotStatusEven"],
+      ["freeSlotsPort.freeSlotStatusOdd", "freeSlotStatusOdd"],
       ["freeSlotsPort.receiveReady", "receiveReady"],
       ["hashedCallsignsPort.hashedCallsignTable", "hashedCallsignTable"],
       ["hashedCallsignsPort.sliceLive", "sliceAudioPort.sliceLive"],

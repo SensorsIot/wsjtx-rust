@@ -1190,7 +1190,6 @@ pub fn kept_from(v: &SettingsValues) -> KeptShackSettings {
         cq_words: v.cq_words.clone(),
         cabrillo_header: v.cabrillo_header.clone(),
         working_frequencies: v.working_frequencies.clone(),
-        hold_tx: v.hold_tx,
         answer_callers: v.answer_callers,
         fox_verification_url: v.fox_verification_url.clone(),
         enable_ap: v.enable_ap,

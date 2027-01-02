@@ -167,20 +167,27 @@ fn a_message_withdrawn_while_the_end_is_pending_keeps_the_need_and_asks_for_noth
     );
 }
 
-// A split already set at the radio must keep the message on frequency through an offset change.
+// A split already set at the radio must keep the message on frequency through an offset change, and
+// the operator must get off a disturbed frequency with the next one, also while Auto is on.
 // Proves: TC-111-024
 #[test]
 fn split_uses_the_requested_offset_and_the_next_call_uses_the_new_one() {
+    const OPERATORS_HZ: f64 = 1200.0;
     let mut b = Bench::sending(Ft8);
-    b.tell(|t| t.set_tx_offset_by_waterfall(offset(2400.0)));
     b.tell(|t| t.auto_on_changed(true));
-    b.tell(|t| t.set_tx_offset_by_waterfall(offset(1200.0)));
+    b.tell(|t| t.set_tx_offset_by_waterfall(offset(2400.0)));
     b.to(0);
     assert_eq!(b.take_course(), [request(2400.0)]);
     b.tell(|t| t.set_tx_offset_by_auto(offset(HIGHEST_HZ as f64)));
     b.tell(|t| t.set_tx_offset_by_qso(offset(HIGHEST_HZ as f64 + 1.0)));
     b.tell(|t| t.set_tx_offset_by_auto(offset(LOWEST_HZ as f64 - 1.0)));
     assert_eq!(b.transmit.tx_offset_hz(), HIGHEST_HZ as f64);
+    b.tell(|t| t.set_tx_offset_by_waterfall(offset(OPERATORS_HZ)));
+    assert_eq!(
+        b.transmit.tx_offset_hz(),
+        OPERATORS_HZ,
+        "with Auto on the operator moves it from the waterfall"
+    );
     b.approve(500);
     b.to(500);
     assert_eq!(b.take_course(), [Call::Waveform { skip_samples: 0 }]);
@@ -203,7 +210,7 @@ fn split_uses_the_requested_offset_and_the_next_call_uses_the_new_one() {
     b.tell(|t| t.audio_ended(AudioEnded));
     assert_eq!(b.take(), [RELEASE]);
     b.to(30_000);
-    assert_eq!(b.take_course(), [request(HIGHEST_HZ as f64)]);
+    assert_eq!(b.take_course(), [request(OPERATORS_HZ)]);
 }
 
 // A saved offset above the range must still get the station on the air, where others hear it.

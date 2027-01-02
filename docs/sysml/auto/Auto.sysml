@@ -18,10 +18,9 @@ package WsjtRustAuto {
     part def Auto {
         doc /* The station's optional source of QSOStarts ('FR-032'). */
         @ImplementedIn {
-            module = "crates/auto/src/lib.rs; crates/auto/src/limits.rs; "
-                + "crates/auto/src/part.rs; crates/auto/src/periods.rs; "
-                + "crates/auto/src/port.rs; crates/auto/src/ranked.rs; "
-                + "crates/auto/src/seams.rs";
+            module = "crates/auto/src/lib.rs; crates/auto/src/part.rs; "
+                + "crates/auto/src/periods.rs; crates/auto/src/port.rs; "
+                + "crates/auto/src/ranked.rs; crates/auto/src/seams.rs";
         }
         port startPort : StartPort;
         port settingsPort : ~SettingsPort;
@@ -52,9 +51,9 @@ package WsjtRustAuto {
             doc /* Lists left in the CQ pause, absent outside it. */
         }
         attribute txChoice : TxChoice[0..1] {
-            doc /* The last choice, including an unchanged offset. Absent at switch-on,
-                   from the start of a QSO with a station and from the time
-                   startPort.txOffsetKept is true, until Auto makes another choice. */
+            doc /* The last choice. Absent at switch-on, from the start of a QSO with a station and
+                   from the time startPort.txOffsetKept is true, until Auto makes another
+                   choice. */
         }
         bind autoStatusPort.waitReason = waitReason;
         bind autoStatusPort.cqPauseLeft = cqPauseLeft;

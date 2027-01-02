@@ -229,7 +229,6 @@ flows! {
         contest_selected_at => ContestSelectedAt(Option<String>),
         selection_end => SelectionEnd(Option<SelectionEnd>),
         working_frequencies => WorkingFrequencies(Vec<WorkingFrequency>),
-        hold_tx => HoldTx(bool),
         answer_callers => AnswerCallers(AnswerCallers),
         fox_verification_url => FoxVerificationUrl(String),
         enable_ap => EnableAp(bool),

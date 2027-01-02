@@ -16,8 +16,8 @@ use crate::messages::{self, Basis, Number, Own};
 use crate::port::{
     CQAnswered, CallStation, DialogueEntry, FoxVerificationResult, HaltQSO, LeaveCount,
     LeaveReason, Leaving, LogHandover, MoveToFreeSlot, MoveToRxOffset, NoFreeSlot, QSOCounts,
-    QSOEnd, QSOEndCause, QSOEnded, QSOFinished, QSOInLogAlready, QSOStage, SetTxOffset, StartCQ,
-    StartRefusal, StartRefused, TransmissionStarted, WaitingCaller,
+    QSOEnd, QSOEndCause, QSOEnded, QSOFinished, QSOInLogAlready, QSOStage, SetTxOffset,
+    StartAccepted, StartCQ, StartRefusal, StartRefused, TransmissionStarted, WaitingCaller,
 };
 use crate::ranked_list::sender;
 use crate::reading::{free_text_says_73, within_report_range, Class, Party, Reading, Said};
@@ -26,7 +26,7 @@ use crate::seams::{
     ControlsSeam, FoxVerificationSeam, JournalSeam, RandomSeam, ReceiveSeam, SelectorSeam,
     SettingsSeam, ShackLogSeam, ShackTimeSeam, StationAttribute, StationSeam, TransmitSeam,
 };
-use crate::tx_offset_choice::{tx_offset_choice, ChoicePurpose};
+use crate::tx_offset_choice::tx_offset_choice;
 use crate::unlogged::{Alike, Heard, LeftCounts, LoggedQSOs, Place, Stations, UnloggedQSOs};
 
 /// The ports of WsjtRustQSO::QSO, filled by the entry point.
@@ -105,8 +105,7 @@ pub struct QSO {
     last_sent_ms: Option<i64>,
     /// The newest period known, by a decoded message or its PeriodDecoded.
     newest_period_ms: Option<i64>,
-    /// The newest decoded messages, also while no QSO is active. A start takes the signals of its
-    /// station from them ('CL-010-11').
+    /// The newest decoded messages, also while no QSO is active.
     recent: VecDeque<Recent>,
     /// The signals of each callsign heard, also while no QSO is active: Free keeps clear of those
     /// of the other station, however long ago he was heard ('CL-010-35'). It grows only with the
@@ -208,22 +207,44 @@ impl QSO {
 
     /// StartPort::callStation; gives its startRefused where it begins nothing.
     pub fn call_station(&mut self, call_station: CallStation) -> Option<StartRefused> {
+        self.call_station_with(call_station, &mut |_| {})
+    }
+
+    /// The same for who moves the Tx offset for the start: `accepted` is called once the start is
+    /// accepted and before transmit is given anything of it, so that a SetTxOffset given there is
+    /// before the first message in transmit's queue. At a refusal it is not called.
+    pub fn call_station_with(
+        &mut self,
+        call_station: CallStation,
+        accepted: &mut dyn FnMut(StartAccepted),
+    ) -> Option<StartRefused> {
         self.follow_station();
         self.call(
             &call_station.received_message,
             call_station.chosen_by_operator,
             QSOEndCause::NewStart,
+            accepted,
         )
     }
 
     /// StartPort::startCQ; gives its startRefused where it begins nothing, and none while the QSO
     /// calls CQ already.
-    pub fn start_cq(&mut self, _start_cq: StartCQ) -> Option<StartRefused> {
+    pub fn start_cq(&mut self, start_cq: StartCQ) -> Option<StartRefused> {
+        self.start_cq_with(start_cq, &mut |_| {})
+    }
+
+    /// The same with `accepted` as at `call_station_with`; it is not called either where the QSO
+    /// calls CQ already.
+    pub fn start_cq_with(
+        &mut self,
+        _start_cq: StartCQ,
+        accepted: &mut dyn FnMut(StartAccepted),
+    ) -> Option<StartRefused> {
         self.follow_station();
         if self.calls_cq() {
             return None;
         }
-        self.start_in_place(Self::begin_cq)
+        self.start_in_place(|qso, replaced| qso.begin_cq(replaced, accepted))
     }
 
     /// HaltQSOPort::haltQSO and the station's own HaltQSO.
@@ -254,7 +275,6 @@ impl QSO {
             self.seams.station.operating_mode(),
             self.seams.transmit.tx_offset_hz(),
             his_signals_hz,
-            ChoicePurpose::ForFreeSlot,
         )
         .ok_or(NoFreeSlot { move_to_free_slot })?;
         let offset_hz = choice.tx_offset_hz as f64;
@@ -629,7 +649,7 @@ impl QSO {
         let Some(message) = waiting.or_else(|| self.decoded_message_of(first)) else {
             return;
         };
-        let refused = self.call(&message, false, QSOEndCause::CqAnswered);
+        let refused = self.call(&message, false, QSOEndCause::CqAnswered, &mut |_| {});
         self.seams.journal.cq_answered(CQAnswered {
             other_callsign,
             start_refusal: refused.map(|refused| refused.reason),
@@ -814,10 +834,6 @@ impl QSO {
         self.active.as_ref()?.exchange_sent.as_ref()
     }
 
-    pub fn qso_exchange_rcvd(&self) -> Option<&QSOExchange> {
-        self.active.as_ref()?.exchange_rcvd.as_ref()
-    }
-
     /// Messages of the active exchange, oldest first.
     pub fn dialogue(&self) -> &[DialogueEntry] {
         self.active
@@ -869,13 +885,14 @@ impl QSO {
         given: &DecodedMessage,
         chosen_by_operator: bool,
         end_cause: QSOEndCause,
+        accepted: &mut dyn FnMut(StartAccepted),
     ) -> Option<StartRefused> {
         if let Some(refused) = self.call_refused() {
             return Some(refused);
         }
         let message = self.deciding_message(given);
         let refused = self.start_in_place(|qso, replaced| {
-            qso.start_with(&message, chosen_by_operator, replaced, end_cause)
+            qso.start_with(&message, chosen_by_operator, replaced, end_cause, accepted)
         });
         if refused.is_none() {
             self.renew_leave_count();
@@ -940,7 +957,21 @@ impl QSO {
         }
     }
 
-    fn begin_cq(&mut self, replaced: Option<Active>) -> Result<(), StartRefusal> {
+    /// Tells who gives the start of it. Transmit must have been given nothing of it before.
+    fn tell_accepted(&self, own_parity: PeriodParity, accepted: &mut dyn FnMut(StartAccepted)) {
+        accepted(StartAccepted {
+            other_callsign: self.other_callsign().map(str::to_string),
+            qso_counts: self.qso_counts(),
+            own_parity,
+            tx_offset_kept: self.tx_offset_kept(),
+        });
+    }
+
+    fn begin_cq(
+        &mut self,
+        replaced: Option<Active>,
+        accepted: &mut dyn FnMut(StartAccepted),
+    ) -> Result<(), StartRefusal> {
         let own = self.own_of_start()?;
         if self.activity == Activity::Hound {
             return Err(StartRefusal::HoundCallsNoCq);
@@ -952,6 +983,8 @@ impl QSO {
         let now_ms = self.now_ms();
         self.active = Some(Active::new(Step::Calling, own, basis, vec![cq], now_ms));
         self.works_callers = true;
+        self.kept_offset = None;
+        self.tell_accepted(self.seams.station.own_parity(), accepted);
         self.publish();
         Ok(())
     }
@@ -963,6 +996,7 @@ impl QSO {
         chosen_by_operator: bool,
         replaced: Option<Active>,
         end_cause: QSOEndCause,
+        accepted: &mut dyn FnMut(StartAccepted),
     ) -> Result<(), StartRefusal> {
         let own = self.own_of_start()?;
         let reading = Reading::of(message)
@@ -1022,7 +1056,6 @@ impl QSO {
         self.leave_counts_of(replaced.as_ref());
         self.end_replaced(replaced.filter(|_| !replaced_goes_on), end_cause);
 
-        let his_signals_hz = self.signals_of(callsign, message);
         // The received message counts also where the QSO has not had it as a decoded one.
         self.follow_signals(callsign, message);
         let offset_hz = message.frequency_hz.round();
@@ -1065,13 +1098,17 @@ impl QSO {
             self.log_if_complete();
         }
 
-        self.kept_offset = None;
-        self.set_own_parity(opposite(parity));
+        // Also a logged QSO in progress goes on where his message belongs to it.
+        let goes_on = replaced_goes_on || is_replaced && answers_logged;
+        if answers_fox || !goes_on {
+            self.kept_offset = None;
+        }
+        let own_parity = opposite(parity);
+        self.tell_accepted(own_parity, accepted);
+        self.set_own_parity(own_parity);
         self.ask_rx_offset_of(message);
         if answers_fox {
             self.ask_tx_offset(offset_hz);
-        } else if !is_hound {
-            self.take_tx_offset_clear_of(&his_signals_hz, said.is_some());
         }
         self.publish();
         Ok(())
@@ -1092,22 +1129,6 @@ impl QSO {
     fn decoded_message_of(&self, ranked: &RankedMessage) -> Option<DecodedMessage> {
         let mut newest = self.recent.iter().rev().map(|recent| &recent.message);
         newest.find(|message| is_of(ranked, message)).cloned()
-    }
-
-    /// The signals of a station in the period of a message of his: the frequencies of his messages
-    /// decoded in it. The message itself may be older than those kept.
-    fn signals_of(&self, callsign: &str, message: &DecodedMessage) -> Vec<i64> {
-        let mut signals_hz = vec![message.frequency_hz.round() as i64];
-        for recent in &self.recent {
-            let hz = recent.message.frequency_hz.round() as i64;
-            if recent.message.period_start_ms == message.period_start_ms
-                && recent.callsign == callsign
-                && !signals_hz.contains(&hz)
-            {
-                signals_hz.push(hz);
-            }
-        }
-        signals_hz
     }
 
     /// Keeps a decoded message among the newest.
@@ -1154,30 +1175,6 @@ impl QSO {
         self.seams.receive.set_rx_offset(SetRxOffset {
             frequency_hz: message.frequency_hz.round(),
         });
-    }
-
-    /// The Tx offset of a start with a station, clear of his signals ('CL-010-11'); `to_shack`:
-    /// the received message is to the shack's callsign.
-    fn take_tx_offset_clear_of(&mut self, his_signals_hz: &[i64], to_shack: bool) {
-        // WSJT-X normally moves Tx onto a selected CQ and can hold it on his signal.
-        // Seek a clear offset so our reply does not cover him. Even with Hold Tx we
-        // ask for the nearest suitable offset when our signal is too close.
-        let purpose = if to_shack || self.seams.settings.hold_tx() {
-            ChoicePurpose::ForCallFromCq
-        } else {
-            ChoicePurpose::ForCall
-        };
-        let tx_offset_hz = self.seams.transmit.tx_offset_hz();
-        let choice = tx_offset_choice(
-            self.seams.receive.free_slot_status().as_ref(),
-            self.seams.station.operating_mode(),
-            tx_offset_hz,
-            his_signals_hz,
-            purpose,
-        );
-        if let Some(choice) = choice.filter(|c| c.tx_offset_hz != tx_offset_hz.round() as i64) {
-            self.ask_tx_offset(choice.tx_offset_hz as f64);
-        }
     }
 
     /// The place at which the shack is called now; None while the band is unknown.

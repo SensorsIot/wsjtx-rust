@@ -5,8 +5,8 @@
 //! PeriodDecoded, which the QSO gets first, as the shack gives them ('CL-008-03'), and the
 //! RankedList made of them, which the QSO judges before Auto takes it ('CL-039-22'); the selection with the
 //! keys of the test; and what the station binds. TestFakes stand at the station,
-//! which is above Auto, and at transmit: a recorder that takes every SetTxOffset at once, so that
-//! its place before the start it belongs to is seen.
+//! which is above Auto, and at transmit: a recorder that takes every SetTxOffset at once. What
+//! receive says of the free slots, a test gives.
 //!
 //! The real manual selector stands beside Auto. As the station does, the Bench gives a DoubleClick
 //! to Auto while it is on and else to the manual selector.
@@ -18,7 +18,7 @@ use wsjt_rust_auto::*;
 use wsjt_rust_bandpicture as bp;
 use wsjt_rust_manualselector as ms;
 use wsjt_rust_qso::{
-    CallStation, Leaving, QSOCounts, QSOEnd, QSOEnded, QSOExchange, SetTxOffset, StartCQ,
+    CallStation, Leaving, QSOCounts, QSOEnd, QSOEnded, SetTxOffset, StartAccepted, StartCQ,
     StartRefused,
 };
 use wsjt_rust_ranking as rk;
@@ -147,11 +147,16 @@ pub struct Values {
     pub callsign: String,
     pub grid_locator: String,
     pub receive_ready: bool,
+    /// What receive says of the periods received of each parity.
+    pub free_slots_even: Option<FreeSlotStatus>,
+    pub free_slots_odd: Option<FreeSlotStatus>,
 }
 
 #[derive(Clone)]
 struct Around {
     shack: Rc<RefCell<shack::Bench>>,
+    /// The values of the QSO's Bench, which Auto also reads while the QSO takes a start.
+    of_shack: Rc<RefCell<shack::Values>>,
     values: Rc<RefCell<Values>>,
     asked: Rc<RefCell<Vec<Asked>>>,
     /// Every decoded message given.
@@ -168,6 +173,7 @@ impl Around {
         &self,
         received: &rk::band_picture::DecodedMessage,
         chosen_by_operator: bool,
+        accepted: &mut dyn FnMut(StartAccepted),
     ) -> Option<StartRefused> {
         let heard = self.heard.borrow();
         let same = |m: &&bp::DecodedMessage| {
@@ -179,13 +185,14 @@ impl Around {
             received_message,
             chosen_by_operator,
         };
-        self.shack.borrow_mut().start(|q| q.call_station(call))
+        let mut shack = self.shack.borrow_mut();
+        shack.start(|q| q.call_station_with(call, accepted))
     }
     fn of_qso<T>(&self, of: impl FnOnce(&wsjt_rust_qso::QSO) -> T) -> T {
         of(&self.shack.borrow().qso)
     }
     fn of_shack<T>(&self, of: impl FnOnce(&shack::Values) -> T) -> T {
-        of(&self.shack.borrow().values.borrow())
+        of(&self.of_shack.borrow())
     }
 }
 
@@ -194,13 +201,19 @@ impl QsoSeam for Around {
         &mut self,
         received: rk::band_picture::DecodedMessage,
         chosen_by_operator: bool,
+        accepted: &mut dyn FnMut(StartAccepted),
     ) -> Option<StartRefused> {
         self.ask(Asked::Call(received.content.clone()));
-        self.start_with(&received, chosen_by_operator)
+        self.start_with(&received, chosen_by_operator, accepted)
     }
-    fn start_cq(&mut self, start_cq: StartCQ) -> Option<StartRefused> {
+    fn start_cq(
+        &mut self,
+        start_cq: StartCQ,
+        accepted: &mut dyn FnMut(StartAccepted),
+    ) -> Option<StartRefused> {
         self.ask(Asked::StartCq);
-        self.shack.borrow_mut().start(|q| q.start_cq(start_cq))
+        let mut shack = self.shack.borrow_mut();
+        shack.start(|q| q.start_cq_with(start_cq, accepted))
     }
     fn qso_active(&self) -> bool {
         self.of_qso(|q| q.qso_in_progress())
@@ -210,9 +223,6 @@ impl QsoSeam for Around {
     }
     fn other_callsign(&self) -> Option<String> {
         self.of_qso(|q| q.a_priori_context().other_callsign)
-    }
-    fn qso_exchange_rcvd(&self) -> Option<QSOExchange> {
-        self.of_qso(|q| q.qso_exchange_rcvd().cloned())
     }
     fn qso_counts(&self) -> Option<QSOCounts> {
         self.of_qso(|q| q.qso_counts())
@@ -250,8 +260,12 @@ impl ReceiveSeam for Around {
     fn receive_ready(&self) -> bool {
         self.values.borrow().receive_ready
     }
-    fn free_slot_status(&self) -> Option<FreeSlotStatus> {
-        None
+    fn free_slot_status(&self, received_in: PeriodParity) -> Option<FreeSlotStatus> {
+        let values = self.values.borrow();
+        match received_in {
+            Even => values.free_slots_even.clone(),
+            Odd => values.free_slots_odd.clone(),
+        }
     }
 }
 
@@ -261,8 +275,7 @@ impl TransmitSeam for Around {
     }
     fn set_tx_offset(&mut self, set_tx_offset: SetTxOffset) {
         self.ask(Asked::TxOffset(set_tx_offset.frequency_hz));
-        let shack = self.shack.borrow();
-        shack.values.borrow_mut().tx_offset_hz = set_tx_offset.frequency_hz;
+        self.of_shack.borrow_mut().tx_offset_hz = set_tx_offset.frequency_hz;
     }
 }
 
@@ -299,7 +312,7 @@ impl ms::QsoSeam for Around {
         received: rk::band_picture::DecodedMessage,
         chosen_by_operator: bool,
     ) -> Option<StartRefused> {
-        self.start_with(&received, chosen_by_operator)
+        self.start_with(&received, chosen_by_operator, &mut |_| {})
     }
     fn start_cq(&mut self, start_cq: StartCQ) -> Option<StartRefused> {
         self.shack.borrow_mut().start(|q| q.start_cq(start_cq))
@@ -397,6 +410,8 @@ impl Bench {
             callsign: OWN.into(),
             grid_locator: shack::OWN_GRID.into(),
             receive_ready: true,
+            free_slots_even: None,
+            free_slots_odd: None,
         };
         values(&mut station);
         let mut bench = shack::Bench::on(running, |s| {
@@ -410,6 +425,7 @@ impl Bench {
         bench.values.borrow_mut().auto_on = true;
         bench.take();
         let around = Around {
+            of_shack: bench.values.clone(),
             shack: Rc::new(RefCell::new(bench)),
             values: Rc::new(RefCell::new(station)),
             asked: Rc::default(),
@@ -691,6 +707,19 @@ impl Bench {
         change(&mut self.values.borrow_mut());
         self.auto.settings_changed(attribute);
         self.hand_on();
+    }
+
+    /// Receive says this of the free slots of the periods received of this parity from now on.
+    pub fn set_free_slots(&mut self, received_in: PeriodParity, status: Option<FreeSlotStatus>) {
+        let mut values = self.values.borrow_mut();
+        match received_in {
+            Even => values.free_slots_even = status,
+            Odd => values.free_slots_odd = status,
+        }
+    }
+
+    pub fn tx_offset_hz(&self) -> f64 {
+        self.around.of_shack(|v| v.tx_offset_hz)
     }
 
     pub fn set_activity(&mut self, activity: Activity) {

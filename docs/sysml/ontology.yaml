@@ -1083,14 +1083,6 @@ SelectionInForce:
   not: [selectedContest, selectedStrategy, activityInForce]
   source: "ours"
 
-holdTx:
-  group: value
-  is: "The operator's setting Hold Tx."
-  for: "The setting has one name in the settings and on the display."
-  limits: "No rule of the QSO uses it."
-  also: Hold Tx
-  source: "WSJT-X (Hold Tx Freq)"
-
 answerCallers:
   group: value
   is: "The operator's setting Answer callers, which says whether a WaitingCaller is answered with

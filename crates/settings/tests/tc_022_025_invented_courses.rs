@@ -194,7 +194,6 @@ settings! {
         ReceptionReportsSent reception_reports_sent,
         ShackContinent shack_continent,
         CqWords cq_words,
-        HoldTx hold_tx,
         AnswerCallers answer_callers,
         FoxVerificationUrl fox_verification_url,
         EnableAp enable_ap,
@@ -537,7 +536,6 @@ fn other_kinds() -> Vec<Kind> {
             [vec![], vec![s("DX")], vec![s("TEST"), s("ABCDEFG8")]],
             [vec![s("dx")], vec![s("DX"), s("DX")]],
         ),
-        on_or_off(C::HoldTx),
         kind(
             C::AnswerCallers,
             [AnswerCallers::AfterCq, AnswerCallers::Always],

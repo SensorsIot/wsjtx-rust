@@ -235,7 +235,6 @@ package WsjtRustSettings {
                    ResetFrequencies ('CL-039-01'): every FT8 and every FT4 row, of every region,
                    the DXpedition rows among them. */
         }
-        attribute holdTx : Boolean default false;
         attribute answerCallers : AnswerCallers default AnswerCallers::afterCQ {
             doc /* The setting of 'FR-063', which the QSO reads for 'CL-010-54'. */
             @BuildStatus { build = BuildProgress::built; }
@@ -414,7 +413,6 @@ package WsjtRustSettings {
         bind settingsPort.contestSelectedAt = contestSelectedAt;
         bind settingsPort.selectionEnd = selectionEnd;
         bind settingsPort.workingFrequencies = workingFrequencies;
-        bind settingsPort.holdTx = holdTx;
         bind settingsPort.answerCallers = answerCallers;
         bind settingsPort.foxVerificationURL = foxVerificationURL;
         bind settingsPort.enableAP = enableAP;
@@ -482,7 +480,6 @@ package WsjtRustSettings {
         out attribute contestSelectedAt : String[0..1];
         out attribute selectionEnd : SelectionEnd[0..1];
         out attribute workingFrequencies : WorkingFrequency[*] ordered;
-        out attribute holdTx : Boolean;
         out attribute answerCallers : AnswerCallers {
             @BuildStatus { build = BuildProgress::built; }
         }
@@ -595,7 +592,7 @@ package WsjtRustSettings {
                operatorCallsign, qsoComment, retainQSOComment, retainTxPower,
                retainPropagationMode, radio, sliceCount, guiClient, stationUIPlaces,
                stationUIShown, settingsDirectory, pskSpotsRead, pskSpotsBroker,
-               receptionReportsSent, shackContinent, cqWords, cabrilloHeader, holdTx,
+               receptionReportsSent, shackContinent, cqWords, cabrilloHeader,
                answerCallers, foxVerificationURL, enableAP, decodeDepth, superFoxTolerance, split,
                rememberTuneLevel, keptAudioDrives, keptTuneLevels, keptTxPowers,
                keptCommonAudioDrive, inputAudioEndpoint, outputAudioEndpoint, catPlace,

@@ -546,7 +546,6 @@ fn setting_change(name: &str, json: Json) -> Read<SettingChange> {
         "shack_continent" => C::ShackContinent(may_be_absent(json)?),
         "cq_words" => C::CqWords(value(json)?),
         "cabrillo_header" => C::CabrilloHeader(Box::new(value(json)?)),
-        "hold_tx" => C::HoldTx(value(json)?),
         "answer_callers" => C::AnswerCallers(value(json)?),
         "fox_verification_url" => C::FoxVerificationUrl(value(json)?),
         "enable_ap" => C::EnableAp(value(json)?),

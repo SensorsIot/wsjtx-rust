@@ -13,14 +13,12 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(not(test), deny(clippy::unwrap_used))]
 
-mod limits;
 mod part;
 mod periods;
 mod port;
 mod ranked;
 mod seams;
 
-pub use limits::move_off_limits;
 pub use part::{Auto, AutoSeams};
 pub use port::{AutoStart, AutoStartReason, WaitReason};
 pub use seams::{

@@ -1,19 +1,16 @@
 //! WsjtRustAuto::Auto: the part, its CodeSeams filled, its values and the items it takes.
 
 use wsjt_rust_manualselector::StationChosen;
-use wsjt_rust_qso::free_slot_choice_limits::CLEARANCE_HZ;
 use wsjt_rust_qso::ranked_list::sender;
 use wsjt_rust_qso::{
-    qso_exchange_sendable, tx_offset_choice, Activity, ChoicePurpose, PskCase, QSOCounts, QSOEnd,
-    QSOEnded, QSOExchangeKind, QSOStage, SetTxOffset, StartCQ, StartRefusal, StartRefused,
-    TxChoice,
+    is_in_free_slot, qso_exchange_sendable, tx_offset_choice, Activity, PskCase, QSOCounts, QSOEnd,
+    QSOEnded, QSOStage, SetTxOffset, StartCQ, StartRefusal, StartRefused, TxChoice,
 };
 use wsjt_rust_ranking::band_picture::DecodedMessage;
 use wsjt_rust_ranking::{RankedList, RankedMessage};
-use wsjt_rust_receive::FreeSlotStatus;
+use wsjt_rust_receive::PeriodParity;
 use wsjt_rust_settings::{AutoKeys, LeaveMode, OperatingModeProperties};
 
-use crate::limits::move_off_limits::CLEARLY_HEARD_DB;
 use crate::periods::parity;
 use crate::port::{AutoStart, AutoStartReason, WaitReason};
 use crate::ranked::{another_caller, is_caller, signals_of, to_call};
@@ -47,7 +44,6 @@ pub struct AutoSeams {
 /// a new one each time ('CL-039-22'). It reads no clock and needs no `run`.
 pub struct Auto {
     seams: AutoSeams,
-    choice: Choice,
     memory: Memory,
     off_band: bool,
     wait_reason: Option<WaitReason>,
@@ -62,15 +58,6 @@ pub struct Auto {
     last_list_ms: Option<i64>,
     asked_offset: Option<AskedOffset>,
 }
-
-/// WsjtRustQSO::TxOffsetChoice.
-type Choice = fn(
-    Option<&FreeSlotStatus>,
-    &OperatingModeProperties,
-    f64,
-    &[i64],
-    ChoicePurpose,
-) -> Option<TxChoice>;
 
 /// CQ timing belongs to this run of Auto. The count to the next move stays with QsoWork.
 #[derive(Debug, Default)]
@@ -98,7 +85,7 @@ struct QsoWork {
     /// The UnansweredCalls and the change points at the last list.
     unanswered_calls: i64,
     change_points: i64,
-    /// The UnansweredCalls since the last move of the PSK case that changed the Tx offset.
+    /// The UnansweredCalls since Auto last moved the Tx offset between them.
     since_move: i64,
 }
 
@@ -132,10 +119,6 @@ impl QsoWork {
         let is_change_point = counts.change_points > self.change_points;
         self.unanswered_calls = counts.unanswered_calls;
         self.change_points = counts.change_points;
-        if counts.has_progressed {
-            self.since_move = 0;
-            return false;
-        }
         if is_unanswered {
             self.since_move += 1;
         }
@@ -173,13 +156,8 @@ struct AskedOffset {
 impl Auto {
     /// WsjtRustAuto::Auto switched on. It takes the context reasons that hold then.
     pub fn new(seams: AutoSeams) -> Self {
-        Self::with_choice(seams, tx_offset_choice)
-    }
-
-    fn with_choice(seams: AutoSeams, choice: Choice) -> Self {
         let mut auto = Self {
             seams,
-            choice,
             memory: Memory::default(),
             off_band: false,
             wait_reason: None,
@@ -269,8 +247,8 @@ impl Auto {
     /// startRefused that goes back over the port it came by ('CL-039-37').
     pub fn station_chosen(&mut self, station_chosen: StationChosen) -> Option<StartRefused> {
         let message = station_chosen.ranked_message.decoded_message;
-        let signals_hz = vec![message.frequency_hz];
-        self.call(&message, AutoStartReason::ChosenByOperator, |_| signals_hz)
+        let signals_of = |_: &str| vec![message.frequency_hz];
+        self.call(&message, AutoStartReason::ChosenByOperator, signals_of)
             .err()
             .map(|reason| StartRefused { reason })
     }
@@ -415,8 +393,10 @@ impl Auto {
     }
 
     fn start_cq(&mut self) {
-        self.choose_offset(ChoicePurpose::ForCq, &[]);
-        let refused = self.seams.qso.start_cq(StartCQ);
+        let (qso, mut mover) = self.qso_and_mover();
+        let refused = qso.start_cq(StartCQ, &mut |accepted| {
+            mover.leave_occupied(accepted.own_parity, accepted.tx_offset_kept, &[]);
+        });
         self.seams.journal.auto_start(AutoStart {
             other_callsign: None,
             start_reason: AutoStartReason::NothingToCall,
@@ -434,13 +414,24 @@ impl Auto {
         &mut self,
         message: &DecodedMessage,
         start_reason: AutoStartReason,
-        signals_of: impl FnOnce(&str) -> Vec<f64>,
+        signals_of: impl Fn(&str) -> Vec<f64>,
     ) -> Result<(), StartRefusal> {
         let chosen_by_operator = start_reason == AutoStartReason::ChosenByOperator;
-        let refused = self
-            .seams
-            .qso
-            .call_station(message.clone(), chosen_by_operator);
+        let mut work = None;
+        let (qso, mut mover) = self.qso_and_mover();
+        let refused = qso.call_station(message.clone(), chosen_by_operator, &mut |accepted| {
+            *mover.tx_choice = None;
+            let Some(other) = accepted.other_callsign else {
+                return;
+            };
+            let signals_hz = signals_of(&other);
+            // What was exchanged earlier can make it a RunningQSO from its first transmission on.
+            if accepted.qso_counts.is_some_and(is_before_running_qso) {
+                mover.leave_occupied(accepted.own_parity, accepted.tx_offset_kept, &signals_hz);
+            }
+            let qso = QsoWork::new(other, signals_hz, accepted.qso_counts);
+            work = Some(Work::Qso(qso));
+        });
         self.seams.journal.auto_start(AutoStart {
             other_callsign: sender(message),
             start_reason,
@@ -453,12 +444,7 @@ impl Auto {
         self.awaited_list = None;
         self.list_since_end = None;
         self.memory = Memory::default();
-        self.tx_choice = None;
-        self.work = self.seams.qso.other_callsign().map(|other| {
-            let signals_hz = signals_of(&other);
-            let counts = self.seams.qso.qso_counts();
-            Work::Qso(QsoWork::new(other, signals_hz, counts))
-        });
+        self.work = work;
         Ok(())
     }
 
@@ -502,9 +488,11 @@ impl Auto {
             if first.is_some_and(|first| self.call_of_list(list, first, start_reason(first))) {
                 return;
             }
-            if self.another_on_offset(list, None) {
-                self.choose_offset(ChoicePurpose::ForMove, &[]);
-            }
+            let is_kept = self.seams.qso.tx_offset_kept();
+            let own_parity = self.seams.station.own_parity();
+            self.qso_and_mover()
+                .1
+                .leave_occupied(own_parity, is_kept, &[]);
         }
         self.work = Some(Work::Cq);
     }
@@ -521,7 +509,8 @@ impl Auto {
             qso.signals_hz = newest_hz;
         }
         // A new start lets the QSO keep the unfinished QSO for a possible return.
-        let leaves = counts.qso_stage == QSOStage::BeforeRunningQSO
+        let is_before_running_qso = is_before_running_qso(counts);
+        let leaves = is_before_running_qso
             && counts.nothing_new
             && self.seams.station.activity_in_force() != Activity::Hound;
         let caller =
@@ -530,25 +519,17 @@ impl Auto {
         if caller.is_some_and(|caller| self.call_of_list(list, caller, calls)) {
             return;
         }
-        if qso.is_move_due(counts, &keys, self.psk_case(&qso.other)) {
-            // If the offset stays put, the next UnansweredCall can try again.
-            // Contest mode still waits for a change point.
-            if self.choose_offset(ChoicePurpose::ForMove, &qso.signals_hz) {
+        let is_move_due = qso.is_move_due(counts, &keys, self.psk_case(&qso.other));
+        if is_before_running_qso && self.is_received_parity(list) {
+            let is_kept = self.seams.qso.tx_offset_kept();
+            let own_parity = self.seams.station.own_parity();
+            let mut mover = self.qso_and_mover().1;
+            if !is_move_due {
+                mover.leave_occupied(own_parity, is_kept, &qso.signals_hz);
+            } else if mover.choose(own_parity, is_kept, &qso.signals_hz) {
+                // If the offset stays put, the next UnansweredCall can try again.
+                // Contest mode still waits for a change point.
                 qso.since_move = 0;
-            }
-        } else if self.is_received_parity(list) && !counts.last_list_progressed {
-            // The clearance of the Tx offset choice ('CL-010-47'): lower edges less than
-            // clearanceHz plus the signal's width apart.
-            let clearance_hz = (CLEARANCE_HZ + self.operating_mode().signal_width_hz) as f64;
-            let tx_offset_hz = self.tx_offset_hz();
-            let on_him = qso
-                .signals_hz
-                .iter()
-                .any(|hz| (hz - tx_offset_hz).abs() < clearance_hz);
-            let on_another =
-                !self.hears_clearly() && self.another_on_offset(list, Some(&qso.other));
-            if on_him || on_another {
-                self.choose_offset(ChoicePurpose::ForMove, &qso.signals_hz);
             }
         }
         self.work = Some(Work::Qso(qso));
@@ -564,78 +545,94 @@ impl Auto {
         )
     }
 
-    /// Only a report tells us how well the other station hears us ('CL-097-13').
-    fn hears_clearly(&self) -> bool {
-        self.seams.qso.qso_exchange_rcvd().is_some_and(|exchange| {
-            exchange.exchange_kind == QSOExchangeKind::Report
-                && exchange
-                    .numeric_value
-                    .is_some_and(|db| db > CLEARLY_HEARD_DB)
-        })
-    }
-
-    /// Whether the signal of a callsign other than the QSO's overlaps the signal of the Tx offset.
-    fn another_on_offset(&self, list: &RankedList, other: Option<&str>) -> bool {
-        let width_hz = self.operating_mode().signal_width_hz as f64;
-        let tx_offset_hz = self.tx_offset_hz();
-        let start_ms = list.period_decoded.period_start_ms;
-        list.ranked_messages.iter().any(|ranked| {
-            let message = &ranked.decoded_message;
-            message.period_start_ms == start_ms
-                && (message.frequency_hz - tx_offset_hz).abs() < width_hz
-                && sender(message).is_some_and(|callsign| Some(callsign.as_str()) != other)
-        })
-    }
-
     fn operating_mode(&self) -> &'static OperatingModeProperties {
         self.seams.station.operating_mode().properties()
     }
 
+    /// The QSO beside what moves the Tx offset, so that Auto can move it while the QSO starts.
+    fn qso_and_mover(&mut self) -> (&mut dyn QsoSeam, Mover<'_>) {
+        let mover = Mover {
+            receive: &*self.seams.receive,
+            transmit: &mut *self.seams.transmit,
+            station: &*self.seams.station,
+            tx_choice: &mut self.tx_choice,
+            asked_offset: &mut self.asked_offset,
+        };
+        (&mut *self.seams.qso, mover)
+    }
+}
+
+/// Auto's moves of the Tx offset ('CL-039-09'), by the FreeSlots of the periods the station receives
+/// in with this `own_parity`. `is_kept`: StartPort::txOffsetKept, under which it stays. The Hound's
+/// Tx offset follows its own rules ('CL-024-04').
+struct Mover<'a> {
+    receive: &'a dyn ReceiveSeam,
+    transmit: &'a mut dyn TransmitSeam,
+    station: &'a dyn StationSeam,
+    tx_choice: &'a mut Option<TxChoice>,
+    asked_offset: &'a mut Option<AskedOffset>,
+}
+
+impl Mover<'_> {
     /// Transmit publishes asynchronously. A second decision in the same period must
     /// take account of the move already queued.
     fn tx_offset_hz(&self) -> f64 {
-        let published_hz = self.seams.transmit.tx_offset_hz();
+        let published_hz = self.transmit.tx_offset_hz();
         match &self.asked_offset {
             Some(asked) if asked.published_hz == published_hz => asked.asked_hz,
             _ => published_hz,
         }
     }
 
-    /// Makes the Tx offset choice and asks transmit for it ('CL-039-09'); says whether it changes
-    /// the Tx offset. The Hound's Tx offset follows its own rules ('CL-024-04'), and one the
-    /// operator put on the Rx offset stays ('CL-010-53').
-    fn choose_offset(&mut self, purpose: ChoicePurpose, signals_hz: &[f64]) -> bool {
-        if self.seams.station.activity_in_force() == Activity::Hound
-            || self.seams.qso.tx_offset_kept()
-        {
+    /// Moves the Tx offset where it is in no FreeSlot ('CL-097-13').
+    fn leave_occupied(&mut self, own_parity: PeriodParity, is_kept: bool, signals_hz: &[f64]) {
+        let operating_mode = self.station.operating_mode().properties();
+        let tx_offset_hz = self.tx_offset_hz();
+        let is_occupied = self
+            .receive
+            .free_slot_status(opposite(own_parity))
+            .is_some_and(|status| !is_in_free_slot(&status, operating_mode, tx_offset_hz));
+        if is_occupied {
+            self.choose(own_parity, is_kept, signals_hz);
+        }
+    }
+
+    /// Makes the Tx offset choice and asks transmit for it; says whether there was one.
+    fn choose(&mut self, own_parity: PeriodParity, is_kept: bool, signals_hz: &[f64]) -> bool {
+        if is_kept || self.station.activity_in_force() == Activity::Hound {
             return false;
         }
-        let current_hz = self.tx_offset_hz();
         let signals_hz: Vec<i64> = signals_hz.iter().map(|hz| hz.round() as i64).collect();
-        let choice = (self.choice)(
-            self.seams.receive.free_slot_status().as_ref(),
-            self.operating_mode(),
-            current_hz,
+        let choice = tx_offset_choice(
+            self.receive.free_slot_status(opposite(own_parity)).as_ref(),
+            self.station.operating_mode().properties(),
+            self.tx_offset_hz(),
             &signals_hz,
-            purpose,
         );
         let Some(choice) = choice else {
             return false;
         };
-        self.tx_choice = Some(choice);
+        *self.tx_choice = Some(choice);
         let frequency_hz = choice.tx_offset_hz as f64;
-        if frequency_hz == current_hz {
-            return false;
-        }
-        self.asked_offset = Some(AskedOffset {
+        *self.asked_offset = Some(AskedOffset {
             asked_hz: frequency_hz,
-            published_hz: self.seams.transmit.tx_offset_hz(),
+            published_hz: self.transmit.tx_offset_hz(),
         });
-        self.seams
-            .transmit
-            .set_tx_offset(SetTxOffset { frequency_hz });
+        self.transmit.set_tx_offset(SetTxOffset { frequency_hz });
         true
     }
+}
+
+/// The other parity.
+fn opposite(parity: PeriodParity) -> PeriodParity {
+    match parity {
+        PeriodParity::Even => PeriodParity::Odd,
+        PeriodParity::Odd => PeriodParity::Even,
+    }
+}
+
+fn is_before_running_qso(counts: QSOCounts) -> bool {
+    counts.qso_stage == QSOStage::BeforeRunningQSO
 }
 
 /// Use the standard call of Protocol.md 1.3.1 with the portable or rover suffix allowed

@@ -238,7 +238,6 @@ pub(crate) fn change_name(change: &SettingChange) -> String {
         C::ShackContinent(_) => "shackContinent",
         C::CqWords(_) => "cqWords",
         C::CabrilloHeader(_) => "cabrilloHeader",
-        C::HoldTx(_) => "holdTx",
         C::AnswerCallers(_) => "answerCallers",
         C::FoxVerificationUrl(_) => "foxVerificationURL",
         C::EnableAp(_) => "enableAP",
@@ -328,7 +327,6 @@ fn change_order(change: &SettingChange) -> (u8, u8) {
         C::ShackContinent(_) => 19,
         C::CqWords(_) => 20,
         C::CabrilloHeader(_) => 21,
-        C::HoldTx(_) => 23,
         C::AnswerCallers(_) => 24,
         C::FoxVerificationUrl(_) => 25,
         C::EnableAp(_) => 26,
@@ -568,7 +566,6 @@ fn change_rule(ctx: &Context<'_>, operator: bool, change: &SettingChange) -> Che
         | C::PskSpotsRead(_)
         | C::ReceptionReportsSent(_)
         | C::ShackContinent(_)
-        | C::HoldTx(_)
         | C::AnswerCallers(_)
         | C::EnableAp(_)
         | C::DecodeDepth(_)
@@ -621,7 +618,6 @@ fn apply_change(store: &mut Store, change: &SettingChange) {
         C::ShackContinent(x) => v.shack_continent = x,
         C::CqWords(x) => v.cq_words = x,
         C::CabrilloHeader(x) => v.cabrillo_header = *x,
-        C::HoldTx(x) => v.hold_tx = x,
         C::AnswerCallers(x) => v.answer_callers = x,
         C::FoxVerificationUrl(x) => v.fox_verification_url = x,
         C::EnableAp(x) => v.enable_ap = x,
