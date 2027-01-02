@@ -780,8 +780,8 @@ package WsjtRustShack {
 
     part def OwnStation {
         @ImplementedIn {
-            module = "crates/shack/src/own_station.rs; crates/shack/src/program/own_station.rs; "
-                + "crates/shack/src/program/own_station/ends.rs";
+            module = "crates/shack/src/station.rs; crates/shack/src/program/station.rs; "
+                + "crates/shack/src/program/station/ends.rs";
         }
         attribute letter : String {
             doc /* The OwnStation's letter, A to F: the letter of the slice that attaches to it. */
