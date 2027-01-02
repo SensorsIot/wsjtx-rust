@@ -66,6 +66,10 @@
 //   data-highlight-class="<name>"       the line of a HighlightClass in the editor, inside
 //                                       data-setting="highlights"; its controls are highlight_on,
 //                                       highlight_background, highlight_up and highlight_down
+//   data-criterion="<name>"             the line of a criterion in the editor, inside
+//                                       data-setting="ranking_keys.order", those ticked first and in
+//                                       their order; its controls are criterion_on, and while it is
+//                                       ticked criterion_up and criterion_down
 //   data-refusal="<path>"               the reason of a refusal, at the control of that path; in the
 //                                       question for new settings settings_question
 // Controls
@@ -81,7 +85,8 @@
 //                                       divider; import_log, export_adif, export_cabrillo,
 //                                       refresh_audio, copy, delete, save, factory_reset;
 //                                       highlight_on, highlight_background, highlight_up,
-//                                       highlight_down; section,
+//                                       highlight_down, criterion_on, criterion_up,
+//                                       criterion_down; section,
 //                                       a tab of the ShackUI's Settings with data-choice="<section>",
 //                                       aria-selected on the one shown and data-waiting on one asked
 //                                       for that waits for the answer to a change;

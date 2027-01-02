@@ -1236,11 +1236,36 @@ canvas.rows {
   border-color: var(--accent);
 }
 
-.highlight-line {
+.highlight-line,
+.criterion-line {
   display: flex;
   gap: 6px;
   align-items: center;
   margin: 2px 0;
+}
+
+/* As high without its buttons as with them, so that a tick moves no other line by a part of one. */
+.criterion-line {
+  min-height: 26px;
+}
+
+.criterion-line label {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+  align-items: center;
+}
+
+/* A finger needs more room than a pointer. */
+@media (pointer: coarse) {
+  .criterion-line,
+  .criterion-line button {
+    min-height: 40px;
+  }
+
+  .criterion-line button {
+    min-width: 40px;
+  }
 }
 
 .highlight-line .highlight-name {

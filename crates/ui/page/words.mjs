@@ -135,6 +135,42 @@ const ACTIVITIES = {
   hound: "Hound",
 };
 
+/** The criteria the operator can choose (QSOValueCriterion), in the order and by the names of 'FR-069',
+ * each "New …" followed by its "on Band". */
+const CRITERIA = {
+  not_worked_before_dxcc_entity: "New DXCC",
+  not_worked_before_dxcc_entity_band: "New DXCC on Band",
+  not_worked_before_continent: "New Continent",
+  not_worked_before_continent_band: "New Continent on Band",
+  not_worked_before_cq_zone: "New CQ Zone",
+  not_worked_before_cq_zone_band: "New CQ Zone on Band",
+  not_worked_before_itu_zone: "New ITU Zone",
+  not_worked_before_itu_zone_band: "New ITU Zone on Band",
+  not_worked_before_us_state: "New State",
+  not_worked_before_us_state_band: "New State on Band",
+  not_worked_before_grid_field: "New Grid Field (JN)",
+  not_worked_before_grid_field_band: "New Grid Field on Band",
+  not_worked_before_grid: "New Grid (JN47)",
+  not_worked_before_grid_band: "New Grid on Band",
+  not_worked_before_prefix: "New Prefix (DL1)",
+  not_worked_before_prefix_band: "New Prefix on Band",
+  not_worked_before_callsign: "New Call",
+  not_worked_before_callsign_band: "New Call on Band",
+  most_wanted: "Most wanted DXCC entity",
+  cq_directives: "CQ directives",
+  dxcc_entities: "DXCC entities",
+  states: "States",
+  region: "Region",
+  distance: "Distance",
+  distance_steps3000_km: "Distance in steps of 3000 km",
+  distance_steps500_km: "Distance in steps of 500 km",
+  snr: "Signal",
+  hears_us: "Hears us",
+};
+
+/** The literals of CRITERIA, in its order. */
+export const CRITERIA_OFFERED = Object.freeze(Object.keys(CRITERIA));
+
 /** The words of each literal, by the name of the value it comes in. */
 const WORDS = {
   emergency_halt_cause: {
@@ -284,6 +320,7 @@ const WORDS = {
     cq: "Worth a call",
     new_multiplier: "New multiplier",
   },
+  order: CRITERIA,
   operating_mode: OPERATING_MODES,
   special_activity: ACTIVITIES,
   activity_in_force: ACTIVITIES,

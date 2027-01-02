@@ -25,7 +25,7 @@ import {
   showChoice,
 } from "./dom.mjs";
 import { passedSince } from "./link.mjs";
-import { ERROR_ENTRIES, EXPORT_FILES, filled, megahertz, utc, words } from "./words.mjs";
+import { CRITERIA_OFFERED, ERROR_ENTRIES, EXPORT_FILES, filled, megahertz, utc, words } from "./words.mjs";
 
 /** The letters of the stations, in the order of their tabs. */
 const LETTERS = Object.freeze(["A", "B", "C", "D", "E", "F"]);
@@ -109,7 +109,7 @@ const RANKING_KEYS = Object.freeze([
   { key: "dxcc_entities", label: "DXCC entities (JSON)", kind: "json", contest: true },
   { key: "states", label: "States", kind: "words", contest: true },
   { key: "cq_directives", label: "CQ directives", kind: "words", contest: true },
-  { key: "order", label: "Order", kind: "list", contest: true },
+  { key: "order", label: "Order", kind: "criteria", contest: true },
 ]);
 const AUTO_KEYS = Object.freeze([
   { key: "leave_mode", label: "Leave", kind: "one", choices: ["calls", "contest"] },
@@ -2443,8 +2443,60 @@ export function buildShackUI(place, act, now, orders) {
       return lines;
     }
 
+    /** The lines of the criteria: those ticked in their order, then the others as they are offered. Each
+     * change gives the whole order. */
+    function criterionLines(spec, path) {
+      const lines = el("div", { role: "list", "aria-label": spec.label, "data-setting": path });
+      const order = () => valueAt(drawn, path) ?? [];
+      const line = (key) => {
+        const text = words(spec.key, key);
+        const on = el("input", { type: "checkbox", "data-control": "criterion_on", "aria-label": text });
+        setHelp(on, "Whether the stations are sorted by this criterion; one newly ticked comes last.");
+        /** Gives the order, and keeps the focus at the line, which may have moved. */
+        const changeTo = (next, control) => {
+          change(path, next);
+          (control.disabled ? [up, down].find((one) => !one.disabled) ?? on : control).focus();
+        };
+        on.addEventListener("change", () => {
+          const others = order().filter((one) => one !== key);
+          changeTo(on.checked ? [...others, key] : others, on);
+        });
+        const move = (by, control) => {
+          const next = [...order()];
+          const at = next.indexOf(key);
+          next.splice(at + by, 0, ...next.splice(at, 1));
+          changeTo(next, control);
+        };
+        const up = button(document, "↑", "Moves this one place up.", { "data-control": "criterion_up", "aria-label": `${text} up` }, () => move(-1, up));
+        const down = button(document, "↓", "Moves this one place down.", { "data-control": "criterion_down", "aria-label": `${text} down` }, () => move(1, down));
+        return {
+          element: el("div", { class: "criterion-line", role: "listitem", "data-criterion": key }, el("label", {}, on, text), up, down),
+          show(_, at) {
+            const count = order().length;
+            on.checked = at < count;
+            up.hidden = down.hidden = !on.checked;
+            setDisabled(up, at === 0 ? "This is the first." : null);
+            setDisabled(down, at === count - 1 ? "This is the last." : null);
+          },
+        };
+      };
+      shows.push(() => {
+        const ticked = order();
+        keepRows(lines, [...ticked, ...CRITERIA_OFFERED.filter((one) => !ticked.includes(one))], (key) => key, line);
+      });
+      return el(
+        "div",
+        { class: "setting" },
+        el("div", { class: "field", text: spec.label }),
+        el("p", { class: "note", text: "The stations are sorted by the first criterion ticked; where two are equal, the next one decides." }),
+        lines,
+        placeAt(path),
+      );
+    }
+
     /** The control of one key of an operating strategy or a contest. */
     function keyControl(spec, path) {
+      if (spec.kind === "criteria") return criterionLines(spec, path);
       const given = () => valueAt(drawn, path);
       const wordsOf = (text) => text.split(/[\s,]+/).filter(Boolean);
       const line = (size) => el("input", { type: "text", size });
@@ -2490,9 +2542,6 @@ export function buildShackUI(place, act, now, orders) {
           });
           break;
         }
-        case "list":
-          control = textField(line("40"), path, (all) => (all ?? []).join(" "), (text) => ({ next: wordsOf(text) }));
-          break;
         case "words":
           control = line("20");
           shows.push(

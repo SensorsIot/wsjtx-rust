@@ -103,9 +103,10 @@ The program comes with three strategies:
 | New DXCC on Band and Mode | a new DXCC entity, then one new on this band, then the rarer one, then the stronger signal |
 | POTA/SOTA | a callsign new on this band, then a CQ for POTA or SOTA, then the stronger signal |
 
-Each strategy and each contest has the field **Order** on the Settings page. Type the criteria there with a space
-between them, the most important one first. Each can stand once. Where two stations are equal by the first one, the
-next one decides, and at the end the one decoded first. With an empty **Order** the one decoded first comes first.
+Each strategy and each contest has the list **Order** on the Settings page, with every criterion there is. Tick those
+that shall count. The ticked ones stand on top, the most important one first; **↑** and **↓** move them. Where two
+stations are equal by the first one, the next one decides, and at the end the one decoded first. With none ticked the
+one decoded first comes first. **Band Activity** follows each change at once.
 
 The criteria that look for something new also say whom Auto calls: a station for which none of them finds anything new
 is not called. Without such a criterion, Auto does not call a station you have worked on this band in the present mode.
@@ -114,33 +115,32 @@ A contest comes with the order of its rules: first a new multiplier, where the c
 on this band, then the distance as the contest counts it for points, then the stronger signal. In a contest, Auto does
 not call a station whose contact would be a duplicate.
 
-| Type this | What comes first |
+| Criterion | What comes first |
 | --- | --- |
-| `not_worked_before_dxcc_entity` | a new DXCC entity |
-| `not_worked_before_continent` | a new continent |
-| `not_worked_before_cq_zone` | a new CQ zone |
-| `not_worked_before_itu_zone` | a new ITU zone |
-| `not_worked_before_us_state` | a new US state |
-| `not_worked_before_grid_field` | a new grid field, such as JN |
-| `not_worked_before_grid` | a new grid square, such as JN47 |
-| `not_worked_before_prefix` | a new prefix, such as DL1 |
-| `not_worked_before_callsign` | a new callsign |
-| `most_wanted` | the rarer DXCC entity, by Club Log's most-wanted list |
-| `distance` | the farther station |
-| `distance_steps3000_km`, `distance_steps500_km` | the farther station; those within the same 3000 km or 500 km are equal |
-| `snr` | the stronger signal |
-| `hears_us` | a station that hears you, by a PSK Reporter spot |
-| `cq_directives` | a CQ for one of the words in **CQ directives**, such as POTA |
-| `dxcc_entities` | a station of one of the **DXCC entities** |
-| `states` | a station in one of the **States** |
-| `region` | a station of the **Region**, such as DX |
+| New DXCC | a new DXCC entity |
+| New Continent | a new continent |
+| New CQ Zone | a new CQ zone |
+| New ITU Zone | a new ITU zone |
+| New State | a new US state |
+| New Grid Field (JN) | a new grid field, such as JN |
+| New Grid (JN47) | a new grid square, such as JN47 |
+| New Prefix (DL1) | a new prefix, such as DL1 |
+| New Call | a new callsign |
+| Most wanted DXCC entity | the rarer DXCC entity, by Club Log's most-wanted list |
+| CQ directives | a CQ for one of the words in **CQ directives**, such as POTA |
+| DXCC entities | a station of one of the **DXCC entities** |
+| States | a station in one of the **States** |
+| Region | a station of the **Region**, such as DX |
+| Distance | the farther station |
+| Distance in steps of 3000 km, Distance in steps of 500 km | the farther station; those within the same 3000 km or 500 km are equal |
+| Signal | the stronger signal |
+| Hears us | a station that hears you, by a PSK Reporter spot |
 
-The last four take what they look for from the field of the same name. While that field is empty, they change nothing.
-They only order the stations: nobody is left out by them.
+CQ directives, DXCC entities, States and Region take what they look for from the field of the same name. While that
+field is empty, they change nothing. They only order the stations: nobody is left out by them.
 
-"New" means never worked. Add `_band` to a name that begins with `not_worked_before`, such as
-`not_worked_before_grid_field_band`, for what is new on this band in the present mode, FT8 or FT4. In a contest the
-mode does not count, and only the contacts of this contest since you selected it count as worked. A contact that is
+"New" means never worked. Each criterion that begins with "New" is also there with "on Band", such as "New Grid Field
+on Band", for what is new on this band in the present mode, FT8 or FT4. In a contest the mode does not count, and only the contacts of this contest since you selected it count as worked. A contact that is
 not confirmed counts as worked too. What is not known of a station is not new.
 
 Strategies and contests you have changed in an earlier version keep what they did as far as these criteria allow: what
