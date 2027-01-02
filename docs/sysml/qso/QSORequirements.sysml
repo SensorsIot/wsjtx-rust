@@ -313,7 +313,8 @@ package WsjtRustQSORequirements {
              change points left up to txChanges. There 0 can still leave one change point to come
              ('CL-010-45'). leaveCount follows a change of the SelectionInForce at once.
              After giving up, and after HaltQSO has ended a QSO with a station, left names the
-             station and the reason until the next accepted start. */
+             station and the reason until a QSO with him starts again, another station is given up
+             or HaltQSO ends another QSO or a CQ. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
