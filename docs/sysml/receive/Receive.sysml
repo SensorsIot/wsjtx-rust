@@ -29,12 +29,13 @@ package WsjtRustReceive {
                 + "crates/receive/src/level.rs; crates/receive/src/limits.rs; "
                 + "crates/receive/src/math.rs; crates/receive/src/message.rs; "
                 + "crates/receive/src/neighbours.rs; crates/receive/src/operating_system.rs; "
+                + "crates/receive/src/other_stations.rs; "
                 + "crates/receive/src/pack.rs; crates/receive/src/part.rs; "
                 + "crates/receive/src/payload.rs; crates/receive/src/period.rs; "
                 + "crates/receive/src/port.rs; crates/receive/src/rhythm.rs; "
                 + "crates/receive/src/rows.rs; crates/receive/src/seams.rs; "
                 + "crates/receive/src/shack_clock.rs; crates/receive/src/soft_bits.rs; "
-                + "crates/receive/src/stations.rs; crates/receive/src/timing.rs; "
+                + "crates/receive/src/timing.rs; "
                 + "crates/receive/src/transmitted.rs; crates/receive/src/unpack.rs; "
                 + "crates/receive/src/waveform.rs";
         }
