@@ -85,6 +85,7 @@ pub struct QSO {
     unlogged: UnloggedQSOs,
     logged: LoggedQSOs,
     stations: Stations,
+    /// The station given up or halted last, until a QSO with it starts ('CL-010-46').
     left: Option<Leaving>,
     leave_count: Option<LeaveCount>,
     /// The period of the last list taken. Ranking gives its list again when what it ranks by
@@ -911,7 +912,12 @@ impl QSO {
             (self.active, self.unlogged) = before;
             return Some(StartRefused { reason });
         }
-        self.left = None;
+        // The list that gives one station up can start the QSO with a caller, and ranking asks only
+        // after that who was left ('CL-097-15').
+        let other = self.other_callsign();
+        if self.left.as_ref().map(|left| left.other_callsign.as_str()) == other {
+            self.left = None;
+        }
         self.leave_count = None;
         None
     }
