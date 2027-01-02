@@ -25,3 +25,4 @@ mod tc_010_059_problems;
 mod tc_010_060_callsigns;
 mod tc_050_013_change_of_band;
 mod tc_073_004_quick_changes;
+mod tc_097_033_criteria_in_order;

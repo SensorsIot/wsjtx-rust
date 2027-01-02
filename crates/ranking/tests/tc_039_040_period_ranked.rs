@@ -4,7 +4,7 @@ mod common;
 
 use common::*;
 use wsjt_rust_ranking::band_picture::DecodedMessage;
-use wsjt_rust_ranking::settings::QSOValueCriterion;
+use wsjt_rust_ranking::settings::{QSOValueCriterion, RankingKeys};
 use wsjt_rust_ranking::{
     DXpeditionAddressee, RankedList, RankedMessage, RankingClass, RankingResultKind,
     SettingsAttribute, StationAttribute, WhyText,
@@ -444,67 +444,106 @@ fn message_given_while_receive_was_not_ready_has_no_ranked_message() {
     assert_eq!(list.ranked_messages[0].decoded_message, kept);
 }
 
-// An edited signal threshold must protect the next choice even if the station holds an older
-// copy.
+const DL: &str = "CQ DL1ABC JO51";
+const JA: &str = "CQ JA1XYZ PM95";
+const K: &str = "CQ K1ABC FN42";
+
+/// The period of three CQs whose order as decoded, by signal and by distance are all different.
+fn period_of_three(bench: &mut Bench) -> RankedList {
+    bench.period(vec![
+        cq("DL1ABC", Some("JO51")).snr(0),
+        cq("JA1XYZ", Some("PM95")).snr(-10),
+        cq("K1ABC", Some("FN42")).snr(5),
+    ])
+}
+
+/// The RankedList of the same period as `first`, which is the `count`th one and was given without
+/// another period.
+#[track_caller]
+fn given_again(bench: &Bench, first: &RankedList, count: usize, why: &str) -> RankedList {
+    let lists = bench.lists();
+    assert_eq!(lists.len(), count, "{why}: the list is given again at once");
+    let again = bench.last_list();
+    assert_eq!(again.period_decoded, first.period_decoded, "{why}");
+    again
+}
+
+// The operator must see the stations by the criteria he has just set or selected, and Auto must get
+// the same list, without waiting for another period; also where the station holds an older copy.
 // Proves: TC-039-040
 #[test]
-fn changed_keys_count_from_the_next_evaluation_as_the_settings_hold_them() {
+fn changed_keys_of_the_strategy_or_another_strategy_rank_the_latest_period_again_at_once() {
     let mut bench = Bench::start(base());
-    let first = bench.period(vec![cq("K1ABC", Some("FN42")).snr(-12)]);
-    assert_eq!(
-        first.ranked_messages[0].ranking_class,
-        Some(RankingClass::CallsCQ)
-    );
+    // Another strategy with the same "Worked since" and another order.
+    let mut other = base().strategy();
+    other.name = "Other strategy".into();
+    other.ranking_keys.order = vec![QSOValueCriterion::Distance];
+    let held = other.clone();
+    bench.settings(SettingsAttribute::OperatingStrategies, |s| {
+        s.operating_strategies.push(held)
+    });
+    let first = period_of_three(&mut bench);
+    assert_eq!(cqs(&first), [DL, JA, K], "without a criterion, as decoded");
 
     // The settings change the selected strategy's keys; the station's copy of the selection
     // stays as it was: the keys are those the settings hold.
-    bench.settings(SettingsAttribute::OperatingStrategies, |s| {
-        s.operating_strategies[0].ranking_keys.minimum_snr_db = Some(-5);
+    let edit = |bench: &mut Bench, f: fn(&mut RankingKeys)| {
+        bench.settings(SettingsAttribute::OperatingStrategies, |s| {
+            f(&mut s.operating_strategies[0].ranking_keys)
+        });
+    };
+    edit(&mut bench, |keys| keys.order = vec![QSOValueCriterion::Snr]);
+    let again = given_again(&bench, &first, 2, "Signal ticked");
+    assert_eq!(cqs(&again), [K, DL, JA], "the stronger one first");
+
+    edit(&mut bench, |keys| keys.order.clear());
+    let again = given_again(&bench, &first, 3, "Signal unticked");
+    assert_eq!(cqs(&again), [DL, JA, K], "the signal no longer counts");
+
+    edit(&mut bench, |keys| keys.minimum_snr_db = Some(-5));
+    let again = given_again(&bench, &first, 4, "the minimum SNR raised");
+    assert_eq!(cqs(&again), [DL, K, JA], "the one too weak last");
+    let weak = ranked(&again, JA);
+    assert_eq!(weak.ranking_class, Some(RankingClass::NotSuitable));
+    assert_eq!(weak.why.as_deref(), Some(WhyText::BELOW_MIN_SNR));
+    assert!(weak.grey, "the one too weak is grey");
+
+    bench.station(StationAttribute::SelectedStrategy, |s| {
+        s.selected_strategy = other
     });
-    let next = bench.period(vec![cq("K1ABC", Some("FN42")).snr(-12)]);
-    assert_eq!(
-        next.ranked_messages[0].ranking_class,
-        Some(RankingClass::NotSuitable)
-    );
-    assert_eq!(
-        next.ranked_messages[0].why.as_deref(),
-        Some(WhyText::BELOW_MIN_SNR)
-    );
+    let again = given_again(&bench, &first, 5, "another strategy selected");
+    assert_eq!(cqs(&again), [JA, K, DL], "the farther one first");
+    assert!(!ranked(&again, JA).grey, "strong enough for this strategy");
 }
 
-// A contest edit must sort the stations of the selected contest even when a different one heads the
-// settings list.
+// A contest edit must sort the stations of the selected contest at once, even when a different one
+// heads the settings list.
 // Proves: TC-039-040
 #[test]
-fn changed_keys_of_the_selected_contest_count_from_the_next_evaluation() {
+fn changed_keys_of_the_selected_contest_rank_the_latest_period_again_at_once() {
     let mut bench = Bench::start(base_contest(&["20m", "40m"]));
     // A second contest stands before the selected one in the settings, its keys unchanged.
     let mut other = contest(&["20m", "40m"]);
     other.id = "OTHERC".into();
     other.name = "Other contest".into();
     bench.settings(SettingsAttribute::Contests, |s| s.contests.insert(0, other));
-    let signals = || {
-        vec![
-            cq("JA1XYZ", Some("PM95")).snr(-10),
-            cq("K1ABC", Some("FN42")).snr(5),
-        ]
-    };
-    let first = bench.period(signals());
-    let as_decoded = ["CQ JA1XYZ PM95", "CQ K1ABC FN42"];
-    assert_eq!(cqs(&first), as_decoded, "without a criterion");
+    let first = period_of_three(&mut bench);
+    assert_eq!(cqs(&first), [DL, JA, K], "without a criterion, as decoded");
 
-    // The settings change the selected contest's keys; the station's copy of the selection
-    // stays as it was: the keys are those the settings hold for the selected contest.
-    bench.settings(SettingsAttribute::Contests, |s| {
-        let selected = s
-            .contests
-            .iter_mut()
-            .find(|c| c.name == CONTEST_NAME)
-            .expect("the selected contest in the settings");
-        selected.ranking_keys.order = vec![QSOValueCriterion::Snr];
-    });
-    let next = bench.period(signals());
-    assert_eq!(cqs(&next), ["CQ K1ABC FN42", "CQ JA1XYZ PM95"]);
+    let set_order = |bench: &mut Bench, order: Vec<QSOValueCriterion>| {
+        bench.settings(SettingsAttribute::Contests, |s| {
+            let selected = s.contests.iter_mut().find(|c| c.name == CONTEST_NAME);
+            let selected = selected.expect("the selected contest in the settings");
+            selected.ranking_keys.order = order;
+        });
+    };
+    set_order(&mut bench, vec![QSOValueCriterion::Snr]);
+    let again = given_again(&bench, &first, 2, "Signal ticked");
+    assert_eq!(cqs(&again), [K, DL, JA], "the stronger one first");
+
+    set_order(&mut bench, Vec::new());
+    let again = given_again(&bench, &first, 3, "Signal unticked");
+    assert_eq!(cqs(&again), [DL, JA, K], "the signal no longer counts");
 }
 
 // After a change to a band that does not count in the contest Auto must look for nobody there.

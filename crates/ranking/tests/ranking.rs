@@ -1326,8 +1326,8 @@ fn only_a_cq_worth_a_call_is_green_as_log_band_continent_and_minimum_snr_change(
     b.period(both());
     assert_eq!(shown(&b, K2ABC), green, "not worked yet");
 
-    // Changed together with the colours, which reach Band Activity alone and not Auto: before and
-    // after the next period no CQ is grey and green, or neither.
+    // Changed together with the colours, so that the latest period is ranked again at once: before
+    // and after the next period no CQ is grey and green, or neither.
     for (minimum_snr_db, background) in [(0, "#AABBCC"), (TEST_MINIMUM_SNR_DB, "#BBCCDD")] {
         let edited = (background.to_string(), HighlightClass::Cq);
         b.settings(SettingsAttribute::OperatingStrategies, |s| {
