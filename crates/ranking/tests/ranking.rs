@@ -323,18 +323,61 @@ fn each_delivered_strategy_sorts_the_same_messages_by_its_own_criteria() {
     let names: Vec<_> = delivered.iter().map(|s| s.name.as_str()).collect();
     assert_eq!(names, expected.map(|(name, _)| name));
     for (strategy, (name, sorted)) in delivered.iter().zip(expected) {
-        let shipped = &strategy.ranking_keys;
-        let mut setup = Setup::default();
-        setup.keys.order = shipped.order.iter().copied().map(key_of).collect();
-        setup.keys.cq_directives.included = shipped.cq_directives.included.clone();
-        setup.records = records
-            .map(|(callsign, band)| rec(callsign, Some(band), T0_DATE, "110000"))
-            .to_vec();
-        let mut b = Bench::start(setup);
+        let mut b = Bench::start(setup_of(strategy, &records));
         b.settings(SettingsAttribute::MostWantedListInUse, |s| {
             s.most_wanted = Some(most_wanted(&[(8, 339), (2, 291)]))
         });
         assert_eq!(order(&b.period(messages.to_vec())), sorted, "{name}");
+    }
+}
+
+/// The criteria of a delivered strategy, over a log with these callsigns, each on its band.
+fn setup_of(
+    strategy: &wsjt_rust_settings::OperatingStrategy,
+    worked: &[(&str, &'static str)],
+) -> Setup {
+    let shipped = &strategy.ranking_keys;
+    let mut setup = Setup::default();
+    setup.keys.order = shipped.order.iter().copied().map(key_of).collect();
+    setup.keys.cq_directives.included = shipped.cq_directives.included.clone();
+    let records = worked.iter();
+    setup.records = records
+        .map(|(callsign, band)| rec(callsign, Some(band), T0_DATE, "110000"))
+        .collect();
+    setup
+}
+
+// The operator wants a new DXCC entity before anything else under Default, and next one that is new on
+// this band: else Auto spends the opening on a far and strong station of a country he has.
+// Proves: TC-097-031
+#[test]
+fn under_default_a_never_worked_entity_precedes_one_new_on_the_band_and_that_a_farther_worked_one()
+{
+    const NEVER_WORKED: &str = "CQ DL1ABC JO51";
+    const NEW_ON_BAND: &str = "CQ K1ABC FN42";
+    const WORKED_HERE: &str = "CQ JA1ABC PM95";
+    let delivered = wsjt_rust_settings::builtin_operating_strategies();
+    let default = delivered.iter().find(|s| s.name == "Default");
+    let default = default.expect("Default is delivered");
+    let mut b = Bench::start(setup_of(default, &[("W1AW", "40m"), ("JA9ABC", "20m")]));
+    // By distance, signal and decoding alike they stand the other way round.
+    let list = b.period(vec![
+        cq("JA1ABC", Some("PM95")).snr(5),
+        cq("K1ABC", Some("FN42")).snr(-5),
+        cq("DL1ABC", Some("JO51")).snr(-15),
+    ]);
+    assert_eq!(
+        order(&list),
+        [NEVER_WORKED, NEW_ON_BAND, WORKED_HERE],
+        "the DXCC entity never worked, the one worked on 40 m alone, the one worked on 20 m"
+    );
+    for content in [NEVER_WORKED, NEW_ON_BAND, WORKED_HERE] {
+        let class = class_of(&list, content);
+        assert_eq!(
+            class,
+            Some(Class::CallsCQ),
+            "{content}: its callsign is new"
+        );
     }
 }
 
@@ -585,9 +628,12 @@ fn strategy_keys_break_ties_in_the_chosen_sequence() {
             "CQ DL1AAA"
         ]
     );
+    let most_wanted_rank = 2;
     assert_eq!(
-        first.ranked_messages[0].why.as_deref(),
-        Some("new call on 20m FT8 · Most Wanted #2")
+        first.ranked_messages[0].why,
+        Some(format!(
+            "new call on 20m FT8 · Most Wanted #{most_wanted_rank}"
+        ))
     );
     b.band_picture.borrow_mut().spots = true;
     let next = b.period(signals());

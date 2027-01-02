@@ -17,6 +17,7 @@ use crate::common::program::{period_ms, taken, RadioSetup, Start, CALLSIGN};
 use crate::common::signal::Signal;
 use crate::common::TestFolder;
 use crate::tc_000_020_courses::{count, imported, qso};
+use crate::tc_039_074_courses::ranking_of;
 
 pub fn started(folder: &TestFolder) -> Course {
     let start = Start::in_folder(folder, RadioSetup::Cat);
@@ -824,6 +825,61 @@ fn a_station_halted_and_one_given_up_are_called_again_at_their_cq_only_after_10_
     given_up(&course, &NEXT);
     waits_10_minutes(&course);
     works(&mut course, &NEXT, &[]);
+    course.ends();
+}
+
+/// Under Default a new DXCC entity goes before a farther station, or the operator misses it. And a
+/// callsign he has worked here is not called again, whether its entity is confirmed or not: else Auto
+/// transmits to the same stations all evening.
+// Proves: TC-039-062
+#[test]
+fn under_default_auto_calls_the_nearer_new_entity_then_the_farther_station_and_no_worked_callsign()
+{
+    /// His entity is worked on 40 m, and on this band in FT8.
+    const NEAR_NEW_ENTITY: Other = Other::new("DL1ABC", "JO51", 700.0);
+    const FAR_WORKED_ENTITY: Other = Other::new("JA1ABC", "PM95", 1200.0);
+    /// The only station of his entity in the log.
+    const WORKED: Other = Other::new("VK3ABC", "QF22", 1700.0);
+    /// His entity is confirmed here by another station.
+    const WORKED_IN_CONFIRMED: Other = Other::new("G4ABC", "IO91", 2300.0);
+
+    let folder = TestFolder::new();
+    let mut course = started(&folder);
+    let worked = |call: &str, time_on: &str| qso(OperatingMode::Ft4, CALLSIGN, call, time_on);
+    let log = [
+        worked("DK5AB", "120000").replace("<band:3>20m", "<band:3>40m"),
+        qso(OperatingMode::Ft8, CALLSIGN, "DK5AB", "120100"),
+        worked("JH8XYZ", "120200"),
+        worked(WORKED.callsign, "120300"),
+        worked(WORKED_IN_CONFIRMED.callsign, "120400"),
+        worked("G3XYZ", "120500").replace("<eor>", "<lotw_qsl_rcvd:1>Y<eor>"),
+    ];
+    let added = imported(&mut course, &format!("<eoh>\n{}", log.concat()));
+    assert_eq!(added, [count(CALLSIGN, 6, 0)], "inconclusive: the log");
+    assert_eq!(course.program.selected_strategy(A).name, "Default");
+    course.sets_auto(true);
+
+    let not_called = [WORKED.cq(""), WORKED_IN_CONFIRMED.cq("")];
+    let far = with(FAR_WORKED_ENTITY.cq(""), &not_called);
+    let rows = ranking_of(&course, &with(NEAR_NEW_ENTITY.cq(""), &far));
+    let rows = rows.iter().map(|(content, class, _)| (content, *class));
+    let expected = [
+        (&NEAR_NEW_ENTITY.cq("").text, Some(RankingClass::CallsCQ)),
+        (&far[0].text, Some(RankingClass::CallsCQ)),
+        (&not_called[0].text, Some(RankingClass::WorkedBefore)),
+        (&not_called[1].text, Some(RankingClass::WorkedBefore)),
+    ];
+    assert_eq!(rows.collect::<Vec<_>>(), expected, "from the top");
+    works(&mut course, &NEAR_NEW_ENTITY, &far);
+    course.hears_all(&far);
+    works(&mut course, &FAR_WORKED_ENTITY, &not_called);
+    for _ in 0..2 {
+        course.hears_all(&not_called);
+        course.sends_nothing(1);
+    }
+    for cq in &not_called {
+        shown_as(&course, cq, RankingClass::WorkedBefore);
+    }
     course.ends();
 }
 

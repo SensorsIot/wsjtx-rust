@@ -560,9 +560,20 @@ type Asked<'a> = (Option<bool>, &'a [&'a str], &'a str, &'a [&'a str]);
 /// The RankingKeys the operator's own "Mine 1" has after a start over form 12, which then asked for
 /// this and had no list and no region.
 #[track_caller]
-fn converted_from((skip, things, scope, order): Asked, change: fn(&mut Json)) -> RankingKeys {
+fn converted_from(asked: Asked, change: fn(&mut Json)) -> RankingKeys {
+    strategy_converted_from("Mine 1", asked, change).ranking_keys
+}
+
+/// The same with the strategy kept under this name, as a whole.
+#[track_caller]
+fn strategy_converted_from(
+    name: &str,
+    (skip, things, scope, order): Asked,
+    change: fn(&mut Json),
+) -> OperatingStrategy {
     let set = Set::of_form(LAST_FORM_BEFORE_THE_CLASSES);
     with_entry(&set, OPERATING_STRATEGIES, "operating_strategies", 1, |s| {
+        *s.at(&["name"]) = Json::text(name);
         let keys = s.at(&["ranking_keys"]);
         for list in FROM_LISTS {
             *keys.at(&[list, "included"]) = Json::Array(vec![]);
@@ -579,8 +590,81 @@ fn converted_from((skip, things, scope, order): Asked, change: fn(&mut Json)) ->
     let v = set.start().values();
     assert_eq!(v.unusable_saved, vec![]);
     let mut strategies = v.operating_strategies.into_iter();
-    let own = strategies.find(|s| s.name == "Mine 1").expect("his own");
-    own.ranking_keys
+    strategies.find(|s| s.name == name).expect("as he kept it")
+}
+
+// Who left the order of Default as it came gets the new one, or he goes on missing new DXCC entities
+// and is not told; an order he made himself, in Default or a strategy of his own, stays his. Whatever
+// else he had set in Default stays.
+// Proves: TC-022-014
+#[test]
+fn a_kept_default_gets_the_new_order_only_where_he_had_left_the_former_one_and_keeps_all_else() {
+    const DEFAULT: &str = builtin_operating_strategies::DEFAULT_NAME;
+    const FORMER: &[&str] = &["cq", "distance", "snr"];
+    const DXCC: &str = "not_worked_before_dxcc_entity";
+    const DXCC_BAND: &str = "not_worked_before_dxcc_entity_band";
+    const CALL: &str = "not_worked_before_callsign_band";
+    const DELIVERED: &[&str] = &[DXCC, DXCC_BAND, CALL, "distance", "snr"];
+    let (on, off) = (Some(true), Some(false));
+    let no_list: fn(&mut Json) = |_| ();
+    let with_states: fn(&mut Json) =
+        |keys| *keys.at(&["states", "included"]) = order_json(&["NY", "TX"]);
+
+    type Row = (
+        &'static str,
+        Asked<'static>,
+        fn(&mut Json),
+        &'static [&'static str],
+    );
+    let rows: [Row; 6] = [
+        (DEFAULT, (on, &[], "this_band", FORMER), no_list, DELIVERED),
+        (DEFAULT, (off, &[], "this_band", FORMER), no_list, DELIVERED),
+        (
+            DEFAULT,
+            (on, &[], "this_band", FORMER),
+            with_states,
+            &[DXCC, DXCC_BAND, CALL, "states", "distance", "snr"],
+        ),
+        // A new callsign would bring back the DXCC entities he had left out.
+        (
+            DEFAULT,
+            (on, &["dxcc"], "this_band", FORMER),
+            no_list,
+            &[DXCC, DXCC_BAND, "distance", "snr"],
+        ),
+        (
+            DEFAULT,
+            (on, &[], "this_band", &["cq", "snr"]),
+            no_list,
+            &[CALL, "snr"],
+        ),
+        (
+            "Mine 1",
+            (on, &[], "this_band", FORMER),
+            no_list,
+            &[CALL, "distance", "snr"],
+        ),
+    ];
+    for (name, asked, change, expected) in rows {
+        let has_states = expected.contains(&"states");
+        let row = format!("{name}: {asked:?}, States chosen: {has_states}");
+        let taken = strategy_converted_from(name, asked, change);
+        assert_eq!(taken.ranking_keys.order, criteria(expected), "{row}");
+
+        let mut as_kept = lacks_of(LAST_FORM_BEFORE_THE_CLASSES)
+            .strategies()
+            .swap_remove(1);
+        as_kept.name = name.into();
+        let keys = &mut as_kept.ranking_keys;
+        keys.order = criteria(expected);
+        keys.dxcc_entities.included.clear();
+        keys.cq_directives.included.clear();
+        keys.states.included = match has_states {
+            true => vec!["NY".into(), "TX".into()],
+            false => vec![],
+        };
+        assert_eq!(taken, as_kept, "{row}: every other value as he left it");
+    }
 }
 
 // What "Skip stations worked" and "Not worked before" left out must stay uncalled after the update, and
@@ -670,7 +754,7 @@ fn what_left_worked_stations_out_becomes_the_first_criteria_and_one_that_would_c
 }
 
 // The countries, states, CQ words and continents the operator had chosen must still come first, behind
-// what is new and before what he had sorted by; a list of what to leave out has no place any more.
+// what is new and before what he had sorted by; a list of what to leave out puts nothing into the order.
 // Proves: TC-022-014
 #[test]
 fn a_chosen_list_and_region_stay_and_stand_in_the_order_behind_what_is_new() {

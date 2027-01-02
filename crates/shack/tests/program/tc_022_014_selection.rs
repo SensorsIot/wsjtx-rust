@@ -1,5 +1,5 @@
 //! TC-022-014 'Kept settings of another version read and changed': what the station works by when the
-//! operating strategy it was left with is delivered no longer, on the assembled program with
+//! operating strategy it was left with is none of the delivered ones, on the assembled program with
 //! TestFakes at the OutsideThings and the test's clock.
 
 use wsjt_rust_settings::StationLetter::A;
