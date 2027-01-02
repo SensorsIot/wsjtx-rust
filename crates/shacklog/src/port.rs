@@ -284,7 +284,7 @@ pub enum ShackLogValue {
     /// ShackLog::unreadableCallsignLogs, which stay the same from then on.
     LogFileRead,
     /// ShackLog::records, on workedBeforePort. The read at the start is no such change, so each
-    /// one told is a change of the records that Ranking is to be told ('CL-039-02').
+    /// one told is a change of the records that Ranking is to be told ('CL-010-13').
     Records,
     /// ShackLog::notLoggedQSOs, on logFilePort.
     NotLoggedQSOs,
