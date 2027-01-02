@@ -238,9 +238,10 @@ package WsjtRustQSORequirements {
              last one among them, sends a free text or anything else, or is not heard.
              Those he works are all those other than the shack he sent to in the last period in
              which he sent to somebody other than the shack or called CQ, also in the whole period
-             of the message he was called on and in periods without a call of the shack. An
-             unresolved callsign (<...>) counts as somebody separate. A CQ alone leaves none, and
-             silence, a message to the shack or a free text does not alter whom he works.
+             of the message he was called on and in periods without a call of the shack. All
+             unresolved callsigns (<...>) count together as one addressee, different from every
+             resolved callsign. A CQ alone leaves none, and silence, a message to the
+             shack or a free text does not alter whom he works.
              Progress is a change of the step ('CL-010-02') of messageToSend since the start or the
              last list. The withdrawal by 'CL-010-03' is none.
              The counts belong to the OtherStation. They go on when his QSO is interrupted for

@@ -497,7 +497,8 @@ package WsjtRustUIRequirements {
              distinct.
              Halts and immediate offset actions bypass waiting edits, with a later offset
              action displacing a waiting edit of that offset. Shutdown prevents queued settings
-             requests from being sent on restart and reports dropped requests to the OwnStations.
+             requests from being sent on restart. When shutdown drops a request to an OwnStation,
+             the UI tells the operator.
              The strategy editor keeps its own order under CL-097-12. */
         @BuildStatus { build = BuildProgress::built; }
     }
