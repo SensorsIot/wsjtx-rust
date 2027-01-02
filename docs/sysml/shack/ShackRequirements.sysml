@@ -39,7 +39,7 @@ package WsjtRustShackRequirements {
             verify WsjtRustTransmitRequirements::'CL-009-16' {
                 subject :>> transmit = shack.ownStations.transmit; }
             verify WsjtRustStationRequirements::'CL-081-01' {
-                subject :>> ownStation =shack.ownStations; }
+                subject :>> ownStation = shack.ownStations; }
         }
     }
 
@@ -113,7 +113,7 @@ package WsjtRustShackRequirements {
         require WsjtRustQSORequirements::'CL-010-50' { in :>> qso = shack.ownStations.qso; }
         require WsjtRustTransmitRequirements::'CL-111-12' {
             in :>> transmit = shack.ownStations.transmit; }
-        require WsjtRustStationRequirements::'CL-081-02' { in :>> ownStation =shack.ownStations; }
+        require WsjtRustStationRequirements::'CL-081-02' { in :>> ownStation = shack.ownStations; }
         require WsjtRustRadioControllerRequirements::'CL-009-18' {
             in :>> transmitterTwin = shack.radioController.transmitterTwin; }
         @BuildStatus { build = BuildProgress::built; }

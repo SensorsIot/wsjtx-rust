@@ -36,7 +36,7 @@ package WsjtRustQSORules {
         subject shack : WsjtRustShack::Shack;
         doc /* A DoubleClick MUST always select the OtherStation in Band Activity or Rx Frequency
              and take effect at once. */
-        require WsjtRustStationRequirements::'CL-081-04' { in :>> ownStation =shack.ownStations; }
+        require WsjtRustStationRequirements::'CL-081-04' { in :>> ownStation = shack.ownStations; }
         require WsjtRustManualSelectorRequirements::'CL-010-29' {
             in :>> manualSelector = shack.ownStations.manualSelector; }
         require WsjtRustAutoRequirements::'CL-039-37' { in :>> auto = shack.ownStations.auto; }

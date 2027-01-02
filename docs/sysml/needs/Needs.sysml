@@ -227,11 +227,11 @@ package WsjtRustNeeds {
         require WsjtRustShackLogRequirements::'CL-010-51' { in :>> shackLog = shack.shackLog; }
         require WsjtRustManualSelectorRequirements::'CL-010-29' {
             in :>> manualSelector = shack.ownStations.manualSelector; }
-        require WsjtRustStationRequirements::'CL-081-04' { in :>> ownStation =shack.ownStations; }
+        require WsjtRustStationRequirements::'CL-081-04' { in :>> ownStation = shack.ownStations; }
         require WsjtRustQSORequirements::'CL-010-41' { in :>> qso = shack.ownStations.qso; }
         require WsjtRustQSORequirements::'CL-010-44' { in :>> qso = shack.ownStations.qso; }
-        require WsjtRustStationRequirements::'CL-010-48' { in :>> ownStation =shack.ownStations; }
-        require WsjtRustStationRequirements::'CL-010-52' { in :>> ownStation =shack.ownStations; }
+        require WsjtRustStationRequirements::'CL-010-48' { in :>> ownStation = shack.ownStations; }
+        require WsjtRustStationRequirements::'CL-010-52' { in :>> ownStation = shack.ownStations; }
         require WsjtRustRankingRequirements::'CL-039-02' {
             in :>> ranking = shack.ownStations.ranking; }
         require WsjtRustReceiveRequirements::'CL-003-11' { in :>> receive = shack.ownStations.receive; }
@@ -275,9 +275,9 @@ package WsjtRustNeeds {
              ends the QSO. */
         require WsjtRustShackRequirements::'CL-008-20' { in :>> shack = environment.shack; }
         require WsjtRustStationRequirements::'CL-081-01' {
-            in :>> ownStation =environment.shack.ownStations; }
+            in :>> ownStation = environment.shack.ownStations; }
         require WsjtRustStationRequirements::'CL-081-03' {
-            in :>> ownStation =environment.shack.ownStations; }
+            in :>> ownStation = environment.shack.ownStations; }
         require WsjtRustRankingRequirements::'CL-039-02' {
             in :>> ranking = environment.shack.ownStations.ranking; }
         require WsjtRustAutoRequirements::'CL-039-22' { in :>> auto = environment.shack.ownStations.auto; }
@@ -317,10 +317,10 @@ package WsjtRustNeeds {
         require WsjtRustSettingsRequirements::'CL-005-07' { in :>> settings = shack.settings; }
         require WsjtRustSettingsRequirements::'CL-055-06' { in :>> settings = shack.settings; }
         require WsjtRustSettingsRequirements::'CL-039-30' { in :>> settings = shack.settings; }
-        require WsjtRustStationRequirements::'CL-008-07' { in :>> ownStation =shack.ownStations; }
-        require WsjtRustStationRequirements::'CL-063-03' { in :>> ownStation =shack.ownStations; }
-        require WsjtRustStationRequirements::'CL-024-06' { in :>> ownStation =shack.ownStations; }
-        require WsjtRustStationRequirements::'CL-045-01' { in :>> ownStation =shack.ownStations; }
+        require WsjtRustStationRequirements::'CL-008-07' { in :>> ownStation = shack.ownStations; }
+        require WsjtRustStationRequirements::'CL-063-03' { in :>> ownStation = shack.ownStations; }
+        require WsjtRustStationRequirements::'CL-024-06' { in :>> ownStation = shack.ownStations; }
+        require WsjtRustStationRequirements::'CL-045-01' { in :>> ownStation = shack.ownStations; }
         require WsjtRustRadioControllerRequirements::'CL-008-11' {
             in :>> sliceTwin = shack.radioController.sliceTwins; }
         require WsjtRustRadioControllerRequirements::'CL-005-15' {
@@ -511,7 +511,7 @@ package WsjtRustNeeds {
             verify 'FR-040';
             verify WsjtRustShackRequirements::'CL-005-25';
             verify WsjtRustStationRequirements::'CL-081-02' {
-                subject :>> ownStation =shack.ownStations; }
+                subject :>> ownStation = shack.ownStations; }
             verify WsjtRustAutoRequirements::'CL-039-38' {
                 subject :>> auto = shack.ownStations.auto; }
             verify WsjtRustQSORequirements::'CL-010-50' { subject :>> qso = shack.ownStations.qso; }

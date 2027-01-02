@@ -34,7 +34,7 @@ package WsjtRustReceive {
                 + "crates/receive/src/port.rs; crates/receive/src/rhythm.rs; "
                 + "crates/receive/src/rows.rs; crates/receive/src/seams.rs; "
                 + "crates/receive/src/shack_clock.rs; crates/receive/src/soft_bits.rs; "
-                + "crates/receive/src/stations.rs; crates/receive/src/timing.rs; "
+                + "crates/receive/src/other_stations.rs; crates/receive/src/timing.rs; "
                 + "crates/receive/src/transmitted.rs; crates/receive/src/unpack.rs; "
                 + "crates/receive/src/waveform.rs";
         }
