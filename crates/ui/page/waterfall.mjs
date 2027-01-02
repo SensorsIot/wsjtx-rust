@@ -83,7 +83,6 @@ export function buildWaterfall(place, change) {
   }
   const lineCanvas = el("canvas", { class: "spectrum-line", "data-canvas": "spectrum_line" });
   const canvas = el("canvas", { class: "rows", "data-canvas": "waterfall" });
-  const seconds = el("div", { class: "seconds", "aria-hidden": "true" });
   const rxLine = el("div", { class: "offset-line rx", "data-line": "rx", hidden: true });
   const txLine = el("div", { class: "offset-line tx", "data-line": "tx", hidden: true });
   const callsigns = el("div", { class: "callsigns", "aria-hidden": "true" });
@@ -143,7 +142,6 @@ export function buildWaterfall(place, change) {
     "div",
     { class: "stage" },
     canvas,
-    seconds,
     rxLine,
     txLine,
     callsigns,
@@ -268,10 +266,7 @@ export function buildWaterfall(place, change) {
     pixels.fill(packed(colour(0)));
     const display = { zero_db: settings?.zero_db ?? 0, gain_db: settings?.gain_db ?? 50 };
     let top = 0;
-    let msDown = 0;
-    let nextMark = 0;
     let drawnTo = 0;
-    const marks = [];
     drawn = [];
     for (const segment of isOff() ? [] : segments(full)) {
       // A row lower than a pixel may fall between two; a gap and the line of a period keep one.
@@ -279,15 +274,8 @@ export function buildWaterfall(place, change) {
       const least = segment.row.gap || segment.startsPeriod ? from + 1 : from;
       const to = Math.min(high, Math.max(least, Math.round((top + segment.px) * ratio)));
       drawnTo = Math.max(drawnTo, to);
-      // The ruler tells the age in seconds, whatever the height a band of a transmission has.
-      while (nextMark <= msDown + segment.ms) {
-        const share = segment.ms > 0 ? (nextMark - msDown) / segment.ms : 0;
-        marks.push({ ms: nextMark, top: top + share * segment.px });
-        nextMark += 5000;
-      }
       drawn.push({ top, px: segment.px, time: segment.time, ms: segment.ms });
       top += segment.px;
-      msDown += segment.ms;
       if (to <= from) continue;
       const line = lineOf(segment.row, wide, display);
       for (let y = from; y < to; y += 1) pixels.set(line, y * wide);
@@ -296,15 +284,6 @@ export function buildWaterfall(place, change) {
       }
     }
     context.putImageData(image, 0, 0);
-    seconds.replaceChildren(
-      ...marks
-        .filter((mark) => mark.ms > 0 && mark.top < full - 8)
-        .map((mark) => {
-          const label = el("span", { text: `${mark.ms / 1000} s` });
-          label.style.top = `${mark.top}px`;
-          return label;
-        }),
-    );
     showCallsigns(context, width, full, cornerBox);
   }
 

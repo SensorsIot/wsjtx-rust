@@ -820,14 +820,6 @@ canvas.rows {
   image-rendering: pixelated;
 }
 
-.seconds span {
-  position: absolute;
-  left: 2px;
-  font: 10px var(--mono);
-  color: #c8d0dc;
-  text-shadow: 0 0 2px #000;
-}
-
 /* The callsigns on the signals. Each period has one element, whose top edge is the middle of the period.
    The text is light in every theme, and its dark ground sets it, also a blue highlight, apart from a
    signal of any colour. A press goes to the waterfall below. */
