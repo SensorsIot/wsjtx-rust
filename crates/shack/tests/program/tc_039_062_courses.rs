@@ -7,7 +7,7 @@ use wsjt_rust_qso::{LeaveCount, LeaveReason, Leaving};
 use wsjt_rust_ranking::{IgnoreCommand, RankingClass};
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{
-    contest_table, Activity, Contest, LeaveMode, OperatingMode, SettingChange,
+    contest_table, Activity, AnswerCallers, Contest, LeaveMode, OperatingMode, SettingChange,
 };
 use wsjt_rust_ui::{StationAct, StationValue, StationValueName};
 
@@ -825,6 +825,64 @@ fn a_station_halted_and_one_given_up_are_called_again_at_their_cq_only_after_10_
     given_up(&course, &NEXT);
     waits_10_minutes(&course);
     works(&mut course, &NEXT, &[]);
+    course.ends();
+}
+
+/// Else Auto calls a station again at once that has just fallen silent, and the page shows it as worth
+/// a call, only because somebody else was answered in the moment it was given up.
+// Proves: TC-039-062
+#[test]
+fn a_station_given_up_as_a_caller_is_answered_waits_10_minutes_too_before_auto_calls_it() {
+    const SILENT: Other = Other::new("W9XYZ", "EN37", 1200.0);
+    const CALLER: Other = Other::new("N5KO", "EM12", 900.0);
+
+    let folder = TestFolder::new();
+    let mut course = started(&folder);
+    assert!(!course.program.auto_on(A), "inconclusive: Auto is off");
+    let always = SettingChange::AnswerCallers(AnswerCallers::Always);
+    let answer = course.program.save(vec![always]);
+    assert!(taken(&answer), "Answer callers: {answer:?}");
+    course.program.strategy_changed(A, |strategy| {
+        assert_eq!(strategy.auto_keys.leave_mode, LeaveMode::Calls);
+        strategy.auto_keys.leave_calls = Some(2);
+    });
+
+    let cq = SILENT.cq("");
+    course.hears_ranked(&SILENT);
+    course.double_clicks(&cq.text);
+    let report = course.report_for(&cq.text);
+    course.sends("W9XYZ K1ABC FN42");
+    course.hears_all(&[SILENT.says("-10")]);
+    let unanswered = format!("W9XYZ K1ABC R{report}");
+    for _ in 0..2 {
+        course.sends(&unanswered);
+        course.hears_all(&[CALLER.calls()]);
+    }
+    // At the limit: the caller gets his report in the very next own period.
+    works_caller(&mut course, &CALLER, &[]);
+    course.hears_all(&[CALLER.says("73")]);
+    course.sends_nothing(1);
+
+    let waits = |course: &Course| {
+        course.hears_all(std::slice::from_ref(&cq));
+        course.sends_nothing(1);
+        shown_as(course, &cq, RankingClass::Wait);
+        let row = course.program.ranking_of(A, &cq.text).expect("his row");
+        assert_eq!(row.highlight, None, "a station that waits has no colour");
+    };
+    waits(&course);
+    course.sets_auto(true);
+    waits(&course);
+
+    course.run(10 * 60_000);
+    course.hears_all(std::slice::from_ref(&cq));
+    course.sends("W9XYZ K1ABC FN42");
+    course.hears_all(&[SILENT.says("-10")]);
+    // The QSO taken up again keeps the report it has sent ('CL-010-12').
+    course.sends(&unanswered);
+    course.logs(SILENT.callsign);
+    course.hears_all(&[SILENT.says("RR73")]);
+    course.sends("W9XYZ K1ABC 73");
     course.ends();
 }
 
