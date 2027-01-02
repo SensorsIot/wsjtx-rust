@@ -13,7 +13,7 @@ use crate::seams::{
     StationAttribute, StationSeam, WorkedBeforeSeam,
 };
 use crate::sets::Sets;
-use crate::settings::{Continent, HighlightEntry, OperatingMode, OperatorAlertSound, WorkedSince};
+use crate::settings::{Continent, HighlightEntry, OperatingMode, OperatorAlertSound, RankingKeys};
 use crate::types::{
     ClearIgnoreList, ClearOperatorAlerts, DXpeditionAddressee, IgnoreCommand, OperatorAlertEntry,
     RankedList, RankedMessage, RankingLimits, RankingRefusalReason, RankingRefused, RankingRequest,
@@ -50,13 +50,30 @@ struct Kept {
     latest: Vec<RankedMessage>,
 }
 
-/// What a worked set depends on of the selection: the window of the strategy, or the contest
-/// and the moment of its selection.
+/// What of the selection decides the class and the order of the stations: its RankingKeys, and under
+/// a contest which one and the moment of its selection ('CL-039-02').
 #[derive(Debug, Clone, PartialEq)]
-struct SetsBasis {
-    window: Option<WorkedSince>,
+struct SelectionBasis {
+    ranking_keys: RankingKeys,
     contest: Option<String>,
     selected_at: Option<String>,
+}
+
+impl SelectionBasis {
+    fn of(selection: &Selection) -> Self {
+        let (contest, selected_at) = match selection {
+            Selection::Strategy(_) => (None, None),
+            Selection::Contest {
+                contest,
+                selected_at,
+            } => (Some(contest.id.clone()), selected_at.clone()),
+        };
+        Self {
+            ranking_keys: selection.ranking_keys().clone(),
+            contest,
+            selected_at,
+        }
+    }
 }
 
 /// The station's QSO with a station, as long as it is active.
@@ -94,7 +111,8 @@ pub struct Ranking {
     /// band. Receive numbers each source from 0, so a kept message counts for the latest
     /// PeriodDecoded only when no drop lies between them ('CL-039-02').
     drops: u64,
-    sets_basis: SetsBasis,
+    /// That of the selection at its last change that ranking took in.
+    selection_basis: SelectionBasis,
     sets: Sets,
     /// The selection's highlights at their last change that ranking took in.
     highlights: Vec<HighlightEntry>,
@@ -105,6 +123,7 @@ impl Ranking {
     pub fn new(seams: RankingSeams) -> Self {
         let sets = Sets::new(&seams.settings.country_file_in_use());
         let band = seams.station.band();
+        let selection = selection_in_force(&seams);
         let mut ranking = Self {
             seams,
             sets,
@@ -122,15 +141,9 @@ impl Ranking {
             latest_list: None,
             kept: Vec::new(),
             drops: 0,
-            sets_basis: SetsBasis {
-                window: None,
-                contest: None,
-                selected_at: None,
-            },
-            highlights: Vec::new(),
+            selection_basis: SelectionBasis::of(&selection),
+            highlights: selection.highlights().to_vec(),
         };
-        ranking.highlights = ranking.selection().highlights().to_vec();
-        ranking.sets_basis = ranking.current_sets_basis();
         ranking.update_own_continent();
         ranking
     }
@@ -206,14 +219,12 @@ impl Ranking {
             }
             SettingsAttribute::CountryFileInUse => {
                 self.update_own_continent();
-                self.sets_changed();
+                self.rank_again();
             }
-            SettingsAttribute::SelectedContest | SettingsAttribute::ContestSelectedAt => {
-                self.selection_changed()
-            }
-            SettingsAttribute::OperatingStrategies | SettingsAttribute::Contests => {
-                self.highlights_changed()
-            }
+            SettingsAttribute::SelectedContest
+            | SettingsAttribute::ContestSelectedAt
+            | SettingsAttribute::OperatingStrategies
+            | SettingsAttribute::Contests => self.selection_changed(),
             SettingsAttribute::MostWantedListInUse
             | SettingsAttribute::CqWords
             | SettingsAttribute::DisplaySettings => {}
@@ -222,7 +233,7 @@ impl Ranking {
 
     /// A change of WorkedBeforePort::records.
     pub fn worked_before_changed(&mut self) {
-        self.sets_changed();
+        self.rank_again();
     }
 
     /// A change of an attribute of Ranking the station binds.
@@ -471,40 +482,8 @@ impl Ranking {
         }
     }
 
-    /// The contest selected for the shack while there is one, else the station's operating
-    /// strategy with its keys as the settings hold them.
     fn selection(&self) -> Selection {
-        let settings = &self.seams.settings;
-        if let Some(contest) = settings.selected_contest() {
-            return Selection::Contest {
-                contest,
-                selected_at: settings.contest_selected_at(),
-            };
-        }
-        let strategy = self.seams.station.selected_strategy();
-        let held = settings
-            .operating_strategies()
-            .into_iter()
-            .find(|s| s.name == strategy.name);
-        Selection::Strategy(held.unwrap_or(strategy))
-    }
-
-    fn current_sets_basis(&self) -> SetsBasis {
-        match self.selection() {
-            Selection::Strategy(s) => SetsBasis {
-                window: s.ranking_keys.worked_since,
-                contest: None,
-                selected_at: None,
-            },
-            Selection::Contest {
-                contest,
-                selected_at,
-            } => SetsBasis {
-                window: None,
-                contest: Some(contest.id),
-                selected_at,
-            },
-        }
+        selection_in_force(&self.seams)
     }
 
     /// ownContinent ('CL-039-33').
@@ -522,11 +501,11 @@ impl Ranking {
             });
     }
 
-    /// The contest of the shack or the station's strategy changed; the worked sets change with
-    /// it only when they rest on something else from now on.
+    /// Another contest or strategy is selected, or one was edited. Where its highlights alone are
+    /// others, Auto gets no list ('CL-055-02').
     fn selection_changed(&mut self) {
-        if self.current_sets_basis() != self.sets_basis {
-            self.sets_changed();
+        if SelectionBasis::of(&self.selection()) != self.selection_basis {
+            self.rank_again();
         } else {
             self.highlights_changed();
         }
@@ -535,9 +514,10 @@ impl Ranking {
     // WSJT-X DisplayText looks up the log and colours the line when it prints it.
     // Another station can log a QSO in our shared log during this period. Refresh the
     // rows as well as the order so a worked station does not still look new.
-    fn sets_changed(&mut self) {
-        self.sets_basis = self.current_sets_basis();
-        self.highlights = self.selection().highlights().to_vec();
+    fn rank_again(&mut self) {
+        let selection = self.selection();
+        self.selection_basis = SelectionBasis::of(&selection);
+        self.highlights = selection.highlights().to_vec();
         if let Some((list, _)) = self.rank_latest_period() {
             self.give_ranked_list(list);
         }
@@ -545,7 +525,7 @@ impl Ranking {
         self.give_facts_again();
     }
 
-    /// What gives the highlights changed, and no worked set with it: where the selection's are
+    /// What gives the highlights changed, and nothing that decides class or order with it: where the selection's are
     /// others now, the latest RankedList and the RankedMessages of the kept messages are given
     /// again with their highlight anew and otherwise as last evaluated ('CL-055-02').
     fn highlights_changed(&mut self) {
@@ -807,6 +787,24 @@ impl Ranking {
             self.alert_history.drain(..over);
         }
     }
+}
+
+/// The contest selected for the shack while there is one, else the station's operating strategy with
+/// its keys as the settings hold them.
+fn selection_in_force(seams: &RankingSeams) -> Selection {
+    let settings = &seams.settings;
+    if let Some(contest) = settings.selected_contest() {
+        return Selection::Contest {
+            contest,
+            selected_at: settings.contest_selected_at(),
+        };
+    }
+    let strategy = seams.station.selected_strategy();
+    let held = settings
+        .operating_strategies()
+        .into_iter()
+        .find(|s| s.name == strategy.name);
+    Selection::Strategy(held.unwrap_or(strategy))
 }
 
 /// Each highlight and its class anew by the selection's highlights now, the rest as last evaluated,
