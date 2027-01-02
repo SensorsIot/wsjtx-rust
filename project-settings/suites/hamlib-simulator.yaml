@@ -49,7 +49,6 @@
   - crates/transmit/src/
   - crates/transmit/tests/common/
   - crates/transmit/tests/with_radio/
-  - docs/sysml/settings/dxcc-entity-numbers.json
   - fixtures/transmit/
   - Cargo.toml
   - Cargo.lock

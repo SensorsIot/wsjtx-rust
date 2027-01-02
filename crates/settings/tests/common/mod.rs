@@ -952,8 +952,8 @@ pub fn output(id: &str, name: &str) -> ReadAudioEndpoint {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The SysmlModel's data the tests read: ShackSettings::radioList's FlexRadio models
-// (Settings.sysml) and the ADIF numbers (dxcc-entity-numbers.json).
+// The data the tests read: from the SysmlModel (Settings.sysml), such as the FlexRadio models of
+// ShackSettings::radioList, and the ADIF numbers of the crate (data/dxcc-entity-numbers.json).
 
 pub fn model_file(name: &str) -> String {
     let path = format!(
@@ -1114,7 +1114,7 @@ pub fn flex_models() -> Vec<(String, i64)> {
 
 /// Each shipped entity name with its ADIF number.
 pub fn dxcc_numbers() -> Vec<(String, i64)> {
-    let text = model_file("dxcc-entity-numbers.json");
+    let text = include_str!("../../data/dxcc-entity-numbers.json");
     let mut pairs = Vec::new();
     for line in text.lines() {
         let Some(at) = line.find("\"name\": \"") else {

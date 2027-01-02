@@ -189,7 +189,6 @@ factory:
       - crates/ui/Cargo.toml
       - crates/ui/src/
       - crates/ui/page/
-      - docs/sysml/settings/dxcc-entity-numbers.json
       - Cargo.toml
       - Cargo.lock
     installation:

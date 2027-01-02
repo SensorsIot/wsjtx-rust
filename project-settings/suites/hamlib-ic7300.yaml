@@ -45,7 +45,6 @@
   - crates/shacktime/src/
   - crates/transmit/Cargo.toml
   - crates/transmit/src/
-  - docs/sysml/settings/dxcc-entity-numbers.json
   - Cargo.toml
   - Cargo.lock
   # Only what this suite alone judges: the real radio is keyed for no other change.

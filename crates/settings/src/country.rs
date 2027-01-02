@@ -210,7 +210,7 @@ pub(crate) fn shown_name(name: &str, wae_only: bool) -> String {
 pub(crate) fn dxcc_entity_numbers() -> &'static [(String, i64)] {
     static TABLE: OnceLock<Vec<(String, i64)>> = OnceLock::new();
     TABLE.get_or_init(|| {
-        let text = include_str!("../../../docs/sysml/settings/dxcc-entity-numbers.json");
+        let text = include_str!("../data/dxcc-entity-numbers.json");
         let Some(Json::Array(items)) = json::parse(text) else {
             return Vec::new();
         };
